@@ -1,0 +1,14 @@
+# Dependencies
+node_modules
+
+# Next.js build output
+.next
+out
+
+# Environment files (secrets) — keep .env.example tracked, ignore the rest
+.env*
+!.env.example
+
+# Misc
+.DS_Store
+*.tsbuildinfo
