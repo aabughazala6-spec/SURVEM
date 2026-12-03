@@ -19,6 +19,7 @@
  */
 
 import { db, type SurvemDb } from "./db";
+import { now } from "./time";
 import type { Project, ProjectStatus } from "./types";
 import {
   isUuid,
@@ -36,10 +37,6 @@ export interface UpdateProjectInput {
   name?: string;
   description?: string;
   status?: ProjectStatus;
-}
-
-function now(): number {
-  return Date.now();
 }
 
 function notFoundError(id: string): { ok: false; errors: string[] } {

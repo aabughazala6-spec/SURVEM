@@ -23,6 +23,7 @@
 
 import { db, type SurvemDb } from "./db";
 import { getProjectById } from "./projects";
+import { now } from "./time";
 import type {
   Dataset,
   DatasetSource,
@@ -66,10 +67,6 @@ export interface ListDatasetsOptions {
    * selection (AC-06). Pass true to list everything, data included.
    */
   includeArchived?: boolean;
-}
-
-function now(): number {
-  return Date.now();
 }
 
 function scopedNotFoundError(

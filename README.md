@@ -3,10 +3,10 @@
 Surveying Engineering Platform — engineering-grade survey operations and
 data-intelligence platform. This repo is the web app (Next.js App Router).
 
-**Current state:** scaffold + P-02 + P-03 of SURVEM-PS-01 (Project &
+**Current state:** scaffold + P-02 + P-03 + P-04 of SURVEM-PS-01 (Project &
 Multi-Dataset Foundation, approved for implementation 2026-12-03). The
-four routes exist as placeholders; the Dexie layer (P-03) is done, the
-Zustand store (P-04) and UI (P-05) are not built yet.
+four routes exist as placeholders; the Dexie layer (P-03) and the
+Zustand store (P-04) are done, the UI (P-05) is not built yet.
 
 ## Stack (Baseline v3.2)
 
@@ -87,12 +87,45 @@ npm test           # vitest run
   indexes, AC-02 independence, the AC-03 negative isolation test,
   AC-05 scope rejection, AC-06 archive behaviour, AC-08 version rule,
   D-04 name uniqueness, and the FR-10 empty-state / missing-project
-  errors. Total suite: 55 tests, all passing.
+  errors. Total suite at that point: 55 tests, all passing.
 
 **fake-indexeddb:** added as a dev-only dependency (6.2.8) because
 Dexie needs an IndexedDB implementation to run under Vitest in Node.
 It ships no code into the app bundle and is used only by the test
 suite (`import "fake-indexeddb/auto"` in `lib/__tests__/db-helpers.ts`).
+
+## What P-04 delivered (`lib/`)
+
+- `lib/store.ts` — the Zustand store (`createSurvemStore` factory plus
+  the app singleton `useSurvemStore`): project list, explicit
+  `activeProjectId`, active project's datasets, explicit
+  `activeDatasetId`, loading/error state, and actions `loadProjects`,
+  `selectProject`, `selectDataset`, `refreshDatasets`, `restore`,
+  `clearError`, `reset`. All data flows through the P-03 modules; the
+  store never calls Dexie directly and never duplicates P-03 logic.
+- The active project/dataset are derived via `selectActiveProject()` /
+  `selectActiveDataset()`, never stored twice, so a switch cannot leave
+  a stale record behind (AC-04). Only the two ids are persisted
+  (localStorage key `survem-store`, schema version 1); `restore()`
+  reloads the data and validates the ids after a reload.
+- Switch failures are visible, never silent: switching to a dataset
+  archived mid-session, selecting a dataset of another project, or
+  selecting with no active project all set `error` and leave the
+  previous valid context untouched. `refreshDatasets()` deselects an
+  active dataset that was archived meanwhile (AC-06).
+- `lib/__tests__/store.test.ts` — 14 Vitest tests: initial state,
+  loading, selection, the AC-04 switch and reload cases, the §8
+  failure cases, refresh-after-archive, and restore edge cases.
+- Fixed a pre-existing P-03 ordering defect found while verifying
+  P-04: two records created in the same millisecond got equal
+  `createdAt` stamps and Dexie ordered them by random UUID, so the
+  AC-02 creation-order test failed about 1 run in 6. `lib/time.ts`
+  now provides a monotonic `now()` (never returns a value less than
+  or equal to the previous one in-process) used by `lib/projects.ts`
+  and `lib/datasets.ts`; no public API or data model changed. Covered
+  by `lib/__tests__/time.test.ts` (2 tests).
+  Total suite: 71 tests, all passing (10 consecutive full runs
+  green).
 
 ## Approved decisions baked in (2026-12-03)
 
@@ -103,14 +136,12 @@ suite (`import "fake-indexeddb/auto"` in `lib/__tests__/db-helpers.ts`).
 - **D-04:** permissions matrix (§6.3 of the spec) + dataset name unique
   within its project (enforced case-insensitively on trimmed names).
 
-## Still missing (next: P-04)
+## Still missing (next: P-05)
 
 1. **Supabase project** — created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co. The URL is in local `.env.local`; the anon key is connected via the secure vault (`custom.supabase`), verified live 2026-12-03, and is not stored in `.env.local`. No Supabase client is instantiated in this scaffold on purpose; auth wiring is a later step. Never commit real keys.
-2. **P-04 (Zustand):** central store with explicit `activeProjectId` and
-   `activeDatasetId`, plus switch behaviour.
-3. **P-05 (UI):** project list/creation, overview, Dataset Registry,
+2. **P-05 (UI):** project list/creation, overview, Dataset Registry,
    Dataset creator, Dataset Switcher.
-4. **P-06:** permissions enforcement at the data layer (not UI only).
+3. **P-06:** permissions enforcement at the data layer (not UI only).
 
 ## Rules
 
