@@ -7,12 +7,13 @@
     "react-dom": "18.2.0",
     "zustand": "^5.0.0"
   },
-  "description": "SURVEM \u2014 engineering-grade survey operations and data-intelligence platform (MVP). Scaffold for SURVEM-PS-01: Project & Multi-Dataset Foundation.",
+  "description": "SURVEM — engineering-grade survey operations and data-intelligence platform (MVP). Scaffold for SURVEM-PS-01: Project & Multi-Dataset Foundation.",
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/react": "^18.2.0",
     "@types/react-dom": "^18.2.0",
     "autoprefixer": "^10.4.0",
+    "fake-indexeddb": "^6.2.8",
     "postcss": "^8.4.0",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.4.0",

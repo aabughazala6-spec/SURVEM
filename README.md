@@ -3,10 +3,10 @@
 Surveying Engineering Platform — engineering-grade survey operations and
 data-intelligence platform. This repo is the web app (Next.js App Router).
 
-**Current state:** scaffold + P-02 of SURVEM-PS-01 (Project & Multi-Dataset
-Foundation, approved for implementation 2026-12-03). The four routes exist
-as placeholders; the Dexie layer (P-03), Zustand store (P-04), and UI
-(P-05) are not built yet.
+**Current state:** scaffold + P-02 + P-03 of SURVEM-PS-01 (Project &
+Multi-Dataset Foundation, approved for implementation 2026-12-03). The
+four routes exist as placeholders; the Dexie layer (P-03) is done, the
+Zustand store (P-04) and UI (P-05) are not built yet.
 
 ## Stack (Baseline v3.2)
 
@@ -20,8 +20,9 @@ as placeholders; the Dexie layer (P-03), Zustand store (P-04), and UI
 | Dexie (IndexedDB) | 4.4.7 |
 | Vitest | 2.1.9 |
 | @supabase/supabase-js | 2.120.0 |
+| fake-indexeddb (dev-only, tests) | 6.2.8 |
 
-No other dependencies. In particular there is **no validator library** —
+No other runtime dependencies. In particular there is **no validator library** —
 Project/Dataset validation is hand-written guard functions in `lib/`.
 
 ## Run
@@ -59,6 +60,40 @@ npm test           # vitest run
 - `lib/__tests__/` — 27 Vitest tests covering valid/invalid cases,
   duplicate-name rejection, the closed enum, and the D-03 version rule.
 
+## What P-03 delivered (`lib/`)
+
+- `lib/db.ts` — the Dexie database (`SurvemDb`, schema v1): tables
+  `projects` and `datasets`, indexes on `projectId` and `status`, plus
+  the compound indexes `[projectId+status]` (active-selection listing)
+  and `[projectId+name]` (exact lookups). Name uniqueness (D-04) is
+  enforced in code, not by a unique DB index, because the rule compares
+  names case-insensitively on trimmed values. The app singleton is
+  `db`; tests create their own named instance instead.
+- `lib/projects.ts` — create / list / get / update / archive /
+  unarchive for projects. An archived project cannot be edited except
+  by unarchiving it (FR-03). No membership filtering yet — that lands
+  in P-06.
+- `lib/datasets.ts` — create / list / get / update / archive /
+  unarchive for datasets, plus `resolveDatasetScope()`. Every dataset
+  read or write is scoped by (`projectId`, `datasetId`), so an
+  operation on Dataset A can never silently touch Dataset B (AC-03);
+  a wrong-scope access fails exactly like a missing record. Archiving
+  keeps the data readable and never bumps `version` (AC-06, D-03).
+  `resolveDatasetScope()` is the data-layer gate future specs call
+  before writing a record: it rejects a record without `datasetId` or
+  one pointing at a missing dataset (FR-09 / AC-05).
+- `lib/__tests__/db.test.ts` and `lib/__tests__/db-rules.test.ts` —
+  28 Vitest tests (plus shared setup in `db-helpers.ts`): schema
+  indexes, AC-02 independence, the AC-03 negative isolation test,
+  AC-05 scope rejection, AC-06 archive behaviour, AC-08 version rule,
+  D-04 name uniqueness, and the FR-10 empty-state / missing-project
+  errors. Total suite: 55 tests, all passing.
+
+**fake-indexeddb:** added as a dev-only dependency (6.2.8) because
+Dexie needs an IndexedDB implementation to run under Vitest in Node.
+It ships no code into the app bundle and is used only by the test
+suite (`import "fake-indexeddb/auto"` in `lib/__tests__/db-helpers.ts`).
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key pending.
@@ -68,16 +103,14 @@ npm test           # vitest run
 - **D-04:** permissions matrix (§6.3 of the spec) + dataset name unique
   within its project (enforced case-insensitively on trimmed names).
 
-## Still missing before P-03 can start
+## Still missing (next: P-04)
 
-1. **Supabase project** — created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co. The URL is in local `.env.local`; the anon key is still pending. No Supabase client is instantiated in this scaffold on purpose; auth wiring is a later step. Never commit real keys.
-2. **P-03 (Dexie):** tables `projects` and `datasets`, indexes on
-   `projectId` and `status`, built on the P-02 types.
-3. **P-04 (Zustand):** central store with explicit `activeProjectId` and
+1. **Supabase project** — created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co. The URL is in local `.env.local`; the anon key is connected via the secure vault (`custom.supabase`), verified live 2026-12-03, and is not stored in `.env.local`. No Supabase client is instantiated in this scaffold on purpose; auth wiring is a later step. Never commit real keys.
+2. **P-04 (Zustand):** central store with explicit `activeProjectId` and
    `activeDatasetId`, plus switch behaviour.
-4. **P-05 (UI):** project list/creation, overview, Dataset Registry,
+3. **P-05 (UI):** project list/creation, overview, Dataset Registry,
    Dataset creator, Dataset Switcher.
-5. **P-06:** permissions enforcement at the data layer (not UI only).
+4. **P-06:** permissions enforcement at the data layer (not UI only).
 
 ## Rules
 
