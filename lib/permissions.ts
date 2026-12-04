@@ -1,0 +1,116 @@
+/**
+ * Permission policy — SURVEM-PS-01 §6.3 (P-06).
+ *
+ * This module is PURE: it knows the approved §6.3 matrix, the acting-user
+ * placeholder and the safe error strings, but it never touches Dexie.
+ * The data layer (lib/memberships.ts, lib/projects.ts, lib/datasets.ts)
+ * calls into it; the matrix below is the single source of truth for
+ * which role may do what, so a role check can never drift from the
+ * approved matrix by being re-typed at a call site.
+ *
+ * Error discipline (spec §6.3 / AC-07): a user without membership gets
+ * exactly the same "not found" error as for a missing record — the
+ * message names only the id the caller already supplied, never a
+ * project name, member or other detail. A member with the wrong role
+ * gets an explicit permission-denied error: they already know the
+ * project exists, so the denial leaks nothing new.
+ */
+
+import { LOCAL_USER_ID } from "./local-user";
+import type { ProjectRole } from "./types";
+
+/** Every data-layer operation the matrix governs. */
+export type PermissionOperation =
+  | "createProject"
+  | "updateProject"
+  | "archiveProject"
+  | "createDataset"
+  | "updateDataset"
+  | "archiveDataset"
+  | "viewProject"
+  | "viewDataset"
+  | "manageMembers";
+
+/**
+ * The approved §6.3 matrix (decision D-04, 2026-12-03), as data.
+ * Roles are per project; "field" is read-only everywhere.
+ *
+ * `createProject` is special: there is no project (and therefore no
+ * role) yet when it runs, so it cannot be checked with canPerform().
+ * Its enforcement lives in lib/memberships.ts as canCreateProject():
+ * an acting user may create a project when they hold an admin
+ * membership in at least one project, or hold no memberships at all
+ * (bootstrap — the first project must be creatable). An engineer or
+ * field member with no admin membership anywhere is denied.
+ */
+export const PERMISSION_MATRIX: Record<
+  PermissionOperation,
+  readonly ProjectRole[]
+> = {
+  createProject: ["admin"],
+  updateProject: ["admin"],
+  archiveProject: ["admin"],
+  createDataset: ["admin", "engineer"],
+  updateDataset: ["admin", "engineer"],
+  archiveDataset: ["admin", "engineer"],
+  viewProject: ["admin", "engineer", "field"],
+  viewDataset: ["admin", "engineer", "field"],
+  manageMembers: ["admin"],
+};
+
+/**
+ * Pure matrix check. A null role means "not a member": it may do
+ * nothing, and the caller must answer with a not-found error, never
+ * with this denial (AC-07).
+ */
+export function canPerform(
+  operation: PermissionOperation,
+  role: ProjectRole | null,
+): boolean {
+  if (role === null) {
+    return false;
+  }
+  return PERMISSION_MATRIX[operation].includes(role);
+}
+
+/**
+ * Resolve the acting user for a data-layer call. Callers pass the
+ * acting user explicitly; when they do not (the UI and the store,
+ * which have no session yet), the local-user placeholder applies.
+ * Auth wiring replaces this one source (lib/local-user.ts), not every
+ * call site.
+ */
+export function resolveActingUserId(actingUserId?: string): string {
+  return actingUserId !== undefined && actingUserId.trim().length > 0
+    ? actingUserId
+    : LOCAL_USER_ID;
+}
+
+/**
+ * The project-not-found message. This exact string is used both for a
+ * genuinely missing project and for a project the acting user is not a
+ * member of (AC-07) — the two cases must be indistinguishable.
+ */
+export function projectNotFoundError(id: string): string {
+  return `project ${id} not found`;
+}
+
+/**
+ * The dataset-not-found message. Same discipline as
+ * projectNotFoundError: wrong project, missing dataset and non-member
+ * all produce this exact string.
+ */
+export function datasetNotFoundError(
+  projectId: string,
+  datasetId: string,
+): string {
+  return `dataset ${datasetId} not found in project ${projectId}`;
+}
+
+/** Permission-denied message for a member with the wrong role. */
+export function permissionDeniedError(
+  operation: PermissionOperation,
+  allowed: readonly ProjectRole[],
+): string {
+  return `permission denied: ${operation} requires ${allowed.join(" or ")}`;
+}

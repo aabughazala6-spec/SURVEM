@@ -103,6 +103,37 @@ export interface Dataset {
 }
 
 // ---------------------------------------------------------------------------
+// Project membership (§6.3, P-06)
+// ---------------------------------------------------------------------------
+
+/**
+ * MVP roles (decision D-04, approved 2026-12-03). Roles are PER PROJECT:
+ * a user is an admin of one project and a field member of another at the
+ * same time. There is no global role.
+ */
+export const PROJECT_ROLES = ["admin", "engineer", "field"] as const;
+export type ProjectRole = (typeof PROJECT_ROLES)[number];
+
+/**
+ * Membership record: ties one user to one project with one role.
+ * The creator of a project becomes its `admin` member automatically
+ * (P-06). Membership changes (add / remove / change role) go through
+ * lib/memberships.ts and require an admin of that project.
+ */
+export interface ProjectMembership {
+  /** Stable identity, never changes. */
+  id: string; // UUID
+  /** The project this membership belongs to. */
+  projectId: string; // Project id, required
+  /** The member's user id (a Supabase Auth uid once auth wiring lands). */
+  userId: string;
+  role: ProjectRole;
+  /** Epoch milliseconds, set on every change. */
+  createdAt: number;
+  updatedAt: number;
+}
+
+// ---------------------------------------------------------------------------
 // Dataset-scoped records (§4.3) — rules for FUTURE specs, stated here.
 // ---------------------------------------------------------------------------
 

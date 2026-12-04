@@ -1,5 +1,6 @@
 /**
- * Dataset data-layer functions — SURVEM-PS-01 P-03 (§7).
+ * Dataset data-layer functions — SURVEM-PS-01 P-03 (§7), permissions
+ * enforced in P-06 (§6.3).
  *
  * Dataset scoping is enforced HERE, at the data layer, never in the UI
  * (spec §5.1 invariant 4, AC-03): every read or write that targets a
@@ -8,6 +9,17 @@
  * silently read or modify Dataset B — a wrong-scope access fails with
  * the same generic "not found" error as a missing record, so it also
  * leaks nothing about other projects' data (spec §6.3 safe errors).
+ *
+ * Permissions (§6.3, approved D-04) are enforced the same way: every
+ * function takes the acting user as an explicit final parameter (the
+ * local-user placeholder applies when the caller passes none), and
+ * checks the matrix through lib/memberships.ts BEFORE doing any work.
+ * - create / update / archive dataset: admin or engineer of the
+ *   project. A member with the wrong role gets an explicit
+ *   permission-denied error.
+ * - read (list / get): any member of the project. A non-member gets
+ *   exactly the same "not found" error as for a missing record
+ *   (AC-07).
  *
  * Versioning follows the approved D-03 rule through lib/versioning.ts:
  * `version` starts at 1 and bumps only on a documented material change
@@ -22,6 +34,17 @@
  */
 
 import { db, type SurvemDb } from "./db";
+import {
+  requireProjectAccess,
+  requireProjectRole,
+} from "./memberships";
+import {
+  PERMISSION_MATRIX,
+  canPerform,
+  datasetNotFoundError,
+  permissionDeniedError,
+  resolveActingUserId,
+} from "./permissions";
 import { getProjectById } from "./projects";
 import { now } from "./time";
 import type {
@@ -75,7 +98,7 @@ function scopedNotFoundError(
 ): { ok: false; errors: string[] } {
   return {
     ok: false,
-    errors: [`dataset ${datasetId} not found in project ${projectId}`],
+    errors: [datasetNotFoundError(projectId, datasetId)],
   };
 }
 
@@ -98,12 +121,19 @@ async function siblingNames(
  * name must be unique within that project (D-04, case-insensitive on
  * trimmed names), and `type` must be a closed-enum value (D-02). New
  * datasets start as `draft` with `version` 1.
+ *
+ * Permissions: admin or engineer of the parent project. A non-member
+ * gets the same "parent project not found" error as for a genuinely
+ * missing parent (AC-07) — the parent check runs before the role
+ * check, and its message is identical in both cases.
  */
 export async function createDataset(
   input: CreateDatasetInput,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Dataset>> {
-  const parent = await getProjectById(input.projectId, dbInstance);
+  const actor = resolveActingUserId(actingUserId);
+  const parent = await getProjectById(input.projectId, dbInstance, actor);
   if (!parent.ok) {
     return {
       ok: false,
@@ -111,6 +141,15 @@ export async function createDataset(
         `cannot create dataset: parent project ${input.projectId} not found`,
       ],
     };
+  }
+  const access = await requireProjectRole(
+    input.projectId,
+    actor,
+    "createDataset",
+    dbInstance,
+  );
+  if (!access.ok) {
+    return access;
   }
   const stamp = now();
   const candidate: Dataset = {
@@ -142,14 +181,21 @@ export async function createDataset(
 
 /**
  * List a project's datasets in creation order. A missing project is a
- * clear error, never a misleading empty list (FR-10).
+ * clear error, never a misleading empty list (FR-10). A non-member
+ * gets exactly the same error (AC-07).
  */
 export async function listDatasets(
   projectId: string,
   options: ListDatasetsOptions = {},
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Dataset[]>> {
-  const parent = await getProjectById(projectId, dbInstance);
+  const actor = resolveActingUserId(actingUserId);
+  const access = await requireProjectAccess(projectId, actor, dbInstance);
+  if (!access.ok) {
+    return access;
+  }
+  const parent = await getProjectById(projectId, dbInstance, actor);
   if (!parent.ok) {
     return parent;
   }
@@ -173,18 +219,25 @@ export async function listDatasets(
 /**
  * Scoped read: the dataset is returned only when it belongs to the
  * given project. A dataset of another project fails exactly like a
- * missing one (AC-03, safe errors).
+ * missing one (AC-03, safe errors). A non-member fails exactly the
+ * same way (AC-07).
  */
 export async function getDatasetById(
   projectId: string,
   datasetId: string,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Dataset>> {
   if (!isUuid(projectId) || !isUuid(datasetId)) {
     return {
       ok: false,
       errors: ["projectId and datasetId must be valid UUIDs"],
     };
+  }
+  const actor = resolveActingUserId(actingUserId);
+  const access = await requireProjectAccess(projectId, actor, dbInstance);
+  if (!access.ok) {
+    return scopedNotFoundError(projectId, datasetId);
   }
   const dataset = await dbInstance.datasets.get(datasetId);
   if (dataset === undefined || dataset.projectId !== projectId) {
@@ -194,21 +247,44 @@ export async function getDatasetById(
 }
 
 /**
- * Edit a dataset. Metadata edits (name, type, owner, source, status)
- * never bump `version`; a material edit (`dataChanged: true`) bumps it
- * by exactly 1 and requires a documenting `changeNote` (D-03 / AC-08).
- * `sourceRecordId` / `derivedFrom` are never modified silently: they
- * are carried over untouched unless a new value is passed explicitly.
- * An archived dataset can only be unarchived, like an archived project
- * (FR-03, applied here for consistency).
+ * Edit a dataset. Admin or engineer of the project. Metadata edits
+ * (name, type, owner, source, status) never bump `version`; a material
+ * edit (`dataChanged: true`) bumps it by exactly 1 and requires a
+ * documenting `changeNote` (D-03 / AC-08). `sourceRecordId` /
+ * `derivedFrom` are never modified silently: they are carried over
+ * untouched unless a new value is passed explicitly. An archived
+ * dataset can only be unarchived, like an archived project (FR-03,
+ * applied here for consistency).
  */
 export async function updateDataset(
   projectId: string,
   datasetId: string,
   update: DatasetUpdate,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Dataset>> {
-  const current = await getDatasetById(projectId, datasetId, dbInstance);
+  const actor = resolveActingUserId(actingUserId);
+  // A non-member fails with the dataset-scoped not-found error (the
+  // operation is dataset-scoped — the same string as for a missing
+  // dataset), while a member with the wrong role gets the denial.
+  // requireProjectRole would answer a non-member with the project
+  // error, so the two checks are done separately here.
+  const access = await requireProjectAccess(projectId, actor, dbInstance);
+  if (!access.ok) {
+    return scopedNotFoundError(projectId, datasetId);
+  }
+  if (!canPerform("updateDataset", access.role)) {
+    return {
+      ok: false,
+      errors: [
+        permissionDeniedError(
+          "updateDataset",
+          PERMISSION_MATRIX.updateDataset,
+        ),
+      ],
+    };
+  }
+  const current = await getDatasetById(projectId, datasetId, dbInstance, actor);
   if (!current.ok) {
     return current;
   }
@@ -245,15 +321,36 @@ export async function updateDataset(
 }
 
 /**
- * Archive a dataset (FR-08, AC-06). Status-only change: the version
- * does not move and the data stays readable. Idempotent.
+ * Archive a dataset (FR-08, AC-06). Admin or engineer of the project.
+ * Status-only change: the version does not move and the data stays
+ * readable. Idempotent — but the role check runs first, so a non-admin
+ * cannot "archive" even an already-archived dataset.
  */
 export async function archiveDataset(
   projectId: string,
   datasetId: string,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Dataset>> {
-  const current = await getDatasetById(projectId, datasetId, dbInstance);
+  const actor = resolveActingUserId(actingUserId);
+  // Non-member: dataset-scoped not-found error (see updateDataset).
+  // Wrong role: explicit denial.
+  const access = await requireProjectAccess(projectId, actor, dbInstance);
+  if (!access.ok) {
+    return scopedNotFoundError(projectId, datasetId);
+  }
+  if (!canPerform("archiveDataset", access.role)) {
+    return {
+      ok: false,
+      errors: [
+        permissionDeniedError(
+          "archiveDataset",
+          PERMISSION_MATRIX.archiveDataset,
+        ),
+      ],
+    };
+  }
+  const current = await getDatasetById(projectId, datasetId, dbInstance, actor);
   if (!current.ok) {
     return current;
   }
@@ -265,35 +362,62 @@ export async function archiveDataset(
     datasetId,
     { status: "archived" },
     dbInstance,
+    actor,
   );
 }
 
-/** Unarchive a dataset (status back to `active`). Idempotent. */
+/**
+ * Unarchive a dataset (status back to `active`). Admin or engineer of
+ * the project. Idempotent.
+ */
 export async function unarchiveDataset(
   projectId: string,
   datasetId: string,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Dataset>> {
-  const current = await getDatasetById(projectId, datasetId, dbInstance);
+  const actor = resolveActingUserId(actingUserId);
+  // Non-member: dataset-scoped not-found error (see updateDataset).
+  // Wrong role: explicit denial.
+  const access = await requireProjectAccess(projectId, actor, dbInstance);
+  if (!access.ok) {
+    return scopedNotFoundError(projectId, datasetId);
+  }
+  if (!canPerform("archiveDataset", access.role)) {
+    return {
+      ok: false,
+      errors: [
+        permissionDeniedError(
+          "archiveDataset",
+          PERMISSION_MATRIX.archiveDataset,
+        ),
+      ],
+    };
+  }
+  const current = await getDatasetById(projectId, datasetId, dbInstance, actor);
   if (!current.ok) {
     return current;
   }
   if (current.value.status !== "archived") {
     return current;
   }
-  return updateDataset(projectId, datasetId, { status: "active" }, dbInstance);
+  return updateDataset(projectId, datasetId, { status: "active" }, dbInstance, actor);
 }
 
 /**
  * Data-layer scope gate for future specs (Points, Observations,
  * Calculations, QA — FR-09 / AC-05). A record is accepted only when it
- * carries a `datasetId` AND that dataset exists. A record without a
- * `datasetId`, or one pointing at a missing dataset, is rejected here —
- * never silently attached to a default or current dataset.
+ * carries a `datasetId` AND that dataset exists AND the acting user is
+ * a member of the dataset's project. A record without a `datasetId`,
+ * one pointing at a missing dataset, or one pointing at a dataset in a
+ * project the acting user cannot see is rejected here — never silently
+ * attached to a default or current dataset, and never with an error
+ * that reveals the dataset's existence to a non-member (AC-07).
  */
 export async function resolveDatasetScope(
   input: unknown,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<{ datasetId: string }>> {
   const scoped = validateDatasetScopedRecord(input);
   if (!scoped.ok) {
@@ -301,6 +425,22 @@ export async function resolveDatasetScope(
   }
   const dataset = await dbInstance.datasets.get(scoped.value.datasetId);
   if (dataset === undefined) {
+    return {
+      ok: false,
+      errors: [
+        `dataset ${scoped.value.datasetId} not found — cannot attach a record to a missing Dataset (AC-05)`,
+      ],
+    };
+  }
+  const actor = resolveActingUserId(actingUserId);
+  const access = await requireProjectAccess(
+    dataset.projectId,
+    actor,
+    dbInstance,
+  );
+  if (!access.ok) {
+    // Identical string to the missing-dataset case above: a
+    // non-member learns nothing about the dataset's existence.
     return {
       ok: false,
       errors: [

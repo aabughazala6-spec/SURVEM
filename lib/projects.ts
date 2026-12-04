@@ -1,24 +1,53 @@
 /**
- * Project data-layer functions — SURVEM-PS-01 P-03 (§7).
+ * Project data-layer functions — SURVEM-PS-01 P-03 (§7), permissions
+ * enforced in P-06 (§6.3).
  *
  * Every function returns the P-02 discriminated result
  *   { ok: true, value } | { ok: false, errors: string[] }
  * so failures are explicit and must be handled by the caller. A missing
  * project is a clear error, never misleading empty data (FR-10).
  *
+ * Permissions (§6.3, approved D-04) are enforced HERE, at the data
+ * layer, never in the UI alone (§6.2). Every function takes the acting
+ * user as an explicit final parameter; when the caller does not pass
+ * one, the local-user placeholder applies (lib/permissions.ts resolves
+ * it — Auth wiring replaces that one source, not every call site).
+ *
+ * - createProject: only an admin may create a project
+ *   (canCreateProject in lib/memberships.ts: admin somewhere, or no
+ *   memberships at all for the bootstrap first project). The creator
+ *   becomes the project's `admin` member automatically, inserted in
+ *   the same Dexie transaction as the project itself.
+ * - listProjects (FR-02): only the projects the acting user is a
+ *   member of. A user with no memberships gets an empty list.
+ * - getProjectById: a non-member gets exactly the same "not found"
+ *   error as for a missing project (AC-07) — the two cases are
+ *   indistinguishable, so no existence or detail leaks.
+ * - updateProject / archiveProject / unarchiveProject: admin only.
+ *   A member with the wrong role gets an explicit permission-denied
+ *   error.
+ *
  * FR-03: an archived project cannot be edited except by unarchiving it.
  * An edit that unarchives (status back to "active") may carry other
  * field changes, because the resulting state is an active project being
  * edited; an edit on an archived project that does not unarchive it is
- * rejected.
- *
- * Permissions (spec §6.3 / P-06) are NOT enforced here: there is no
- * membership model in P-03, so listProjects() returns every project.
- * User-scoped filtering lands in P-06. This is a documented gap, not a
- * silent assumption.
+ * rejected. The permission check runs before the FR-03 check, so an
+ * engineer editing an archived project is denied for the role, not
+ * for the archive state.
  */
 
 import { db, type SurvemDb } from "./db";
+import {
+  buildAdminMembership,
+  canCreateProject,
+  requireProjectAccess,
+  requireProjectRole,
+} from "./memberships";
+import {
+  permissionDeniedError,
+  projectNotFoundError,
+  resolveActingUserId,
+} from "./permissions";
 import { now } from "./time";
 import type { Project, ProjectStatus } from "./types";
 import {
@@ -39,15 +68,26 @@ export interface UpdateProjectInput {
   status?: ProjectStatus;
 }
 
-function notFoundError(id: string): { ok: false; errors: string[] } {
-  return { ok: false, errors: [`project ${id} not found`] };
-}
-
-/** Create a project (FR-01). New projects start `active`. */
+/**
+ * Create a project (FR-01). New projects start `active`. The acting
+ * user must satisfy canCreateProject (admin somewhere, or no
+ * memberships at all for the bootstrap first project); the creator
+ * becomes the project's admin member automatically, in the same
+ * transaction as the project insert — a project never exists without
+ * its admin.
+ */
 export async function createProject(
   input: CreateProjectInput,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Project>> {
+  const actor = resolveActingUserId(actingUserId);
+  if (!(await canCreateProject(actor, dbInstance))) {
+    return {
+      ok: false,
+      errors: [permissionDeniedError("createProject", ["admin"])],
+    };
+  }
   const stamp = now();
   const candidate: Project = {
     id: crypto.randomUUID(),
@@ -64,45 +104,101 @@ export async function createProject(
   if (!validated.ok) {
     return validated;
   }
-  await dbInstance.projects.add(validated.value);
+  const membership = buildAdminMembership(validated.value.id, actor, stamp);
+  if (!membership.ok) {
+    return membership;
+  }
+  await dbInstance.transaction(
+    "rw",
+    dbInstance.projects,
+    dbInstance.memberships,
+    async () => {
+      await dbInstance.projects.add(validated.value);
+      await dbInstance.memberships.add(membership.value);
+    },
+  );
   return validated;
 }
 
 /**
- * List projects in creation order. No membership filtering yet — see the
- * module header (P-06).
+ * List projects in creation order, filtered to the acting user's
+ * memberships (FR-02). A user with no memberships gets an empty list,
+ * never another user's projects.
  */
 export async function listProjects(
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<Project[]> {
-  return dbInstance.projects.orderBy("createdAt").toArray();
+  const actor = resolveActingUserId(actingUserId);
+  const memberships = await dbInstance.memberships
+    .where("userId")
+    .equals(actor)
+    .toArray();
+  // Dedupe without spreading a Set: the tsconfig target does not allow
+  // downlevel iteration of a Set.
+  const ids: string[] = [];
+  for (const member of memberships) {
+    if (!ids.includes(member.projectId)) {
+      ids.push(member.projectId);
+    }
+  }
+  if (ids.length === 0) {
+    return [];
+  }
+  const projects = await dbInstance.projects.bulkGet(ids);
+  return projects
+    .filter((project): project is Project => project !== undefined)
+    .sort((a, b) => a.createdAt - b.createdAt);
 }
 
-/** Get one project by id, or a clear error when it does not exist (FR-10). */
+/**
+ * Get one project by id, or a clear error when it does not exist
+ * (FR-10). A non-member gets exactly the same error (AC-07).
+ */
 export async function getProjectById(
   id: string,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Project>> {
   if (!isUuid(id)) {
     return { ok: false, errors: ["id must be a valid UUID"] };
   }
+  const actor = resolveActingUserId(actingUserId);
+  const access = await requireProjectAccess(id, actor, dbInstance);
+  if (!access.ok) {
+    return access;
+  }
   const project = await dbInstance.projects.get(id);
   if (project === undefined) {
-    return notFoundError(id);
+    // Unreachable in practice (a membership implies the project
+    // exists — projects are never hard-deleted), kept as a guard.
+    return { ok: false, errors: [projectNotFoundError(id)] };
   }
   return { ok: true, value: project };
 }
 
 /**
- * Edit name / description / status (FR-03). The archived-project guard
- * above applies. `updatedAt` is refreshed on every accepted edit.
+ * Edit name / description / status (FR-03). Admin only. The archived-
+ * project guard below applies. `updatedAt` is refreshed on every
+ * accepted edit.
  */
 export async function updateProject(
   id: string,
   changes: UpdateProjectInput,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Project>> {
-  const current = await getProjectById(id, dbInstance);
+  const actor = resolveActingUserId(actingUserId);
+  const access = await requireProjectRole(
+    id,
+    actor,
+    "updateProject",
+    dbInstance,
+  );
+  if (!access.ok) {
+    return access;
+  }
+  const current = await getProjectById(id, dbInstance, actor);
   if (!current.ok) {
     return current;
   }
@@ -132,32 +228,61 @@ export async function updateProject(
   return validated;
 }
 
-/** Archive a project. Idempotent: archiving an archived project succeeds. */
+/**
+ * Archive a project. Admin only. Idempotent: archiving an archived
+ * project succeeds — but the role check runs first, so a non-admin
+ * cannot "archive" even an already-archived project.
+ */
 export async function archiveProject(
   id: string,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Project>> {
-  const current = await getProjectById(id, dbInstance);
+  const actor = resolveActingUserId(actingUserId);
+  const access = await requireProjectRole(
+    id,
+    actor,
+    "archiveProject",
+    dbInstance,
+  );
+  if (!access.ok) {
+    return access;
+  }
+  const current = await getProjectById(id, dbInstance, actor);
   if (!current.ok) {
     return current;
   }
   if (current.value.status === "archived") {
     return current;
   }
-  return updateProject(id, { status: "archived" }, dbInstance);
+  return updateProject(id, { status: "archived" }, dbInstance, actor);
 }
 
-/** Unarchive a project (status back to `active`). Idempotent. */
+/**
+ * Unarchive a project (status back to `active`). Admin only.
+ * Idempotent.
+ */
 export async function unarchiveProject(
   id: string,
   dbInstance: SurvemDb = db,
+  actingUserId?: string,
 ): Promise<ValidationResult<Project>> {
-  const current = await getProjectById(id, dbInstance);
+  const actor = resolveActingUserId(actingUserId);
+  const access = await requireProjectRole(
+    id,
+    actor,
+    "archiveProject",
+    dbInstance,
+  );
+  if (!access.ok) {
+    return access;
+  }
+  const current = await getProjectById(id, dbInstance, actor);
   if (!current.ok) {
     return current;
   }
   if (current.value.status === "active") {
     return current;
   }
-  return updateProject(id, { status: "active" }, dbInstance);
+  return updateProject(id, { status: "active" }, dbInstance, actor);
 }

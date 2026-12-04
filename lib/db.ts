@@ -6,11 +6,19 @@
  * PostgreSQL) is authoritative when sync lands (Post-MVP) — nothing here
  * claims sync exists, and nothing here talks to the network.
  *
- * Schema v1:
+ * Schema v2 (P-06):
  * - projects: primary key `id` (UUID), indexes on `status`, `createdAt`.
  * - datasets: primary key `id` (UUID), indexes on `projectId`, `status`,
  *   `createdAt`, plus the compound indexes `[projectId+status]` (the
  *   active-selection listing) and `[projectId+name]` (exact lookups).
+ * - memberships: primary key `id` (UUID), indexes on `projectId`,
+ *   `userId`, `createdAt`, plus `[projectId+userId]` (role lookup for
+ *   one user in one project) and `[userId+projectId]` (all projects of
+ *   one user — the FR-02 list filter).
+ *
+ * The v1 declaration is kept: Dexie upgrades an existing v1 database
+ * to v2 in place. Adding a table is non-destructive — no data is
+ * moved, changed or deleted by the upgrade.
  *
  * Name uniqueness (D-04) is NOT enforced by a unique DB index: the rule
  * compares names case-insensitively on trimmed values, which a raw index
@@ -23,11 +31,12 @@
  */
 
 import Dexie, { type Table } from "dexie";
-import type { Dataset, Project } from "./types";
+import type { Dataset, Project, ProjectMembership } from "./types";
 
 export class SurvemDb extends Dexie {
   projects!: Table<Project, string>;
   datasets!: Table<Dataset, string>;
+  memberships!: Table<ProjectMembership, string>;
 
   constructor(name = "survem") {
     super(name);
@@ -35,6 +44,13 @@ export class SurvemDb extends Dexie {
       projects: "id, status, createdAt",
       datasets:
         "id, projectId, status, [projectId+status], [projectId+name], createdAt",
+    });
+    this.version(2).stores({
+      projects: "id, status, createdAt",
+      datasets:
+        "id, projectId, status, [projectId+status], [projectId+name], createdAt",
+      memberships:
+        "id, projectId, userId, [projectId+userId], [userId+projectId], createdAt",
     });
   }
 }

@@ -25,10 +25,15 @@ export async function destroyTestDb(db: SurvemDb): Promise<void> {
   await db.delete();
 }
 
-export async function makeProject(db: SurvemDb, name = "Cairo Metro Line 4") {
+export async function makeProject(
+  db: SurvemDb,
+  name = "Cairo Metro Line 4",
+  actingUserId?: string,
+) {
   const result = await createProject(
     { name, description: "test project", createdBy: "user-1" },
     db,
+    actingUserId,
   );
   if (!result.ok) {
     throw new Error(`setup failed: ${result.errors.join("; ")}`);
@@ -41,6 +46,7 @@ export async function makeDataset(
   projectId: string,
   name: string,
   type: DatasetType = "field",
+  actingUserId?: string,
 ) {
   const result = await createDataset(
     {
@@ -51,6 +57,7 @@ export async function makeDataset(
       source: { kind: "total-station", reference: "TS-014" },
     },
     db,
+    actingUserId,
   );
   if (!result.ok) {
     throw new Error(`setup failed: ${result.errors.join("; ")}`);

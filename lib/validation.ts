@@ -12,11 +12,13 @@
 import {
   DATASET_STATUSES,
   DATASET_TYPES,
+  PROJECT_ROLES,
   PROJECT_STATUSES,
   type Dataset,
   type DatasetScopedRecord,
   type DatasetVersionedRecord,
   type Project,
+  type ProjectMembership,
 } from "./types";
 
 export type ValidationResult<T> =
@@ -207,6 +209,49 @@ export function validateDataset(
     return failure(errors);
   }
   return success(input as unknown as Dataset);
+}
+
+// ---------------------------------------------------------------------------
+// Project membership (§6.3, P-06)
+// ---------------------------------------------------------------------------
+
+export function validateMembership(
+  input: unknown,
+): ValidationResult<ProjectMembership> {
+  const errors: string[] = [];
+
+  if (!isRecord(input)) {
+    return failure(["membership must be an object"]);
+  }
+
+  if (!isUuid(input.id)) {
+    errors.push("id must be a valid UUID");
+  }
+  if (!isUuid(input.projectId)) {
+    errors.push("projectId is required and must be a valid UUID");
+  }
+  if (!isNonEmptyString(input.userId)) {
+    errors.push("userId is required and must be a non-empty string");
+  }
+  if (
+    typeof input.role !== "string" ||
+    !(PROJECT_ROLES as readonly string[]).includes(input.role)
+  ) {
+    errors.push(
+      `role must be one of: ${PROJECT_ROLES.join(", ")}`,
+    );
+  }
+  if (!isTimestamp(input.createdAt)) {
+    errors.push("createdAt must be a non-negative finite number (epoch ms)");
+  }
+  if (!isTimestamp(input.updatedAt)) {
+    errors.push("updatedAt must be a non-negative finite number (epoch ms)");
+  }
+
+  if (errors.length > 0) {
+    return failure(errors);
+  }
+  return success(input as unknown as ProjectMembership);
 }
 
 // ---------------------------------------------------------------------------

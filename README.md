@@ -3,12 +3,11 @@
 Surveying Engineering Platform — engineering-grade survey operations and
 data-intelligence platform. This repo is the web app (Next.js App Router).
 
-**Current state:** scaffold + P-02 + P-03 + P-04 + P-05 of SURVEM-PS-01
-(Project & Multi-Dataset Foundation, approved for implementation
-2026-12-03). The UI (P-05) is built: project list/creation, Project
-Overview, Dataset Registry, Dataset creator, Dataset Switcher, and
-the Dataset Workspace shell. Permissions at the data layer (P-06)
-are not built yet.
+**Current state:** scaffold + P-02 + P-03 + P-04 + P-05 + P-06 of
+SURVEM-PS-01 (Project & Multi-Dataset Foundation, approved for
+implementation 2026-12-03). Permissions are enforced at the data
+layer (P-06): per-project memberships, the approved §6.3 matrix, and
+safe errors (AC-07).
 
 ## Stack (Baseline v3.2)
 
@@ -141,8 +140,8 @@ suite (`import "fake-indexeddb/auto"` in `lib/__tests__/db-helpers.ts`).
 
 - `app/projects/page.tsx` — project list from the store + the
   create-project form. Creating a project navigates to its overview
-  (§3.2 journey). FR-02 note: the list shows every project; user
-  scoped filtering lands in P-06 with the membership model.
+  (§3.2 journey). FR-02: the list shows only the current user's
+  projects (P-06 membership filtering at the data layer).
 - `app/projects/[projectId]/page.tsx` — Project Overview: summary,
   dataset counts and list (all datasets, archived included), edit
   name/description (disabled while archived except unarchiving,
@@ -193,7 +192,54 @@ React import. Test files import `components/__tests__/ui-setup`
 first: it installs fake-indexeddb before Dexie loads, polyfills
 `crypto.randomUUID` for jsdom, and wipes the app store + database
 between tests (table clears, not `db.delete()`, which would close
-the shared singleton).
+the shared singleton). The teardown clears all three tables,
+including `memberships` (P-06), so memberships never leak between
+tests.
+
+## What P-06 delivered (`lib/`)
+
+- `lib/types.ts` — `ProjectRole` (`admin | engineer | field`) and the
+  `ProjectMembership` record (`id`, `projectId`, `userId`, `role`,
+  timestamps). Roles are per project: a user can be admin of one
+  project and a field member of another at the same time.
+- `lib/permissions.ts` — the pure policy: the approved §6.3 matrix as
+  data (`PERMISSION_MATRIX`), `canPerform()`, the acting-user
+  resolver, and the safe error strings. The matrix is the single
+  source of truth — no call site re-types which role may do what.
+- `lib/memberships.ts` — the Dexie-backed membership layer:
+  `getMembershipRole`, `listMembers`, `addMember`, `removeMember`,
+  `changeMemberRole`, plus the guards `requireProjectAccess` /
+  `requireProjectRole` every data-layer function calls first, and
+  `canCreateProject`. Membership changes are admin-only, data-layer
+  only (no member-management UI in this spec). Removing or demoting
+  the last admin is rejected.
+- `lib/db.ts` — schema v2: new `memberships` table with indexes on
+  `projectId`, `userId`, `[projectId+userId]` and `[userId+projectId]`.
+  The v1 declaration is kept; Dexie upgrades an existing v1 database
+  in place, non-destructively.
+- Enforcement points: `createProject` requires an admin (or no
+  memberships at all for the bootstrap first project — a role only
+  exists inside a project, so the matrix row alone does not say how
+  the first project is created; see `canCreateProject`) and inserts
+  the creator's admin membership in the same transaction as the
+  project. `listProjects` (FR-02) returns only the acting user's
+  projects. Reads need any membership; project writes need admin;
+  dataset writes need admin or engineer; field is read-only
+  everywhere. A non-member gets exactly the same "not found" error
+  as for a missing record (AC-07); a member with the wrong role gets
+  an explicit permission-denied error.
+- The acting user is an explicit final parameter on every data-layer
+  function, defaulting to the `local-user` placeholder
+  (`lib/local-user.ts`). The store and UI pass nothing and get the
+  default; Auth wiring replaces that one source. Permission failures
+  surface through the store's existing `error` state — no store
+  redesign, no UI redesign.
+- `lib/__tests__/permissions-matrix.test.ts` and
+  `lib/__tests__/permissions-ac07.test.ts` — the full §6.3 matrix
+  (every operation crossed with admin / engineer / field /
+  non-member), AC-07 error-equivalence, membership filtering,
+  creator-becomes-admin, role change and removal taking effect,
+  last-admin protection, and the archived-project matrix.
 
 ## Approved decisions baked in (2026-12-03)
 
@@ -204,10 +250,10 @@ the shared singleton).
 - **D-04:** permissions matrix (§6.3 of the spec) + dataset name unique
   within its project (enforced case-insensitively on trimmed names).
 
-## Still missing (next: P-06)
+## Still missing (next: P-07)
 
 1. **Supabase project** — created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co. The URL is in local `.env.local`; the anon key is connected via the secure vault (`custom.supabase`), verified live 2026-12-03, and is not stored in `.env.local`. No Supabase client is instantiated in this scaffold on purpose; auth wiring is a later step. Never commit real keys.
-2. **P-06:** permissions enforcement at the data layer (not UI only).
+2. **P-07:** full acceptance tests (AC-01–AC-10 with evidence) and performance benchmarks on the 1k / 5k / 10k / 50k reference sizes.
 
 ## Rules
 
