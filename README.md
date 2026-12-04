@@ -3,10 +3,12 @@
 Surveying Engineering Platform — engineering-grade survey operations and
 data-intelligence platform. This repo is the web app (Next.js App Router).
 
-**Current state:** scaffold + P-02 + P-03 + P-04 of SURVEM-PS-01 (Project &
-Multi-Dataset Foundation, approved for implementation 2026-12-03). The
-four routes exist as placeholders; the Dexie layer (P-03) and the
-Zustand store (P-04) are done, the UI (P-05) is not built yet.
+**Current state:** scaffold + P-02 + P-03 + P-04 + P-05 of SURVEM-PS-01
+(Project & Multi-Dataset Foundation, approved for implementation
+2026-12-03). The UI (P-05) is built: project list/creation, Project
+Overview, Dataset Registry, Dataset creator, Dataset Switcher, and
+the Dataset Workspace shell. Permissions at the data layer (P-06)
+are not built yet.
 
 ## Stack (Baseline v3.2)
 
@@ -21,6 +23,8 @@ Zustand store (P-04) are done, the UI (P-05) is not built yet.
 | Vitest | 2.1.9 |
 | @supabase/supabase-js | 2.120.0 |
 | fake-indexeddb (dev-only, tests) | 6.2.8 |
+| @testing-library/react (dev-only, tests) | 16.3.3 |
+| jsdom (dev-only, tests) | 31.0.1 |
 
 No other runtime dependencies. In particular there is **no validator library** —
 Project/Dataset validation is hand-written guard functions in `lib/`.
@@ -37,13 +41,19 @@ npm test           # vitest run
 
 ## Routes (SURVEM-PS-01 §6.1)
 
-- `/` — home placeholder, links to `/projects`
-- `/projects` — project list (placeholder, P-05)
-- `/projects/[projectId]` — Project Overview (placeholder, P-05)
-- `/projects/[projectId]/datasets` — Dataset Registry (placeholder, P-05)
+- `/` — home, links to `/projects`
+- `/projects` — project list + create-project form (FR-01, FR-02)
+- `/projects/[projectId]` — Project Overview: summary, datasets,
+  edit name/description, archive/unarchive (FR-03, FR-10)
+- `/projects/[projectId]/datasets` — Dataset Registry: list, creator,
+  edit, archive/unarchive (FR-04, FR-05, FR-08, FR-10)
 - `/projects/[projectId]/datasets/[datasetId]` — Dataset Workspace
-  (placeholder, P-05). No dataset-scoped operation may run from a route
-  without an explicit `datasetId`.
+  shell: active dataset details + the Switcher. Points / Import /
+  Map land in later specs. No dataset-scoped operation may run from a
+  route without an explicit `datasetId`.
+- The Dataset Switcher (`components/DatasetSwitcher.tsx`) is visible
+  on every project-workspace screen and shows name, type, status and
+  version per dataset (FR-06); archived datasets are shown disabled.
 
 ## What P-02 delivered (`lib/`)
 
@@ -127,6 +137,64 @@ suite (`import "fake-indexeddb/auto"` in `lib/__tests__/db-helpers.ts`).
   Total suite: 71 tests, all passing (10 consecutive full runs
   green).
 
+## What P-05 delivered (`app/`, `components/`)
+
+- `app/projects/page.tsx` — project list from the store + the
+  create-project form. Creating a project navigates to its overview
+  (§3.2 journey). FR-02 note: the list shows every project; user
+  scoped filtering lands in P-06 with the membership model.
+- `app/projects/[projectId]/page.tsx` — Project Overview: summary,
+  dataset counts and list (all datasets, archived included), edit
+  name/description (disabled while archived except unarchiving,
+  FR-03), archive/unarchive, and the Switcher. A missing project
+  shows a clear error, never an empty page (FR-10).
+- `app/projects/[projectId]/datasets/page.tsx` — Dataset Registry:
+  full list with name, type, status, version, owner; inline edit
+  (metadata only, never bumps `version`, D-03); archive/unarchive
+  (FR-08); the creator form; the FR-10 empty state inviting the
+  first dataset.
+- `app/projects/[projectId]/datasets/[datasetId]/page.tsx` —
+  Dataset Workspace shell: selects the dataset from the route ids,
+  shows its details and the Switcher, and states plainly that
+  Points / Import / Map land in later specs. A dataset of another
+  project fails with a clear error (FR-10).
+- `components/DatasetSwitcher.tsx` — the FR-06 switcher. The active
+  dataset always comes from the P-04 store; the full list (archived
+  included, shown disabled) is read from the P-03 data layer for
+  display only, because the store's list is the active-selection
+  list (archived hidden, AC-06).
+- `components/CreateProjectForm.tsx` / `components/CreateDatasetForm.tsx`
+  — the creators. Name is required (checked in the form, then again
+  by the P-02 validators); dataset type comes only from the closed
+  enum (D-02); owner defaults to the local-user placeholder.
+- `lib/local-user.ts` — `LOCAL_USER_ID = "local-user"`: FR-01
+  requires a creator and every dataset an owner, but there is no
+  signed-in user yet. This placeholder is recorded until Supabase
+  Auth wiring turns it into a session; it is the one place the auth
+  step replaces.
+- Pages select their context from the route ids (`loadProjects()`
+  then `selectProject()`, then `selectDataset()`): the URL is the
+  source of truth for the active context, so deep links work. The
+  store's `restore()` (persisted ids) is not used by P-05 pages.
+- `components/__tests__/` — 23 Vitest component tests (Testing
+  Library + jsdom): form validation, list rendering, switcher
+  FR-06 fields and switching, empty states, archive/edit flows,
+  and the wrong-project failure case. Total suite: 94 tests, all
+  passing (5 consecutive full runs green).
+
+**@testing-library/react and jsdom:** added as dev-only
+dependencies (16.3.3 and 31.0.1) because component tests need a
+DOM: the existing Vitest setup runs in node. They ship no code
+into the app bundle. `vitest.config.ts` keeps `lib/` tests in
+node and runs `app/` + `components/` tests in jsdom
+(`environmentMatchGlobs`), with the automatic JSX runtime
+(`esbuild.jsx: "automatic"`) so component files do not need a
+React import. Test files import `components/__tests__/ui-setup`
+first: it installs fake-indexeddb before Dexie loads, polyfills
+`crypto.randomUUID` for jsdom, and wipes the app store + database
+between tests (table clears, not `db.delete()`, which would close
+the shared singleton).
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key pending.
@@ -136,12 +204,10 @@ suite (`import "fake-indexeddb/auto"` in `lib/__tests__/db-helpers.ts`).
 - **D-04:** permissions matrix (§6.3 of the spec) + dataset name unique
   within its project (enforced case-insensitively on trimmed names).
 
-## Still missing (next: P-05)
+## Still missing (next: P-06)
 
 1. **Supabase project** — created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co. The URL is in local `.env.local`; the anon key is connected via the secure vault (`custom.supabase`), verified live 2026-12-03, and is not stored in `.env.local`. No Supabase client is instantiated in this scaffold on purpose; auth wiring is a later step. Never commit real keys.
-2. **P-05 (UI):** project list/creation, overview, Dataset Registry,
-   Dataset creator, Dataset Switcher.
-3. **P-06:** permissions enforcement at the data layer (not UI only).
+2. **P-06:** permissions enforcement at the data layer (not UI only).
 
 ## Rules
 

@@ -1,12 +1,82 @@
-// Placeholder — P-05 (SURVEM-PS-01 §7) will implement the project list,
-// project creation, and per-user filtering (FR-02).
+/**
+ * Project list — SURVEM-PS-01 P-05 (FR-01, FR-02).
+ *
+ * Lists the projects from the P-04 store and offers the create-project
+ * form. Creating a project navigates to its overview (§3.2 journey).
+ *
+ * FR-02 note: the list currently shows every project. User-scoped
+ * filtering (only the current user's projects, §6.3) lands in P-06
+ * with the membership model — this page shows what the data layer
+ * returns, it does not pretend a filter exists.
+ */
+
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect } from "react";
+import CreateProjectForm from "../../components/CreateProjectForm";
+import { useSurvemStore } from "../../lib/store";
+
 export default function ProjectsPage() {
+  const projects = useSurvemStore((s) => s.projects);
+  const loading = useSurvemStore((s) => s.loading);
+  const error = useSurvemStore((s) => s.error);
+  const loadProjects = useSurvemStore((s) => s.loadProjects);
+  const router = useRouter();
+
+  useEffect(() => {
+    void loadProjects();
+  }, [loadProjects]);
+
   return (
     <main className="mx-auto max-w-3xl px-6 py-16">
       <h1 className="text-2xl font-bold">Projects</h1>
-      <p className="mt-4 text-neutral-300">
-        Placeholder — the project list (FR-02) lands in P-05.
-      </p>
+
+      <div className="mt-6">
+        <CreateProjectForm
+          onCreated={(projectId) => router.push(`/projects/${projectId}`)}
+        />
+      </div>
+
+      {error !== null && (
+        <p role="alert" className="mt-6 text-sm text-red-400">
+          {error}
+        </p>
+      )}
+
+      {loading && projects.length === 0 ? (
+        <p className="mt-6 text-neutral-400">Loading projects…</p>
+      ) : projects.length === 0 ? (
+        <p className="mt-6 text-neutral-400">
+          No projects yet — create the first one above.
+        </p>
+      ) : (
+        <ul className="mt-6 space-y-3">
+          {projects.map((project) => (
+            <li
+              key={project.id}
+              className="rounded border border-neutral-800 bg-neutral-900 p-4"
+            >
+              <Link
+                href={`/projects/${project.id}`}
+                className="text-lg font-medium text-sky-400 underline"
+              >
+                {project.name}
+              </Link>
+              <p className="mt-1 text-sm text-neutral-400">
+                Status: {project.status} — created{" "}
+                {new Date(project.createdAt).toLocaleDateString()}
+              </p>
+              {project.description !== undefined && (
+                <p className="mt-1 text-sm text-neutral-300">
+                  {project.description}
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
     </main>
   );
 }
