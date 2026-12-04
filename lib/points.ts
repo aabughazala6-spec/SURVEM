@@ -7,9 +7,15 @@
  * dataset not-found error (AC-07). An archived project (F-03) or an
  * archived dataset (F-08) freezes all point writes while reads stay
  * allowed (AC-06). Shared write mechanics live in lib/dataset-write.ts.
+ * Archive / unarchive live in lib/points-status.ts (split out in the
+ * P-08 fixes — points.ts was exactly 500 lines).
  * Every accepted point mutation is a material change to its dataset
  * (D-03 / D-12): the dataset version bumps by exactly 1 in the SAME
  * Dexie transaction as the write, via `nextVersion()` (AC-08).
+ * EXCEPTION (P-08 F-02, owner decision 2026-12-04): an update that
+ * changes no stored field — an empty update, or a note-only update,
+ * since the changeNote is not a stored field — is a DOCUMENTED
+ * NO-OP: it returns the current point with no write and no bump.
  * Code uniqueness (D-07) is enforced ATOMICALLY in that transaction
  * (F-01 pattern): the duplicate-code check (`findCodeClashes`,
  * index-backed), the `add`/`put`, and the version bump — so concurrent
@@ -24,9 +30,9 @@
 import {
   bumpDatasetVersion,
   findCodeClashes,
+  listDatasetRecords,
   openDatasetForWrite,
   requireDatasetWritable,
-  validateListOptions,
   type ListOptions,
 } from "./dataset-write";
 import { db, type SurvemDb } from "./db";
@@ -34,7 +40,7 @@ import { requireDatasetRole } from "./dataset-scope";
 import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
-import type { PointOrigin, SurveyPoint } from "./types";
+import type { PointAccuracy, PointOrigin, SurveyPoint } from "./types";
 import type { ValidationResult } from "./validation";
 import { isUuid } from "./validation";
 import { validatePoint } from "./validation-points";
@@ -198,13 +204,14 @@ export const createPoint = withStorageErrors(
 /**
  * List a dataset's points in creation order. Active only by default;
  * `includeArchived` lists everything. Paginated (100/page by
- * default). The query walks the `createdAt` index in order and stops
- * at the page boundary (`orderBy` + `filter` + `offset` + `limit`),
- * so one page does NOT fetch and sort the whole dataset — the P-07
- * lesson applied one step further (PS-02 P-07, AC-09: ~500 ms at 50k
- * points before, ~3 ms after). `createdAt` is monotonic (lib/time.ts),
- * so index order is creation order. Reads work on archived datasets
- * (AC-06).
+ * default). Dataset-scoped query (PS-02 §6.3, P-08 F-01, v4):
+ * `listDatasetRecords` — a bounded range on the
+ * `[datasetId+status+createdAt]` compound index (active-only) or
+ * `[datasetId+createdAt]` (includeArchived), no JS filter, +
+ * offset/limit on the index cursor — so one page is O(page) in
+ * both the single-dataset and multi-dataset cases. `createdAt` is
+ * monotonic (lib/time.ts), so index order is creation order. Reads
+ * work on archived datasets (AC-06).
  */
 async function listPointsImpl(
   projectId: string,
@@ -218,22 +225,7 @@ async function listPointsImpl(
   if (!scope.ok) {
     return scope;
   }
-  const validated = validateListOptions(options);
-  if (!validated.ok) {
-    return validated;
-  }
-  const includeArchived = options.includeArchived === true;
-  const rows = await dbInstance.points
-    .orderBy("createdAt")
-    .filter(
-      (point) =>
-        point.datasetId === datasetId &&
-        (includeArchived || point.status === "active"),
-    )
-    .offset(validated.offset)
-    .limit(validated.limit)
-    .toArray();
-  return { ok: true, value: rows };
+  return listDatasetRecords(dbInstance.points, datasetId, options);
 }
 
 export const listPoints = withStorageErrors("listPoints", listPointsImpl);
@@ -271,9 +263,51 @@ async function getPointImpl(
 
 export const getPoint = withStorageErrors("getPoint", getPointImpl);
 
+/** Deep-equality for the optional accuracy record (all fields optional). */
+function isSameAccuracy(
+  a: PointAccuracy | undefined,
+  b: PointAccuracy | undefined,
+): boolean {
+  if (a === undefined || b === undefined) {
+    return a === b;
+  }
+  return (
+    a.sigmaE === b.sigmaE &&
+    a.sigmaN === b.sigmaN &&
+    a.sigmaH === b.sigmaH &&
+    a.fix === b.fix
+  );
+}
+
+/**
+ * True when a merged edit changes no stored field of the point
+ * (P-08 F-02). Only the editable stored fields are compared — `id`,
+ * `datasetId`, `crs`, `origin`, `status`, `createdBy`, `createdAt`
+ * cannot change through an edit. `description` normalizes undefined
+ * and "" to the same "no description": the edit form cannot express
+ * the difference, and no UI displays it.
+ */
+function isSamePointEdit(
+  current: SurveyPoint,
+  merged: Omit<SurveyPoint, "updatedAt">,
+): boolean {
+  return (
+    merged.code === current.code &&
+    merged.easting === current.easting &&
+    merged.northing === current.northing &&
+    merged.elevation === current.elevation &&
+    merged.heightKind === current.heightKind &&
+    isSameAccuracy(merged.accuracy, current.accuracy) &&
+    (merged.description ?? "") === (current.description ?? "")
+  );
+}
+
 /** Edit a point's geometry / accuracy / description (FR-03). A rename
  * re-checks uniqueness inside the transaction; an archived point
- * cannot be edited. */
+ * cannot be edited. An update that changes no stored field (empty
+ * update, or note-only — the changeNote is not a stored field) is a
+ * documented no-op (P-08 F-02, owner decision 2026-12-04): it
+ * returns the current point with no write and no version bump. */
 async function updatePointImpl(
   projectId: string,
   datasetId: string,
@@ -314,15 +348,7 @@ async function updatePointImpl(
     };
   }
   const code = update.code === undefined ? current.value.code : update.code;
-  const changeNote =
-    update.changeNote ?? `edited point ${current.value.code}`;
-  const noteCheck = validateDatasetEdit({
-    dataChanged: true,
-    changeNote,
-  });
-  if (!noteCheck.ok) return noteCheck;
-  const stamp = now();
-  const candidate: SurveyPoint = {
+  const merged: Omit<SurveyPoint, "updatedAt"> = {
     ...current.value,
     code: code.trim(),
     ...(update.easting !== undefined ? { easting: update.easting } : {}),
@@ -339,6 +365,26 @@ async function updatePointImpl(
     ...(update.description !== undefined
       ? { description: update.description }
       : {}),
+  };
+  // P-08 F-02 (owner decision 2026-12-04): a no-op update is a
+  // DOCUMENTED no-op, not a material change (D-03) — return the
+  // current point with no write and no version bump. The changeNote
+  // is not a stored field, so a note-only update is a no-op too, and
+  // no note validation is needed for it. A case-only rename
+  // ("P-001" -> "p-001") IS a change: the stored code differs.
+  if (isSamePointEdit(current.value, merged)) {
+    return { ok: true, value: current.value };
+  }
+  const changeNote =
+    update.changeNote ?? `edited point ${current.value.code}`;
+  const noteCheck = validateDatasetEdit({
+    dataChanged: true,
+    changeNote,
+  });
+  if (!noteCheck.ok) return noteCheck;
+  const stamp = now();
+  const candidate: SurveyPoint = {
+    ...merged,
     updatedAt: stamp,
   };
   return dbInstance.transaction(
@@ -383,118 +429,3 @@ export const updatePoint = withStorageErrors(
   updatePointImpl,
 );
 
-/** Archive / unarchive a point (FR-03, §4.5): `active` <-> `archived`
- * only, no delete. Both are material changes (version +1). Idempotent. */
-async function setPointStatus(
-  projectId: string,
-  datasetId: string,
-  pointId: string,
-  status: SurveyPoint["status"],
-  dbInstance: SurvemDb,
-  actor: string,
-  changeNote?: string,
-): Promise<ValidationResult<SurveyPoint>> {
-  const scope = await requireDatasetRole(projectId, datasetId, actor, "archivePoint", dbInstance);
-  if (!scope.ok) {
-    return scope;
-  }
-  const writable = await requireDatasetWritable(
-    projectId,
-    scope.value,
-    dbInstance,
-    actor,
-    "points",
-  );
-  if (!writable.ok) return writable;
-  const current = await getPoint(
-    projectId,
-    datasetId,
-    pointId,
-    dbInstance,
-    actor,
-  );
-  if (!current.ok) {
-    return current;
-  }
-  if (current.value.status === status) {
-    return current;
-  }
-  const verb = status === "archived" ? "archived" : "unarchived";
-  const note = changeNote ?? `${verb} point ${current.value.code}`;
-  const noteCheck = validateDatasetEdit({
-    dataChanged: true,
-    changeNote: note,
-  });
-  if (!noteCheck.ok) return noteCheck;
-  const stamp = now();
-  const updated: SurveyPoint = {
-    ...current.value,
-    status,
-    updatedAt: stamp,
-  };
-  return dbInstance.transaction(
-    "rw",
-    dbInstance.points,
-    dbInstance.datasets,
-    async () => {
-      await dbInstance.points.put(updated);
-      const bumped = await bumpDatasetVersion(
-        dbInstance,
-        projectId,
-        datasetId,
-        note,
-        stamp,
-      );
-      if (!bumped.ok) return bumped;
-      return { ok: true, value: updated };
-    },
-  );
-}
-
-async function archivePointImpl(
-  projectId: string,
-  datasetId: string,
-  pointId: string,
-  dbInstance: SurvemDb = db,
-  actingUserId?: string,
-  changeNote?: string,
-): Promise<ValidationResult<SurveyPoint>> {
-  return setPointStatus(
-    projectId,
-    datasetId,
-    pointId,
-    "archived",
-    dbInstance,
-    resolveActingUserId(actingUserId),
-    changeNote,
-  );
-}
-
-export const archivePoint = withStorageErrors(
-  "archivePoint",
-  archivePointImpl,
-);
-
-async function unarchivePointImpl(
-  projectId: string,
-  datasetId: string,
-  pointId: string,
-  dbInstance: SurvemDb = db,
-  actingUserId?: string,
-  changeNote?: string,
-): Promise<ValidationResult<SurveyPoint>> {
-  return setPointStatus(
-    projectId,
-    datasetId,
-    pointId,
-    "active",
-    dbInstance,
-    resolveActingUserId(actingUserId),
-    changeNote,
-  );
-}
-
-export const unarchivePoint = withStorageErrors(
-  "unarchivePoint",
-  unarchivePointImpl,
-);

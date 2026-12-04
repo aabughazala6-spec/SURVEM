@@ -266,3 +266,7 @@ has points (D-06) and is shown read-only. The E2E points journey in
 form — the IndexedDB seeding described in the scaffolding note
 above is gone, and the point form shows the CRS name, not just the
 id. Nothing else in this P-07 record changed.
+
+## Addendum — v4 compound-index follow-up (2026-12-04)
+
+The v4 bench numbers supersede both the P-07 numbers above and the P-08-fix numbers in `docs/REVIEW-PS-02.md`: 50k page 1.8 ms (was 512.4 ms), full scan 826.7 ms @50k (was 512.6 ms — linear, diagnostic only), RT-11 probe ratio 1.01×. Nothing else in this P-07 record changed.

@@ -1,5 +1,6 @@
 /**
- * Dexie data layer — SURVEM-PS-01 P-03 (§7), PS-02 P-03 (schema v3).
+ * Dexie data layer — SURVEM-PS-01 P-03 (§7), PS-02 P-03 (schema v3),
+ * v4 follow-up (compound index, spec §6.2 amendment).
  *
  * This is the LOCAL working replica (Baseline §6.2): Dexie / IndexedDB
  * holds the working copy on this device. The cloud (Supabase /
@@ -28,15 +29,32 @@
  *   `datasetId`, `pointId`, `targetCode`, `status`, `createdAt`, plus
  *   the compounds `[datasetId+pointId]` and `[datasetId+targetCode]`
  *   (PS-02 §6.2 exactly).
+ * - Schema v4 (PS-02 P-08 follow-up, spec §6.2 amendment, owner
+ *   decision 2026-12-04): adds the compound indexes
+ *   `[datasetId+createdAt]` and `[datasetId+status+createdAt]` to
+ *   `points` and `observations`. The P-08 F-01 shape
+ *   (`where("datasetId")` + `sortBy("createdAt")`) sorted the
+ *   dataset's rows in memory per page — O(dataset size) — so the
+ *   single-dataset 50k page measured ~512 ms. The compound indexes
+ *   make paging O(page) in BOTH cases: the query walks the
+ *   dataset's own createdAt-ordered range and stops at the page
+ *   boundary. The triple index exists so the active-only list
+ *   needs no JS `.filter()` at all: a Dexie filtered collection
+ *   falls back to slow row-by-row cursor iteration (probe: the
+ *   same 5k-row range took ~14 s with `.filter()`, ~0.1 s without
+ *   it) — the status is part of the key instead. Additive only:
+ *   every v3 index stays.
  *
- * The v1 and v2 declarations are kept: Dexie runs upgrades in
- * sequence (v1→v2→v3), so a database created at any earlier version
- * reaches v3 in place. The v2 upgrade function seeds one admin
+ * The v1, v2 and v3 declarations are kept: Dexie runs upgrades in
+ * sequence (v1→v2→v3→v4), so a database created at any earlier version
+ * reaches v4 in place. The v2 upgrade function seeds one admin
  * membership per pre-existing project from its `createdBy` (F-02,
  * owner decision 2026-12-04), so a database created before P-06 never
  * orphans its projects. The v2→v3 step needs no upgrade function: the
  * two new tables are empty, and no existing data is moved, changed
- * or deleted by the upgrade.
+ * or deleted by the upgrade. The v3→v4 step needs no upgrade function
+ * either: adding an index moves no data — Dexie builds the new index
+ * from the existing rows.
  *
  * Name/code uniqueness (D-04 / D-07) is NOT enforced by a unique DB
  * index: the rules compare case-insensitively on trimmed values,
@@ -119,6 +137,26 @@ export class SurvemDb extends Dexie {
         "id, datasetId, code, status, createdAt, [datasetId+code], [datasetId+status]",
       observations:
         "id, datasetId, pointId, targetCode, status, createdAt, [datasetId+pointId], [datasetId+targetCode]",
+    });
+    // Schema v4 (PS-02 P-08 follow-up, spec §6.2 amendment, owner
+    // decision 2026-12-04): additive only — the [datasetId+createdAt]
+    // and [datasetId+status+createdAt] compound indexes on points and
+    // observations, so paging walks the dataset's own
+    // createdAt-ordered range (O(page) in both the single-dataset
+    // and multi-dataset cases). The triple index lets the
+    // active-only list run as a pure index range with no JS filter
+    // (a filtered Dexie collection falls back to slow cursor
+    // iteration). No upgrade function: Dexie builds the new indexes
+    // from the existing rows.
+    this.version(4).stores({
+      projects: "id, status, createdAt",
+      datasets: "id, projectId, status, [projectId+name], createdAt",
+      memberships:
+        "id, projectId, userId, [projectId+userId], [userId+projectId], createdAt",
+      points:
+        "id, datasetId, code, status, createdAt, [datasetId+code], [datasetId+status], [datasetId+createdAt], [datasetId+status+createdAt]",
+      observations:
+        "id, datasetId, pointId, targetCode, status, createdAt, [datasetId+pointId], [datasetId+targetCode], [datasetId+createdAt], [datasetId+status+createdAt]",
     });
   }
 }

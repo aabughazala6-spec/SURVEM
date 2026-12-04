@@ -157,3 +157,71 @@ describe("v1 to v3 upgrade (PS-02 P-03)", () => {
     }
   });
 });
+
+describe("v1 to v4 upgrade (P-08 v4 follow-up)", () => {
+  it("a legacy v1 database reaches v4 with memberships seeded, data intact, and the compound index present", async () => {
+    counter += 1;
+    const name = `test-upgrade-v4-${counter}`;
+    const stamp = Date.now();
+    const project: Project = {
+      id: crypto.randomUUID(),
+      name: "Legacy Project",
+      description: "created before P-06",
+      status: "active",
+      createdBy: "user-legacy",
+      createdAt: stamp,
+      updatedAt: stamp,
+    };
+    const dataset: Dataset = {
+      id: crypto.randomUUID(),
+      projectId: project.id,
+      name: "Legacy Dataset",
+      type: "field",
+      status: "draft",
+      version: 1,
+      ownerId: "user-legacy",
+      source: { kind: "manual" },
+      createdAt: stamp,
+      updatedAt: stamp,
+    };
+    const v1 = new V1Db(name);
+    await v1.projects.add(project);
+    await v1.datasets.add(dataset);
+    await v1.close();
+
+    const db = new SurvemDb(name);
+    await db.open();
+    try {
+      // The v2 upgrade step still runs in the chain: the creator
+      // becomes the project's admin.
+      expect(await getMembershipRole(project.id, "user-legacy", db)).toBe(
+        "admin",
+      );
+      // The v3 tables exist and start empty; the v4 compound index
+      // exists on both of them.
+      expect(await db.points.toArray()).toEqual([]);
+      expect(await db.observations.toArray()).toEqual([]);
+      const pointIndexes = db.points.schema.indexes.map(
+        (index) => index.name,
+      );
+      const observationIndexes = db.observations.schema.indexes.map(
+        (index) => index.name,
+      );
+      expect(pointIndexes).toContain("[datasetId+createdAt]");
+      expect(observationIndexes).toContain("[datasetId+createdAt]");
+      // The legacy dataset survived all three upgrades untouched.
+      const datasets = await listDatasets(
+        project.id,
+        { includeArchived: true },
+        db,
+        "user-legacy",
+      );
+      expect(datasets.ok).toBe(true);
+      if (datasets.ok) {
+        expect(datasets.value.map((d) => d.id)).toContain(dataset.id);
+      }
+    } finally {
+      await db.delete();
+    }
+  });
+});

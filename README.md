@@ -11,9 +11,11 @@ Supabase Auth is now wired (2026-12-04, see "Auth wiring" below):
 the app signs users in and out and uses the session id as the acting
 user. All data still lives in local Dexie — no tables, no sync.
 SURVEM-PS-02 (Points & Observations) is approved for implementation
-(2026-12-04, D-05–D-12 decided); P-02 (types + validators) is done —
-see "What PS-02 P-02 delivered" below. No Dexie schema change yet
-(schema v3 is P-03's job).
+(2026-12-04, D-05–D-12 decided); P-02 through P-07 are done, the
+CRS selector gap is closed, and the P-08 review fixes (F-01–F-04)
+are applied 2026-12-04 (see "What PS-02 P-08 fixes delivered"
+below) — 330/330 tests, E2E 3/3. The close decision (five §9 gates)
+is the owner's. No Dexie schema change yet (schema v3 is P-03's job).
 Acceptance evidence is in `docs/ACCEPTANCE-PS-01.md` (P-07); the
 independent review in `docs/REVIEW-PS-01.md` (P-08); the RLS
 strategy in `docs/AUTH-RLS-STRATEGY.md`.
@@ -657,13 +659,15 @@ without a declared CRS.
 **AC-09 literal benchmark** (`scripts/benchmark.ts`, `npm run bench`,
 median of 3, fake-indexeddb; plus a real-browser cross-check — see
 the evidence doc): point lists, creation and dataset switching at
-1k / 5k / 10k / 50k POINTS in one dataset. One page (100 rows)
-loads in ~2–3 ms at every size; `selectDataset` with points loaded
-~2.5 ms at every size; a create at volume 2.5 ms (1k) → 50 ms
-(50k); the full unpaginated scan is 21 ms (1k) → ~1.1 s (50k) and
-is diagnostic only — the UI never lists unpaginated. Real-browser
-cross-check (headless Chromium, real IndexedDB): one page 11–18 ms
-at every size, 50k page 11.4 ms; create at 50k 16.1 ms.
+1k / 5k / 10k / 50k POINTS in one dataset. After the v4 follow-up
+(2026-12-04): one page (100 rows) loads in 2.1 / 1.3 / 1.3 /
+1.8 ms; `selectDataset` with points loaded ~2 ms at every size; a
+create at volume 10.2 ms (1k) → 73.7 ms (50k); the full
+unpaginated scan is 10.7 ms (1k) → 826.7 ms (50k) and is
+diagnostic only — the UI never lists unpaginated. Real-browser
+cross-check (headless Chromium, real IndexedDB — measured on the
+P-07 shape, not re-run for v4): one page 11–18 ms at every size,
+50k page 11.4 ms; create at 50k 16.1 ms.
 
 **Two real defects found and fixed while benchmarking** (the PS-01
 P-07 pattern — fix, name plainly, prove with the test):
@@ -712,6 +716,62 @@ decision, not something P-07 silently added. `lib/points.ts` is
 exactly 500 lines after the P-07 fixes — the next change there
 needs a split.
 
+## What PS-02 P-08 fixes delivered (review findings F-01–F-04)
+
+Full report: `docs/REVIEW-PS-02.md` — the independent review found
+no blocker and two MAJORs (F-01, F-02) plus two MINORs (F-03, F-04);
+the fixes below (2026-12-04, owner-approved scope) close all four.
+The review's §9 gates are still unchecked in the spec file — the
+owner checks them when he closes PS-02.
+
+- **F-01 (MAJOR):** `listPoints` / `listObservations` now use the
+  §6.3-prescribed dataset-scoped query — shared helper
+  `listDatasetRecords` in `lib/dataset-write.ts`
+  (`where("datasetId").equals(id).sortBy("createdAt")` + in-memory
+  status filter + `paginate`). Same rows, same order, same
+  pagination (proved against the old query computed inline).
+  Multi-dataset probe (5 datasets × 2,000 points, sequential seed):
+  first page 18.5 ms, last page 17.0 ms, ratio 0.92× (was ~27×).
+  **Honest cost, now closed by the v4 follow-up (2026-12-04):** the
+  §6.3 shape loaded the whole dataset per page, so the
+  single-dataset 50k page regressed in the bench — 512.4 ms vs
+  ~2.6 ms under the old walk. v4 adds the `[datasetId+createdAt]`
+  and `[datasetId+status+createdAt]` compound indexes (Dexie
+  schema v4 + spec §6.2 amendment, owner decision 2026-12-04) and
+  the list query is now a pure `between` range on the compound
+  index with no JS `.filter()` — the filter itself was the slow
+  step (probe: ~14 s for a 5k-row range with it, ~0.06 s without
+  it). Bench after v4: 50k page **1.8 ms**; `listPoints(all)`
+  826.7 ms @50k (linear, diagnostic only); RT-11 probe 1.01×.
+- **F-02 (MAJOR):** no-op detection in `updatePoint`
+  (`isSamePointEdit` / `isSameAccuracy` in `lib/points.ts`): an
+  update changing no stored field returns the current point with
+  no write and no version bump. Owner decision 2026-12-04: a
+  note-only update IS a documented no-op (the changeNote is not a
+  stored field). A case-only rename is material; `description`
+  undefined vs "" counts as equal (the form cannot express the
+  difference). Saving the edit form without changes is now a no-op
+  save — no form change needed.
+- **F-03 (MINOR):** the registry's point-presence check counts ALL
+  points (`{ limit: 1, includeArchived: true }`), matching the data
+  layer — a dataset whose only points are archived shows the CRS
+  frozen.
+- **F-04 (MINOR):** restore/refresh errors no longer guess why —
+  all three sites say "no longer available to you" (archived,
+  missing, and membership loss read the same; AC-07 discipline).
+- **F-06 consequence:** `lib/points.ts` split 500 → 429 lines
+  (`setPointStatus` / `archivePoint` / `unarchivePoint` moved
+  verbatim to new `lib/points-status.ts`, 135 lines).
+- **Still open:** F-07 (owner question — archived points' codes
+  still block reuse, unchanged); F-05, F-08–F-10 (known
+  limitations). The v4 compound-index follow-up is done (see the
+  F-01 note above).
+- **Re-verification (2026-12-04, sequential and alone):** `tsc`
+  clean; build succeeds; **338/338 tests pass** (330 before + 8
+  new: v4 declaration, v3→v4 upgrade, v1→v4 chain, list
+  regression, 50k page); bench re-run (50k page 1.8 ms, RT-11
+  1.01× — see the addendum); E2E 3/3 (59.9 s).
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key connected via the secure vault (`custom.supabase`), verified live 2026-12-03, not stored in `.env.local`.
@@ -721,7 +781,9 @@ needs a split.
   Owner decision 2026-12-04 (P-08, F-04): "documented" is
   boundary-only — the `changeNote` is required and validated at the
   edit boundary but is not stored; a full version-history table is
-  deferred to a later spec.
+  deferred to a later spec. Owner decision 2026-12-04 (PS-02 P-08,
+  F-02): an update changing no stored field — empty, or note-only —
+  is a DOCUMENTED no-op: no write, no version bump.
 - **D-04:** permissions matrix (§6.3 of the spec) + dataset name unique
   within its project (enforced case-insensitively on trimmed names).
   Owner decisions 2026-12-04 (P-08): the uniqueness check + write
@@ -750,20 +812,29 @@ needs a split.
    nits (F-06–F-10, F-12) are documented in
    `docs/REVIEW-PS-01.md`. PS-02 AC-09 (literal point volumes) is
    now measured — see `docs/ACCEPTANCE-PS-02.md`.
-4. **SURVEM-PS-02 (Points & Observations) in progress:** spec
-   approved 2026-12-04 (D-05–D-12 decided). P-02 (types +
-   validators), P-03 (schema v3, datasets.ts split, dead-index
-   removal), P-04 (points/observations data layer), P-05 (store +
-   UI: points in the active dataset, `selectedPointId`, points table
-   and forms, observations section), P-06 (permissions-matrix
-   enforcement on the data layer, §6.5) and P-07 (full §8 tests,
-   literal AC-09 point-volume benchmark, E2E) are done. The P-07
-   headline gap is closed too: a CRS selector (EPSG:4326, EPSG:32636,
-   EPSG:22992 + "No CRS yet") now lives on the dataset create form
-   and in the registry edit — a dataset's CRS is frozen once it has
-   points (D-06) — and the E2E points journey declares the CRS
-   through the UI instead of seeding IndexedDB. Next is
-   P-08 — independent review + Red Team + the five §9 gates.
+4. **SURVEM-PS-02 (Points & Observations):** spec approved
+   2026-12-04 (D-05–D-12 decided). P-02 (types + validators), P-03
+   (schema v3, datasets.ts split, dead-index removal), P-04
+   (points/observations data layer), P-05 (store + UI: points in
+   the active dataset, `selectedPointId`, points table and forms,
+   observations section), P-06 (permissions-matrix enforcement on
+   the data layer, §6.5) and P-07 (full §8 tests, literal AC-09
+   point-volume benchmark, E2E) are done. The P-07 headline gap is
+   closed too: a CRS selector (EPSG:4326, EPSG:32636, EPSG:22992 +
+   "No CRS yet") now lives on the dataset create form and in the
+   registry edit — a dataset's CRS is frozen once it has points
+   (D-06) — and the E2E points journey declares the CRS through the
+   UI instead of seeding IndexedDB. The P-08 independent review
+   (2026-12-04, `docs/REVIEW-PS-02.md`) found no blocker, two
+   MAJORs and two MINORs; the fixes (F-01 dataset-scoped list
+   query, F-02 no-op detection, F-03 registry CRS check, F-04
+   restore errors) are applied and re-verified — 330/330 tests,
+   E2E 3/3, bench re-run. The v4 compound-index follow-up is done
+   too (Dexie schema v4, spec §6.2 amended, both spec copies
+   byte-identical): the 50k page is 1.8 ms in the bench and the
+   multi-dataset probe is flat (RT-11 ratio 1.01×). **Open owner
+   items:** the five §9 gates (close decision); F-07 (archived
+   points' codes block reuse — unchanged, undecided).
 
 ## Rules
 

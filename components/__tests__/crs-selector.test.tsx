@@ -9,7 +9,9 @@
  * attempted before the frozen check resolves is rejected by the data
  * layer and surfaced inline — the read-only display is a UX guard,
  * the data layer is the authority (its rejection is also proved in
- * lib/__tests__/dataset-crs.test.ts).
+ * lib/__tests__/dataset-crs.test.ts). P-08 F-03: a dataset whose
+ * only points are archived also shows the CRS frozen (the check
+ * counts all points, as the data layer does).
  */
 import "./ui-setup";
 
@@ -19,6 +21,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CRS_CATALOG, crsLabel } from "../../lib/crs";
 import { db } from "../../lib/db";
 import { listDatasets } from "../../lib/datasets";
+import { archivePoint } from "../../lib/points-status";
 import { useSurvemStore } from "../../lib/store";
 import {
   TEST_CRS,
@@ -144,6 +147,30 @@ describe("CRS field in the registry edit (D-06)", () => {
       TEST_CRS,
     );
     await makePoint(db, project.id, dataset.id, "P-001");
+    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    await screen.findByText("Field A");
+
+    const row = rowFor("Field A");
+    fireEvent.click(within(row).getByRole("button", { name: "Edit" }));
+
+    await within(row).findByText(/frozen while this dataset has points/);
+    expect(within(row).queryByLabelText("CRS")).toBeNull();
+  });
+
+  it("shows the CRS frozen read-only when the dataset's only points are archived (P-08 F-03)", async () => {
+    const project = await makeProject(db, "Cairo Metro");
+    const dataset = await makeDataset(
+      db,
+      project.id,
+      "Field A",
+      "field",
+      TEST_CRS,
+    );
+    const point = await makePoint(db, project.id, dataset.id, "P-001");
+    // No actor argument: archive as the same user who created the
+    // project/dataset (the local user in these tests).
+    const archived = await archivePoint(project.id, dataset.id, point.id, db);
+    expect(archived.ok).toBe(true);
     render(<DatasetRegistryPage params={{ projectId: project.id }} />);
     await screen.findByText("Field A");
 

@@ -74,10 +74,14 @@ function DatasetRow({
 
   async function handleEditClick() {
     setEditing(true);
+    // P-08 F-03: count ALL points, not just active ones — the data
+    // layer counts all points for the CRS rule (§4.3: a dataset that
+    // already has points), so an all-archived dataset must show the
+    // CRS as frozen too, not offer an edit it cannot complete.
     const result = await listPoints(
       projectId,
       dataset.id,
-      { limit: 1 },
+      { limit: 1, includeArchived: true },
       undefined,
       actingUserId,
     );

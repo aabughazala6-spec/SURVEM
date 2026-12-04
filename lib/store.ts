@@ -121,9 +121,13 @@ export interface SurvemState extends SurvemStateData, PointsState {
   /**
    * Restore the session after a reload: loads the projects, then
    * re-selects the persisted active project and dataset when they
-   * still exist and are selectable. A persisted dataset that was
-   * archived meanwhile is deselected with a clear error; a persisted
-   * project that no longer exists clears both ids.
+   * still exist and are selectable. A persisted dataset that is no
+   * longer available to you is deselected with a clear error; a
+   * persisted project that is no longer available to you clears
+   * both ids. The wording deliberately does not say why — archived,
+   * missing, or membership loss all read the same (P-08 F-04):
+   * distinguishing them would leak whether the record exists to
+   * someone who lost access (AC-07 discipline).
    */
   restore: () => Promise<void>;
   /** Clear the last error. */
@@ -326,7 +330,7 @@ export function createSurvemStore(
             loading: false,
             error:
               activeDatasetId !== null && !stillSelectable
-                ? "the active dataset is no longer available (archived) and was deselected"
+                ? "the active dataset is no longer available to you and was deselected"
                 : null,
           });
           if (activeDatasetId !== null && !stillSelectable) {
@@ -356,7 +360,7 @@ export function createSurvemStore(
               activeDatasetId: null,
               datasets: [],
               loading: false,
-              error: `saved project ${activeProjectId} no longer exists`,
+              error: `saved project ${activeProjectId} is no longer available to you`,
             });
             return;
           }
@@ -380,7 +384,7 @@ export function createSurvemStore(
             loading: false,
             error:
               activeDatasetId !== null && !datasetStillThere
-                ? "the saved dataset is no longer available (archived) and was deselected"
+                ? "the saved dataset is no longer available to you and was deselected"
                 : null,
           });
           if (datasetStillThere) {

@@ -231,7 +231,7 @@ describe("SurvemStore (P-04)", () => {
     expect(s.error).toMatch(/no longer available/);
   });
 
-  it("restore clears saved ids when the saved project no longer exists", async () => {
+  it("restore clears saved ids when the saved project is no longer available", async () => {
     const a = await makeProjectWithDatasets(testDb, "A");
     await store.getState().loadProjects();
     await store.getState().selectProject(a.project.id);
@@ -245,8 +245,37 @@ describe("SurvemStore (P-04)", () => {
     expect(s.activeProjectId).toBeNull();
     expect(s.activeDatasetId).toBeNull();
     expect(s.datasets).toEqual([]);
-    expect(s.error).toMatch(/no longer exists/);
+    expect(s.error).toMatch(/no longer available to you/);
     await destroyTestDb(freshDb);
+  });
+
+  it("restore drops a saved dataset from another project without claiming it was archived (P-08 F-04)", async () => {
+    const a = await makeProjectWithDatasets(testDb, "A");
+    const b = await makeProjectWithDatasets(testDb, "B");
+    await store.getState().loadProjects();
+    await store.getState().selectProject(a.project.id);
+    await store.getState().selectDataset(a.first.id);
+    // Tamper the persisted ids: the saved dataset belongs to project
+    // B, not to the saved project A (review RT-10).
+    const raw = await storage.getItem("survem-store");
+    expect(raw).not.toBeNull();
+    const parsed = JSON.parse(raw ?? "{}") as {
+      state: { activeProjectId: string; activeDatasetId: string };
+    };
+    storage.setItem(
+      "survem-store",
+      JSON.stringify({
+        ...parsed,
+        state: { ...parsed.state, activeDatasetId: b.first.id },
+      }),
+    );
+    const restored = createSurvemStore(testDb, storage);
+    await restored.getState().restore();
+    const s = restored.getState();
+    expect(s.activeProjectId).toBe(a.project.id);
+    expect(s.activeDatasetId).toBeNull();
+    expect(s.error).toMatch(/no longer available to you/);
+    expect(s.error).not.toMatch(/archived/);
   });
 
   it("clearError clears the error", async () => {

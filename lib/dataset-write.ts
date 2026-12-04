@@ -10,6 +10,7 @@
  * for point/observation writes (AC-08), so it lives here once.
  */
 
+import Dexie, { type Table } from "dexie";
 import type { SurvemDb } from "./db";
 import { datasetNotFoundError } from "./permissions";
 import { requireProjectNotArchived } from "./projects";
@@ -91,6 +92,76 @@ export function paginate<T>(
     ok: true,
     value: items.slice(validated.offset, validated.offset + validated.limit),
   };
+}
+
+/**
+ * A record that lives in a dataset and carries a creation stamp —
+ * the shape the dataset-scoped list query needs. Both SurveyPoint
+ * and Observation satisfy it.
+ */
+export interface DatasetScopedRecord {
+  datasetId: string;
+  status: "active" | "archived";
+  createdAt: number;
+}
+
+/**
+ * Dataset-scoped list query (PS-02 §6.3, P-08 F-01 fix, v4 compound
+ * indexes): a bounded range on a compound index + `offset`/`limit`
+ * on the index cursor — NO JS `.filter()`. This is O(page) in BOTH
+ * cases: the cursor walks only this dataset's createdAt-ordered
+ * range and stops at the page boundary. The P-08 shape
+ * (`where("datasetId")` + `sortBy("createdAt")`) sorted the
+ * dataset's rows in memory per page — O(dataset size) — so the
+ * single-dataset 50k page measured ~512 ms under fake-indexeddb.
+ * And unlike the pre-F-01 shape it never walks the GLOBAL
+ * `createdAt` index, so the cost does not grow with total points
+ * in the database (review probe RT-11: first vs last dataset page
+ * ~1:1). The status lives in the key, not in a filter: the
+ * active-only list runs on `[datasetId+status+createdAt]`, the
+ * includeArchived list on `[datasetId+createdAt]` — so a page holds
+ * exactly `limit` visible rows even when archived records
+ * interleave, proved by the v4 regression test with interleaved
+ * archived points. The filter was removed deliberately: a Dexie
+ * filtered collection falls back to slow row-by-row cursor
+ * iteration (probe 2026-12-04: the same 5k-row range took ~14 s
+ * with `.filter()`, ~0.06 s without it, under fake-indexeddb).
+ * `Dexie.startsWith` is not a substitute: on a compound index it
+ * returns zero rows, and it only accepts a string prefix (probe
+ * 2026-12-04). Dexie serves offset on a plain key range via native
+ * `cursor.advance()`; fake-indexeddb implements advance() by
+ * stepping record-by-record, so deep pages are slow under the test
+ * harness but native-fast in a real browser.
+ *
+ * Same rows, same order, same pagination as the P-08 shape:
+ * creation order within the dataset (`createdAt` is monotonic,
+ * lib/time.ts), status filter first, then the offset/limit slice.
+ */
+export async function listDatasetRecords<T extends DatasetScopedRecord>(
+  table: Table<T, string>,
+  datasetId: string,
+  options: ListOptions,
+): Promise<{ ok: true; value: T[] } | { ok: false; errors: string[] }> {
+  const validated = validateListOptions(options);
+  if (!validated.ok) {
+    return validated;
+  }
+  const range =
+    options.includeArchived === true
+      ? table
+          .where("[datasetId+createdAt]")
+          .between([datasetId, Dexie.minKey], [datasetId, Dexie.maxKey])
+      : table
+          .where("[datasetId+status+createdAt]")
+          .between(
+            [datasetId, "active", Dexie.minKey],
+            [datasetId, "active", Dexie.maxKey],
+          );
+  const rows = await range
+    .offset(validated.offset)
+    .limit(validated.limit)
+    .toArray();
+  return { ok: true, value: rows };
 }
 
 /**

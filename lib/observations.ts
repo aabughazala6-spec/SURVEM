@@ -39,9 +39,9 @@
 
 import {
   bumpDatasetVersion,
+  listDatasetRecords,
   paginate,
   requireDatasetWritable,
-  validateListOptions,
   type ListOptions,
 } from "./dataset-write";
 import { db, type SurvemDb } from "./db";
@@ -196,9 +196,12 @@ export const createObservation = withStorageErrors(
 /**
  * List a dataset's observations in creation order. Active only by
  * default; `includeArchived` lists everything. Paginated (100/page
- * by default). Same index-ordered query as `listPoints` (PS-02 P-07,
- * AC-09): the old single-`datasetId`-index + `sortBy("createdAt")` +
- * slice paid the full-scan cost on every page. Reads work on
+ * by default). Dataset-scoped query (PS-02 §6.3, P-08 F-01, v4):
+ * `listDatasetRecords` — a bounded range on the
+ * `[datasetId+status+createdAt]` compound index (active-only) or
+ * `[datasetId+createdAt]` (includeArchived), no JS filter, +
+ * offset/limit on the index cursor — so one page is O(page) in
+ * both the single-dataset and multi-dataset cases. Reads work on
  * archived datasets (AC-06).
  */
 async function listObservationsImpl(
@@ -213,22 +216,7 @@ async function listObservationsImpl(
   if (!scope.ok) {
     return scope;
   }
-  const validated = validateListOptions(options);
-  if (!validated.ok) {
-    return validated;
-  }
-  const includeArchived = options.includeArchived === true;
-  const rows = await dbInstance.observations
-    .orderBy("createdAt")
-    .filter(
-      (observation) =>
-        observation.datasetId === datasetId &&
-        (includeArchived || observation.status === "active"),
-    )
-    .offset(validated.offset)
-    .limit(validated.limit)
-    .toArray();
-  return { ok: true, value: rows };
+  return listDatasetRecords(dbInstance.observations, datasetId, options);
 }
 
 export const listObservations = withStorageErrors(

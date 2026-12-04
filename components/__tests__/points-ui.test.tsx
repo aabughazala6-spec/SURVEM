@@ -9,7 +9,9 @@
  * and "Show archived" brings it back; the observations section lists
  * and creates observations and offers NO edit control for them
  * (D-05); an archived project disables the write controls; a dataset
- * with no declared CRS cannot take points (FR-09).
+ * with no declared CRS cannot take points (FR-09); saving the edit
+ * form without changes is a no-op and does not bump the version
+ * (P-08 F-02).
  */
 import "./ui-setup";
 
@@ -18,6 +20,7 @@ import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { archiveProject } from "../../lib/projects";
 import { db } from "../../lib/db";
+import { getDatasetById } from "../../lib/datasets";
 import { listPoints } from "../../lib/points";
 import { useSurvemStore } from "../../lib/store";
 import {
@@ -167,6 +170,39 @@ describe("Points UI (PS-02 P-05)", () => {
     expect(points.ok).toBe(true);
     if (points.ok) {
       expect(points.value[0]?.easting).toBe(500010);
+    }
+  });
+
+  it("saving the edit form without changes is a no-op (P-08 F-02)", async () => {
+    const project = await makeProject(db, "Cairo Metro");
+    const dataset = await makeDataset(db, project.id, "Field A", "field", TEST_CRS);
+    await makePoint(db, project.id, dataset.id, "P-001");
+    await renderWorkspace(project.id, dataset.id);
+    await screen.findByText("P-001");
+    const before = await getDatasetById(project.id, dataset.id, db);
+    expect(before.ok).toBe(true);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Edit point P-001" }),
+    );
+    // Save without touching any field: the form sends the full field
+    // set, so the data layer must recognize it as a no-op.
+    fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Save changes" }),
+      ).toBeNull(),
+    );
+    const after = await getDatasetById(project.id, dataset.id, db);
+    expect(after.ok).toBe(true);
+    if (before.ok && after.ok) {
+      expect(after.value.version).toBe(before.value.version);
+    }
+    const points = await listPoints(project.id, dataset.id, {}, db);
+    expect(points.ok).toBe(true);
+    if (points.ok) {
+      expect(points.value[0]?.easting).toBe(500000);
     }
   });
 
