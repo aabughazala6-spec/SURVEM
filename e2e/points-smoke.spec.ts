@@ -1,63 +1,21 @@
 /**
- * Browser smoke test — SURVEM-PS-02 P-07 (§8 AC-01/AC-04, E2E method).
+ * Browser smoke test — SURVEM-PS-02 P-07 (§8 AC-01/AC-04, E2E method),
+ * with the CRS selector (closes the P-07 headline gap).
  *
  * The points journey (§3.2) in a real browser: create a project and a
- * dataset, create a point and see it in the table, create an
- * observation for it, archive the point; then switching datasets
- * replaces the points list and a reload leaves no residue (AC-04,
- * closing the PS-01 F-12 gap for points — there the reload was proved
- * in jsdom only).
+ * dataset — declaring its CRS through the dataset form's CRS selector
+ * — create a point and see it in the table, create an observation
+ * for it, archive the point; then switching datasets replaces the
+ * points list and a reload leaves no residue (AC-04, closing the
+ * PS-01 F-12 gap for points — there the reload was proved in jsdom
+ * only).
  *
- * KNOWN SCAFFOLDING, stated plainly: no UI anywhere lets a user
- * declare a CRS on a dataset (the dataset form and the registry have
- * no CRS field; only the point forms show it read-only). A dataset
- * without a CRS takes no points (FR-09), so the journey below seeds
- * the CRS directly into the app's IndexedDB ("survem") with
- * `page.evaluate` before creating points. That is test scaffolding,
- * not a user path — it is a real gap in the product, recorded in
- * docs/ACCEPTANCE-PS-02.md for P-08/owner decision: a user in the
- * browser cannot create points at all until a CRS selector exists on
- * the dataset form. Everything after the seed — point creation,
- * observation creation, archiving, switching, reload — runs through
- * the real UI.
+ * The CRS used to be seeded directly into IndexedDB because no UI
+ * exposed it; since the CRS selector landed, the journey declares it
+ * through the form, so a browser user can now do the whole journey
+ * with no direct IndexedDB manipulation.
  */
 import { expect, test, type Page } from "@playwright/test";
-
-/** Declare the CRS on a dataset by writing it into IndexedDB directly. */
-async function seedCrs(page: Page, datasetId: string): Promise<void> {
-  await page.evaluate(async (did: string) => {
-    const crs = {
-      id: "EPSG:22992",
-      name: "Egypt 1907 / Red Belt",
-      family: "egypt-1907",
-      towgs84: "+towgs84=-130.5,-105.3,145.6,0,0,0,0",
-    };
-    await new Promise<void>((resolve, reject) => {
-      const req = indexedDB.open("survem");
-      req.onerror = () => reject(req.error);
-      req.onsuccess = () => {
-        const db = req.result;
-        const tx = db.transaction("datasets", "readwrite");
-        const store = tx.objectStore("datasets");
-        const get = store.get(did);
-        get.onerror = () => reject(get.error);
-        get.onsuccess = () => {
-          const record = get.result as
-            | { crs?: typeof crs }
-            | undefined;
-          if (record === undefined) {
-            reject(new Error(`dataset ${did} not found in IndexedDB`));
-            return;
-          }
-          record.crs = crs;
-          store.put(record);
-        };
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => reject(tx.error);
-      };
-    });
-  }, datasetId);
-}
 
 function datasetIdFromUrl(url: string): string {
   const match = /\/datasets\/([0-9a-f-]+)$/.exec(url);
@@ -97,6 +55,9 @@ async function createDataset(
     page.getByRole("heading", { name: "Datasets" }),
   ).toBeVisible();
   await page.getByLabel("Dataset name").fill(name);
+  // Declare the CRS through the dataset form's selector — the whole
+  // journey is a user path now (the P-07 headline gap is closed).
+  await page.getByLabel("CRS").selectOption("EPSG:22992");
   await page.getByRole("button", { name: "Create dataset" }).click();
   await page.getByRole("link", { name }).click();
   await expect(page).toHaveURL(
@@ -122,14 +83,12 @@ async function createPoint(
 
 test("points journey works in the browser (AC-01)", async ({ page }) => {
   const projectId = await createProject(page, "E2E Points Metro");
-  const datasetId = await createDataset(page, projectId, "E2E field A");
+  await createDataset(page, projectId, "E2E field A");
 
-  // No CRS UI exists (see the header note): seed it, reload so the
-  // workspace re-reads the dataset, then the point form is enabled.
-  await seedCrs(page, datasetId);
-  await page.reload();
+  // The CRS was declared through the dataset form; the point form
+  // shows its name, not just the id (D-06).
   await expect(
-    page.getByRole("heading", { name: "E2E field A" }),
+    page.getByText("CRS: EPSG:22992 — Egypt 1907 / Red Belt"),
   ).toBeVisible();
 
   await createPoint(page, "P-001", "500000", "1000000");
@@ -173,8 +132,6 @@ test("switching datasets replaces the points list and survives reload (AC-04)", 
 }) => {
   const projectId = await createProject(page, "E2E Points Switch");
   const datasetAId = await createDataset(page, projectId, "E2E switch A");
-  await seedCrs(page, datasetAId);
-  await page.reload();
   await expect(
     page.getByRole("heading", { name: "E2E switch A" }),
   ).toBeVisible();
@@ -188,8 +145,6 @@ test("switching datasets replaces the points list and survives reload (AC-04)", 
 
   // Second dataset, no points in it.
   const datasetBId = await createDataset(page, projectId, "E2E switch B");
-  await seedCrs(page, datasetBId);
-  await page.reload();
   await expect(
     page.getByRole("heading", { name: "E2E switch B" }),
   ).toBeVisible();

@@ -757,7 +757,12 @@ needs a split.
    UI: points in the active dataset, `selectedPointId`, points table
    and forms, observations section), P-06 (permissions-matrix
    enforcement on the data layer, §6.5) and P-07 (full §8 tests,
-   literal AC-09 point-volume benchmark, E2E) are done. Next is
+   literal AC-09 point-volume benchmark, E2E) are done. The P-07
+   headline gap is closed too: a CRS selector (EPSG:4326, EPSG:32636,
+   EPSG:22992 + "No CRS yet") now lives on the dataset create form
+   and in the registry edit — a dataset's CRS is frozen once it has
+   points (D-06) — and the E2E points journey declares the CRS
+   through the UI instead of seeding IndexedDB. Next is
    P-08 — independent review + Red Team + the five §9 gates.
 
 ## Rules

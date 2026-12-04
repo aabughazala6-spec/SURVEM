@@ -15,11 +15,18 @@
  * On success the store reloads the project's datasets and the caller
  * is told the new dataset's id. A duplicate name in this project is
  * rejected by the data layer (D-04) and shown inline.
+ *
+ * The form also declares the dataset's CRS (§4.3, closes the P-07
+ * headline gap): "No CRS yet" creates the dataset without one, or
+ * one of the three catalog entries (lib/crs.ts). A dataset without a
+ * CRS takes no points (FR-09) — it can gain one later from the
+ * registry edit.
  */
 
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { CRS_CATALOG, crsLabel, findCrsById } from "../lib/crs";
 import { createDataset } from "../lib/datasets";
 import { useSurvemStore } from "../lib/store";
 import { DATASET_TYPES, type DatasetType } from "../lib/types";
@@ -45,6 +52,8 @@ export default function CreateDatasetForm({
   const [name, setName] = useState("");
   const [type, setType] = useState<DatasetType>("field");
   const [owner, setOwner] = useState("");
+  /** "" means "No CRS yet" — the dataset is created without a `crs`. */
+  const [crsId, setCrsId] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -52,6 +61,14 @@ export default function CreateDatasetForm({
     event.preventDefault();
     if (name.trim().length === 0) {
       setError("Dataset name is required.");
+      return;
+    }
+    // The select only offers catalog ids, so an unknown id here
+    // would mean a programming error, not user input — still guard
+    // it instead of passing an undefined descriptor through.
+    const selectedCrs = crsId === "" ? undefined : findCrsById(crsId);
+    if (crsId !== "" && selectedCrs === undefined) {
+      setError("Unknown CRS selected.");
       return;
     }
     setError(null);
@@ -67,6 +84,7 @@ export default function CreateDatasetForm({
         ownerId:
           owner.trim().length > 0 ? owner.trim() : actingUserId,
         source: { kind: "manual" },
+        ...(selectedCrs !== undefined ? { crs: selectedCrs } : {}),
       },
       undefined,
       actingUserId,
@@ -80,6 +98,7 @@ export default function CreateDatasetForm({
     setName("");
     setType("field");
     setOwner("");
+    setCrsId("");
     setSaving(false);
     onCreated?.(result.value.id);
   }
@@ -134,6 +153,33 @@ export default function CreateDatasetForm({
             </option>
           ))}
         </select>
+      </div>
+      <div className="mt-3">
+        <label
+          htmlFor="create-dataset-crs"
+          className="mb-1 block text-sm font-medium"
+        >
+          CRS
+        </label>
+        <select
+          id="create-dataset-crs"
+          aria-label="CRS"
+          value={crsId}
+          disabled={disabled}
+          onChange={(event) => setCrsId(event.target.value)}
+          className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+        >
+          <option value="">No CRS yet</option>
+          {CRS_CATALOG.map((descriptor) => (
+            <option key={descriptor.id} value={descriptor.id}>
+              {crsLabel(descriptor)}
+            </option>
+          ))}
+        </select>
+        <p className="mt-1 text-xs text-neutral-400">
+          Points can only be added once a CRS is declared (FR-09); a
+          dataset without one can gain it later from the registry.
+        </p>
       </div>
       <div className="mt-3">
         <label

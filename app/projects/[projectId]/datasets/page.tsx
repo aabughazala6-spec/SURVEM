@@ -26,6 +26,8 @@ import {
   unarchiveDataset,
   updateDataset,
 } from "../../../../lib/datasets";
+import { listPoints } from "../../../../lib/points";
+import { CRS_CATALOG, crsLabel, findCrsById } from "../../../../lib/crs";
 import {
   selectActiveProject,
   useSurvemStore,
@@ -56,9 +58,31 @@ function DatasetRow({
   const [name, setName] = useState(dataset.name);
   const [type, setType] = useState<DatasetType>(dataset.type);
   const [owner, setOwner] = useState(dataset.ownerId);
+  /** "" means "No CRS yet" — only offered when the dataset has none. */
+  const [crsId, setCrsId] = useState(dataset.crs?.id ?? "");
+  /**
+   * Whether the dataset already has points. Null while the check is
+   * still running. Decides if the CRS field is editable (empty
+   * dataset) or frozen read-only (D-06) — a UX guard only: the data
+   * layer rejects any CRS set/change on a dataset with points, and
+   * the form surfaces that rejection inline.
+   */
+  const [hasPoints, setHasPoints] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const archived = dataset.status === "archived";
+
+  async function handleEditClick() {
+    setEditing(true);
+    const result = await listPoints(
+      projectId,
+      dataset.id,
+      { limit: 1 },
+      undefined,
+      actingUserId,
+    );
+    setHasPoints(result.ok && result.value.length > 0);
+  }
 
   async function handleSave(event: FormEvent) {
     event.preventDefault();
@@ -66,6 +90,19 @@ function DatasetRow({
       setError("Dataset name is required.");
       return;
     }
+    // Same guard as the create form: the select only offers catalog
+    // ids, but never pass an undefined descriptor through.
+    const selectedCrs = crsId === "" ? undefined : findCrsById(crsId);
+    if (crsId !== "" && selectedCrs === undefined) {
+      setError("Unknown CRS selected.");
+      return;
+    }
+    // Frozen datasets (has points) never send a CRS change. A
+    // changed CRS on an empty dataset is a metadata edit — no
+    // version bump, decided by the data layer.
+    const crsChanged =
+      hasPoints !== true &&
+      (selectedCrs?.id ?? "") !== (dataset.crs?.id ?? "");
     setError(null);
     setBusy(true);
     const result = await updateDataset(
@@ -75,6 +112,9 @@ function DatasetRow({
         name: name.trim(),
         type,
         ownerId: owner.trim().length > 0 ? owner.trim() : dataset.ownerId,
+        ...(crsChanged && selectedCrs !== undefined
+          ? { crs: selectedCrs }
+          : {}),
       },
       undefined,
       actingUserId,
@@ -127,6 +167,12 @@ function DatasetRow({
       <p className="mt-1 text-sm text-neutral-400">
         Owner: {dataset.ownerId} — created{" "}
         {new Date(dataset.createdAt).toLocaleDateString()}
+      </p>
+      <p className="mt-1 text-sm text-neutral-400">
+        CRS:{" "}
+        {dataset.crs !== undefined
+          ? crsLabel(dataset.crs)
+          : "not declared — points cannot be added yet (FR-09)"}
       </p>
       {editing ? (
         <form
@@ -188,6 +234,37 @@ function DatasetRow({
               className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
             />
           </div>
+          {dataset.crs !== undefined && hasPoints === true ? (
+            <p className="text-sm text-neutral-400">
+              CRS: {crsLabel(dataset.crs)} — frozen while this dataset
+              has points (D-06).
+            </p>
+          ) : (
+            <div>
+              <label
+                htmlFor={`edit-dataset-crs-${dataset.id}`}
+                className="mb-1 block text-sm font-medium"
+              >
+                CRS
+              </label>
+              <select
+                id={`edit-dataset-crs-${dataset.id}`}
+                aria-label="CRS"
+                value={crsId}
+                onChange={(event) => setCrsId(event.target.value)}
+                className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              >
+                {dataset.crs === undefined && (
+                  <option value="">No CRS yet</option>
+                )}
+                {CRS_CATALOG.map((descriptor) => (
+                  <option key={descriptor.id} value={descriptor.id}>
+                    {crsLabel(descriptor)}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           {error !== null && (
             <p role="alert" className="text-sm text-red-400">
               {error}
@@ -209,6 +286,8 @@ function DatasetRow({
                 setName(dataset.name);
                 setType(dataset.type);
                 setOwner(dataset.ownerId);
+                setCrsId(dataset.crs?.id ?? "");
+                setHasPoints(null);
               }}
               className="rounded border border-neutral-700 px-3 py-1.5 text-sm"
             >
@@ -221,7 +300,9 @@ function DatasetRow({
           <button
             type="button"
             disabled={archived || projectArchived}
-            onClick={() => setEditing(true)}
+            onClick={() => {
+              void handleEditClick();
+            }}
             className="rounded border border-neutral-700 px-3 py-1.5 text-sm disabled:opacity-50"
           >
             Edit

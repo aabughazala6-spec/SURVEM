@@ -255,3 +255,14 @@ creation, archiving, switching, reload — runs through the real UI.
    the honest cost of materializing 50,000 rows; no UI path does
    it, and no pagination exists on the dataset list (PS-01 gap,
    unchanged).
+
+## Addendum — CRS selector (2026-12-04, after P-07)
+
+Gap 1 above is closed: a CRS selector now exists on the dataset
+create form and in the registry edit (EPSG:4326, EPSG:32636,
+EPSG:22992, plus "No CRS yet"); a dataset's CRS is frozen once it
+has points (D-06) and is shown read-only. The E2E points journey in
+`e2e/points-smoke.spec.ts` now declares the CRS through the UI
+form — the IndexedDB seeding described in the scaffolding note
+above is gone, and the point form shows the CRS name, not just the
+id. Nothing else in this P-07 record changed.
