@@ -42,10 +42,13 @@ const TYPE_LABELS: Record<DatasetType, string> = {
 function DatasetRow({
   dataset,
   projectId,
+  projectArchived,
   onChanged,
 }: {
   dataset: Dataset;
   projectId: string;
+  /** F-03: dataset writes are frozen while the parent project is archived. */
+  projectArchived: boolean;
   onChanged: () => void;
 }) {
   const [editing, setEditing] = useState(false);
@@ -200,7 +203,7 @@ function DatasetRow({
         <div className="mt-3 flex flex-wrap gap-2">
           <button
             type="button"
-            disabled={archived}
+            disabled={archived || projectArchived}
             onClick={() => setEditing(true)}
             className="rounded border border-neutral-700 px-3 py-1.5 text-sm disabled:opacity-50"
           >
@@ -208,14 +211,21 @@ function DatasetRow({
           </button>
           <button
             type="button"
+            disabled={projectArchived}
             onClick={() => {
               void handleArchiveToggle();
             }}
-            className="rounded border border-neutral-700 px-3 py-1.5 text-sm"
+            className="rounded border border-neutral-700 px-3 py-1.5 text-sm disabled:opacity-50"
           >
             {archived ? "Unarchive" : "Archive"}
           </button>
         </div>
+      )}
+      {projectArchived && (
+        <p className="mt-2 text-sm text-neutral-400">
+          Project is archived — dataset changes are frozen until it is
+          unarchived.
+        </p>
       )}
       {!editing && error !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
@@ -331,6 +341,7 @@ export default function DatasetRegistryPage({
       <div className="mt-6">
         <CreateDatasetForm
           projectId={project.id}
+          disabled={project.status === "archived"}
           onCreated={() => {
             void reloadLists();
           }}
@@ -357,6 +368,7 @@ export default function DatasetRegistryPage({
               key={dataset.id}
               dataset={dataset}
               projectId={project.id}
+              projectArchived={project.status === "archived"}
               onChanged={() => {
                 void reloadLists();
               }}

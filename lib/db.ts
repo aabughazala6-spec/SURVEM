@@ -17,8 +17,12 @@
  *   one user — the FR-02 list filter).
  *
  * The v1 declaration is kept: Dexie upgrades an existing v1 database
- * to v2 in place. Adding a table is non-destructive — no data is
- * moved, changed or deleted by the upgrade.
+ * to v2 in place. Adding a table is non-destructive — no existing
+ * data is moved, changed or deleted by the upgrade. The v2 upgrade
+ * function seeds one admin membership per pre-existing project from
+ * its `createdBy` (F-02, owner decision 2026-12-04), so a database
+ * created before P-06 never orphans its projects: the creator keeps
+ * access and stays the project's admin.
  *
  * Name uniqueness (D-04) is NOT enforced by a unique DB index: the rule
  * compares names case-insensitively on trimmed values, which a raw index
@@ -45,13 +49,40 @@ export class SurvemDb extends Dexie {
       datasets:
         "id, projectId, status, [projectId+status], [projectId+name], createdAt",
     });
-    this.version(2).stores({
-      projects: "id, status, createdAt",
-      datasets:
-        "id, projectId, status, [projectId+status], [projectId+name], createdAt",
-      memberships:
-        "id, projectId, userId, [projectId+userId], [userId+projectId], createdAt",
-    });
+    this.version(2)
+      .stores({
+        projects: "id, status, createdAt",
+        datasets:
+          "id, projectId, status, [projectId+status], [projectId+name], createdAt",
+        memberships:
+          "id, projectId, userId, [projectId+userId], [userId+projectId], createdAt",
+      })
+      .upgrade(async (tx) => {
+        // F-02 (owner decision 2026-12-04): v1 databases have
+        // projects but no memberships. Seed one admin membership
+        // per project from its createdBy; the guard skips a project
+        // that already has one, so the upgrade is safe to run once.
+        const projects = await tx
+          .table<Project, string>("projects")
+          .toArray();
+        for (const project of projects) {
+          const existing = await tx
+            .table<ProjectMembership, string>("memberships")
+            .where("[projectId+userId]")
+            .equals([project.id, project.createdBy])
+            .first();
+          if (existing === undefined) {
+            await tx.table<ProjectMembership, string>("memberships").add({
+              id: crypto.randomUUID(),
+              projectId: project.id,
+              userId: project.createdBy,
+              role: "admin",
+              createdAt: project.createdAt,
+              updatedAt: project.createdAt,
+            });
+          }
+        }
+      });
   }
 }
 

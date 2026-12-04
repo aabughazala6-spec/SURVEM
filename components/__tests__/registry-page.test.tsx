@@ -14,6 +14,7 @@ import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import { makeDataset, makeProject } from "../../lib/__tests__/db-helpers";
+import { archiveProject } from "../../lib/projects";
 import DatasetRegistryPage from "../../app/projects/[projectId]/datasets/page";
 
 vi.mock("next/link", () => ({
@@ -116,5 +117,39 @@ describe("DatasetRegistryPage (P-05, FR-10)", () => {
     await waitFor(() =>
       expect(screen.queryByText("Field A revised")).not.toBeNull(),
     );
+  });
+
+  it("disables dataset actions while the project is archived (F-03)", async () => {
+    const project = await makeProject(db, "Cairo Metro");
+    await makeDataset(db, project.id, "Field A", "field");
+    const archived = await archiveProject(project.id, db);
+    expect(archived.ok).toBe(true);
+    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    await screen.findByText("Field A");
+
+    // The creator form is disabled (no jest-dom matchers are
+    // installed — assert the disabled property directly).
+    const createButton = screen.getByRole("button", {
+      name: "Create dataset",
+    });
+    expect((createButton as HTMLButtonElement).disabled).toBe(true);
+    await screen.findByText(/unarchive it to create datasets/);
+
+    const row = screen.getByText("Field A").closest("li");
+    if (row === null) {
+      throw new Error("dataset row not found");
+    }
+    expect(
+      (within(row).getByRole("button", { name: "Edit" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(
+      (
+        within(row).getByRole("button", {
+          name: "Archive",
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    await screen.findByText(/dataset changes are frozen/);
   });
 });

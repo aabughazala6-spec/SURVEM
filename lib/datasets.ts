@@ -5,21 +5,21 @@
  * Dataset scoping is enforced HERE, at the data layer, never in the UI
  * (spec §5.1 invariant 4, AC-03): every read or write that targets a
  * dataset takes both `projectId` and `datasetId`, and the record is only
- * touched when the two match. An operation on Dataset A can never
- * silently read or modify Dataset B — a wrong-scope access fails with
- * the same generic "not found" error as a missing record, so it also
- * leaks nothing about other projects' data (spec §6.3 safe errors).
+ * touched when the two match. A wrong-scope access fails with the same
+ * generic "not found" error as a missing record (AC-07).
  *
  * Permissions (§6.3, approved D-04) are enforced the same way: every
  * function takes the acting user as an explicit final parameter (the
  * local-user placeholder applies when the caller passes none), and
  * checks the matrix through lib/memberships.ts BEFORE doing any work.
- * - create / update / archive dataset: admin or engineer of the
- *   project. A member with the wrong role gets an explicit
- *   permission-denied error.
- * - read (list / get): any member of the project. A non-member gets
- *   exactly the same "not found" error as for a missing record
- *   (AC-07).
+ * Create / update / archive dataset: admin or engineer of the project.
+ * Reads: any member. A non-member gets the not-found error (AC-07);
+ * a member with the wrong role gets an explicit permission-denied error.
+ *
+ * F-01 (P-08 fix): name uniqueness (D-04) is atomic — the sibling-name
+ * check and the add/put run in one Dexie readwrite transaction.
+ * F-03 (owner decision 2026-12-04): an archived project freezes ALL
+ * dataset writes until it is unarchived.
  *
  * Versioning follows the approved D-03 rule through lib/versioning.ts:
  * `version` starts at 1 and bumps only on a documented material change
@@ -46,7 +46,7 @@ import {
   permissionDeniedError,
   resolveActingUserId,
 } from "./permissions";
-import { getProjectById } from "./projects";
+import { getProjectById, requireProjectNotArchived } from "./projects";
 import { now } from "./time";
 import type {
   Dataset,
@@ -152,6 +152,9 @@ async function createDatasetImpl(
   if (!access.ok) {
     return access;
   }
+  // F-03: an archived project freezes all dataset writes.
+  const frozen = await requireProjectNotArchived(input.projectId, dbInstance, actor);
+  if (!frozen.ok) return frozen;
   const stamp = now();
   const candidate: Dataset = {
     id: crypto.randomUUID(),
@@ -171,13 +174,16 @@ async function createDatasetImpl(
     createdAt: stamp,
     updatedAt: stamp,
   };
-  const names = await siblingNames(input.projectId, undefined, dbInstance);
-  const validated = validateDataset(candidate, { siblingNames: names });
-  if (!validated.ok) {
+  // F-01: check + add in one Dexie transaction (see header).
+  return dbInstance.transaction("rw", dbInstance.datasets, async () => {
+    const names = await siblingNames(input.projectId, undefined, dbInstance);
+    const validated = validateDataset(candidate, { siblingNames: names });
+    if (!validated.ok) {
+      return validated;
+    }
+    await dbInstance.datasets.add(validated.value);
     return validated;
-  }
-  await dbInstance.datasets.add(validated.value);
-  return validated;
+  });
 }
 
 export const createDataset = withStorageErrors("createDataset", createDatasetImpl);
@@ -300,6 +306,9 @@ async function updateDatasetImpl(
       ],
     };
   }
+  // F-03: an archived project freezes all dataset writes.
+  const frozen = await requireProjectNotArchived(projectId, dbInstance, actor);
+  if (!frozen.ok) return frozen;
   const current = await getDatasetById(projectId, datasetId, dbInstance, actor);
   if (!current.ok) {
     return current;
@@ -313,6 +322,8 @@ async function updateDatasetImpl(
       ],
     };
   }
+  // F-04 (owner decision 2026-12-04): "documented" in D-03 is boundary-only —
+  // the changeNote is validated here but not stored; version history is a later spec.
   const editCheck = validateDatasetEdit(update);
   if (!editCheck.ok) {
     return editCheck;
@@ -327,13 +338,16 @@ async function updateDatasetImpl(
     version: nextVersion(dataset.version, update),
     updatedAt: now(),
   };
-  const names = await siblingNames(projectId, dataset.id, dbInstance);
-  const validated = validateDataset(merged, { siblingNames: names });
-  if (!validated.ok) {
+  // F-01: check + put in one transaction, as in createDatasetImpl.
+  return dbInstance.transaction("rw", dbInstance.datasets, async () => {
+    const names = await siblingNames(projectId, dataset.id, dbInstance);
+    const validated = validateDataset(merged, { siblingNames: names });
+    if (!validated.ok) {
+      return validated;
+    }
+    await dbInstance.datasets.put(validated.value);
     return validated;
-  }
-  await dbInstance.datasets.put(validated.value);
-  return validated;
+  });
 }
 
 export const updateDataset = withStorageErrors("updateDataset", updateDatasetImpl);
@@ -368,6 +382,10 @@ async function archiveDatasetImpl(
       ],
     };
   }
+  // F-03: freeze check runs before the idempotent early return,
+  // so archiving an already-archived dataset still fails.
+  const frozen = await requireProjectNotArchived(projectId, dbInstance, actor);
+  if (!frozen.ok) return frozen;
   const current = await getDatasetById(projectId, datasetId, dbInstance, actor);
   if (!current.ok) {
     return current;
@@ -414,6 +432,9 @@ async function unarchiveDatasetImpl(
       ],
     };
   }
+  // F-03: freeze check before the idempotent early return.
+  const frozen = await requireProjectNotArchived(projectId, dbInstance, actor);
+  if (!frozen.ok) return frozen;
   const current = await getDatasetById(projectId, datasetId, dbInstance, actor);
   if (!current.ok) {
     return current;

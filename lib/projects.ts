@@ -183,6 +183,36 @@ async function getProjectByIdImpl(
 export const getProjectById = withStorageErrors("getProjectById", getProjectByIdImpl);
 
 /**
+ * F-03 freeze (owner decision 2026-12-04): an archived project
+ * freezes ALL dataset writes inside it. Callers in lib/datasets.ts
+ * check this after the role check — so a wrong-role actor is denied
+ * for the role, not for the archive state (the same convention as
+ * the FR-03 check in updateProject) — and before doing any dataset
+ * work. Reads are unaffected: archived data stays readable (AC-06).
+ * A non-member gets the project-not-found error via getProjectById
+ * (AC-07); for a member the project always exists here.
+ */
+export async function requireProjectNotArchived(
+  id: string,
+  dbInstance: SurvemDb = db,
+  actingUserId?: string,
+): Promise<{ ok: true } | { ok: false; errors: string[] }> {
+  const current = await getProjectById(id, dbInstance, actingUserId);
+  if (!current.ok) {
+    return current;
+  }
+  if (current.value.status === "archived") {
+    return {
+      ok: false,
+      errors: [
+        "project is archived — unarchive the project before changing its datasets (FR-03)",
+      ],
+    };
+  }
+  return { ok: true };
+}
+
+/**
  * Edit name / description / status (FR-03). Admin only. The archived-
  * project guard below applies. `updatedAt` is refreshed on every
  * accepted edit.

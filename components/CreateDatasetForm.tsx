@@ -34,9 +34,12 @@ const TYPE_LABELS: Record<DatasetType, string> = {
 export default function CreateDatasetForm({
   projectId,
   onCreated,
+  disabled = false,
 }: {
   projectId: string;
   onCreated?: (datasetId: string) => void;
+  /** F-03: dataset creation is frozen while the parent project is archived. */
+  disabled?: boolean;
 }) {
   const [name, setName] = useState("");
   const [type, setType] = useState<DatasetType>("field");
@@ -80,6 +83,11 @@ export default function CreateDatasetForm({
       className="rounded border border-neutral-800 bg-neutral-900 p-4"
     >
       <h2 className="text-lg font-semibold">New dataset</h2>
+      {disabled && (
+        <p className="mt-2 text-sm text-neutral-400">
+          This project is archived — unarchive it to create datasets.
+        </p>
+      )}
       <div className="mt-3">
         <label
           htmlFor="create-dataset-name"
@@ -91,6 +99,7 @@ export default function CreateDatasetForm({
           id="create-dataset-name"
           type="text"
           value={name}
+          disabled={disabled}
           onChange={(event) => setName(event.target.value)}
           className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
         />
@@ -106,6 +115,7 @@ export default function CreateDatasetForm({
           id="create-dataset-type"
           aria-label="Type"
           value={type}
+          disabled={disabled}
           onChange={(event) => setType(event.target.value as DatasetType)}
           className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
         >
@@ -127,6 +137,7 @@ export default function CreateDatasetForm({
           id="create-dataset-owner"
           type="text"
           value={owner}
+          disabled={disabled}
           onChange={(event) => setOwner(event.target.value)}
           className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
         />
@@ -138,7 +149,7 @@ export default function CreateDatasetForm({
       )}
       <button
         type="submit"
-        disabled={saving}
+        disabled={saving || disabled}
         className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
       >
         {saving ? "Creating…" : "Create dataset"}

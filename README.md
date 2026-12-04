@@ -5,10 +5,12 @@ data-intelligence platform. This repo is the web app (Next.js App Router).
 
 **Current state:** scaffold + P-02 + P-03 + P-04 + P-05 + P-06 + P-07 of
 SURVEM-PS-01 (Project & Multi-Dataset Foundation, approved for
-implementation 2026-12-03). Permissions are enforced at the data
-layer (P-06): per-project memberships, the approved §6.3 matrix, and
-safe errors (AC-07). Acceptance evidence for the whole spec is in
-`docs/ACCEPTANCE-PS-01.md` (P-07).
+implementation 2026-12-03), plus the P-08 review fixes (F-01–F-04,
+applied 2026-12-04, not yet pushed). Permissions are enforced at the
+data layer (P-06): per-project memberships, the approved §6.3 matrix,
+and safe errors (AC-07). Acceptance evidence for the whole spec is in
+`docs/ACCEPTANCE-PS-01.md` (P-07); the independent review is in
+`docs/REVIEW-PS-01.md` (P-08).
 
 ## Stack (Baseline v3.2)
 
@@ -297,21 +299,80 @@ four §8 failure cases, benchmark numbers, gate results and known gaps.
   download, and the same zips were fetched with resumable `curl` into
   `~/.cache/ms-playwright/` — see the evidence doc).
 
+## What P-08 fixes delivered (review findings F-01–F-04)
+
+Full report: `docs/REVIEW-PS-01.md` — the independent review found
+one blocker and three undefined rules. All four are fixed here
+(2026-12-04); the minors F-05–F-14 are recorded as known
+limitations, not fixed in this pass.
+
+- **F-01 (blocker):** dataset-name uniqueness (D-04) is now atomic.
+  The sibling-name check and the add/put run in one Dexie readwrite
+  transaction (`lib/datasets.ts`), so IndexedDB serializes
+  overlapping writers and two concurrent creates/renames with the
+  same name (differing only by case) cannot both succeed. Proved by
+  `lib/__tests__/dataset-concurrency.test.ts` (2 tests).
+- **F-02:** schema v2 now has an `upgrade` function (`lib/db.ts`):
+  a database created at v1 gets one admin membership per
+  pre-existing project, seeded from its `createdBy`, so no legacy
+  project is orphaned by the upgrade. Proved by
+  `lib/__tests__/db-upgrade.test.ts` (builds a real v1 database,
+  seeds a project + dataset, reopens with `SurvemDb`).
+- **F-03:** archiving a project freezes ALL dataset writes inside it
+  (owner decision 2026-12-04). `requireProjectNotArchived`
+  (`lib/projects.ts`) is checked after the role check in dataset
+  create / update / archive / unarchive; reads are unaffected
+  (AC-06). The dataset registry UI disables the creator form and
+  the row Edit / Archive buttons while the parent project is
+  archived. Proved by `lib/__tests__/archived-project-freeze.test.ts`
+  (5 tests) and a registry-page UI test.
+- **F-04 (documentation decision, no behavior change):**
+  "documented" in D-03 is boundary-only — the `changeNote` is
+  required and validated at the edit boundary but is not stored; a
+  full version-history table is deferred to a later spec. Recorded
+  in the comment at the validation site (`lib/datasets.ts`), in
+  `lib/versioning.ts`, in the D-03 entry below, and in the spec's
+  §10 decisions log.
+- Suite after the fixes: 136 tests, all passing (127 before + 9
+  new). `lib/datasets.ts` is 497 lines — still under the 500-line
+  Baseline rule.
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key connected via the secure vault (`custom.supabase`), verified live 2026-12-03, not stored in `.env.local`.
 - **D-02:** `Dataset.type` is a closed enum: `field | design | as-built |
   imported`. New types only via spec revision + migration.
 - **D-03:** version bumps only on documented material change.
+  Owner decision 2026-12-04 (P-08, F-04): "documented" is
+  boundary-only — the `changeNote` is required and validated at the
+  edit boundary but is not stored; a full version-history table is
+  deferred to a later spec.
 - **D-04:** permissions matrix (§6.3 of the spec) + dataset name unique
   within its project (enforced case-insensitively on trimmed names).
+  Owner decisions 2026-12-04 (P-08): the uniqueness check + write
+  are atomic in one Dexie transaction (F-01), and an archived
+  project freezes all dataset writes inside it (F-03).
 
-## Still missing (next: P-08)
+## Still missing
 
-1. **Supabase project** — created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co. The URL is in local `.env.local`; the anon key is connected via the secure vault (`custom.supabase`), verified live 2026-12-03, and is not stored in `.env.local`. No Supabase client is instantiated in this scaffold on purpose; auth wiring is a later step. Never commit real keys.
-2. **P-08:** independent review + Red Team + release gates (spec §9).
-   PS-01 is otherwise complete: all of AC-01–AC-10 have proving
-   tests and the evidence is in `docs/ACCEPTANCE-PS-01.md`.
+1. **Owner closes PS-01:** the P-08 review fixes are applied and
+   re-verified (136 tests, build, E2E, bench all green), but the
+   five §9 release gates are still unchecked in the spec — the owner
+   signs them off when he closes PS-01. Gate status on evidence
+   after the fixes: Foundation PASS, Engineering PASS, QA/QC PASS
+   (F-01 fixed, AC-09 still conditional on the Points spec for
+   literal point volumes), Security NOT VERIFIED (the Auth/RLS half
+   has nothing to review until Auth wiring), Release pending the
+   owner's sign-off.
+2. **Supabase project** — created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co. The URL is in local `.env.local`; the anon key is connected via the secure vault (`custom.supabase`), verified live 2026-12-03, and is not stored in `.env.local`. No Supabase client is instantiated in this scaffold on purpose; auth wiring is a later step. Never commit real keys.
+3. **Known limitations (P-08 minors F-05–F-14, not fixed in this
+   pass):** AC-09's literal point volumes are deferred to the Points
+   spec (the benchmark measures dataset records); the E2E smoke test
+   flaked once on a cold dev-server start; no pagination on dataset
+   lists; the `[projectId+status]` index is unused since the P-07
+   query fix; no coverage measurement is configured; a few small
+   wording/state-machine nits (F-06–F-10, F-12) are documented in
+   `docs/REVIEW-PS-01.md`.
 
 ## Rules
 

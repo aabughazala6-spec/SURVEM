@@ -13,6 +13,11 @@
  * would stop meaning "which data did this result run against" and
  * reproducibility would be lost (AC-08).
  *
+ * F-04 (owner decision 2026-12-04): "documented" is boundary-only —
+ * the changeNote is required and validated at the edit boundary (see
+ * validateDatasetEdit, called from lib/datasets.ts) but is not stored;
+ * a version-history table is deferred to a later spec.
+ *
  * The data-layer (P-03) and store (P-04) must route every Dataset edit
  * through `nextVersion()` — never increment the version anywhere else.
  */
