@@ -1,28 +1,36 @@
 /**
- * Dataset Workspace — SURVEM-PS-01 P-05 (§2.1, FR-06, FR-07, FR-10).
+ * Dataset Workspace — SURVEM-PS-01 P-05 (§2.1, FR-06, FR-07, FR-10)
+ * and SURVEM-PS-02 P-05 (§6.4).
  *
  * The shell for one dataset's working area. It selects the project
  * and then the dataset from the route ids, shows the Dataset Switcher
- * (FR-06), and displays the active dataset's details. The work itself
- * — Points, Import, Map — lands in later specs; this page is the shell
- * only, and it says so instead of pretending the features exist.
+ * (FR-06), and displays the active dataset's details. The Points
+ * table and forms and the Observations section live here (PS-02):
+ * Import and Map land in later specs.
  *
  * A dataset id that does not exist, is archived, or belongs to another
  * project fails with a clear error (FR-10, §8 failure cases) — the
  * page never shows another project's dataset in this project's
- * context.
+ * context. While the parent project or the dataset is archived, all
+ * point/observation writes are disabled (F-03/F-08) — the data layer
+ * is the real guard; the disabled state just explains why.
  */
 
 "use client";
 
 import Link from "next/link";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import CreatePointForm from "../../../../../components/CreatePointForm";
 import DatasetSwitcher from "../../../../../components/DatasetSwitcher";
+import EditPointForm from "../../../../../components/EditPointForm";
+import ObservationsSection from "../../../../../components/ObservationsSection";
+import PointsTable from "../../../../../components/PointsTable";
 import {
   selectActiveDataset,
   selectActiveProject,
   useSurvemStore,
 } from "../../../../../lib/store";
+import type { SurveyPoint } from "../../../../../lib/types";
 
 export default function DatasetWorkspacePage({
   params,
@@ -35,6 +43,16 @@ export default function DatasetWorkspacePage({
   const dataset = useSurvemStore((s) => selectActiveDataset(s));
   const loading = useSurvemStore((s) => s.loading);
   const error = useSurvemStore((s) => s.error);
+  // The point being edited, or null. Reset on every dataset switch:
+  // an edit form for a point of the previous dataset must never
+  // survive into the new dataset's context.
+  const [editingPoint, setEditingPoint] = useState<SurveyPoint | null>(
+    null,
+  );
+
+  useEffect(() => {
+    setEditingPoint(null);
+  }, [datasetId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -132,21 +150,50 @@ export default function DatasetWorkspacePage({
         <DatasetSwitcher />
       </div>
 
-      <section className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4">
-        <h2 className="text-lg font-semibold">Dataset Workspace</h2>
-        <p className="mt-2 text-neutral-300">
-          This is the workspace shell for dataset{" "}
-          <strong>{dataset.name}</strong>. Points, Import and Map land
-          in later specs — this page is the shell only, ready to host
-          them without implementing them.
-        </p>
-        <p className="mt-2 text-sm text-neutral-400">
-          Every operation here runs against this dataset only
-          (dataset-scoped by construction, FR-07). No dataset-scoped
-          operation may run from a route without an explicit datasetId
-          (§6.1).
-        </p>
-      </section>
+      <div className="mt-6">
+        <PointsTable
+          disabled={
+            project.status === "archived" || dataset.status === "archived"
+          }
+          onEdit={setEditingPoint}
+        />
+      </div>
+
+      {editingPoint !== null && (
+        <div className="mt-6">
+          <EditPointForm
+            point={editingPoint}
+            onDone={() => setEditingPoint(null)}
+            disabled={
+              project.status === "archived" ||
+              dataset.status === "archived"
+            }
+          />
+        </div>
+      )}
+
+      <div className="mt-6">
+        <CreatePointForm
+          disabled={
+            project.status === "archived" || dataset.status === "archived"
+          }
+        />
+      </div>
+
+      <div className="mt-6">
+        <ObservationsSection
+          disabled={
+            project.status === "archived" || dataset.status === "archived"
+          }
+        />
+      </div>
+
+      <p className="mt-6 text-sm text-neutral-400">
+        Every operation here runs against this dataset only
+        (dataset-scoped by construction, FR-07). No dataset-scoped
+        operation may run from a route without an explicit datasetId
+        (§6.1). Import and Map land in later specs.
+      </p>
     </main>
   );
 }

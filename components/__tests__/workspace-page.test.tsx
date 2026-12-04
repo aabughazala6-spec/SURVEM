@@ -1,11 +1,12 @@
 /**
  * Dataset Workspace page tests — SURVEM-PS-01 P-05 (FR-06, FR-07,
- * FR-10).
+ * FR-10) and SURVEM-PS-02 P-05 (§6.4).
  *
- * Covers: the workspace shows the active dataset and the shell note
- * (Points / Import / Map land in later specs); switching through the
- * switcher changes the workspace; a dataset of another project fails
- * with a clear error (FR-10).
+ * Covers: the workspace shows the active dataset, the points table
+ * and the observations section (PS-02 replaces the old shell note —
+ * Import and Map are the parts still landing later); switching
+ * through the switcher changes the workspace; a dataset of another
+ * project fails with a clear error (FR-10).
  */
 import "./ui-setup";
 
@@ -32,7 +33,7 @@ vi.mock("next/link", () => ({
 }));
 
 describe("DatasetWorkspacePage (P-05, FR-07)", () => {
-  it("shows the active dataset and the shell note", async () => {
+  it("shows the active dataset, the points table and the observations section", async () => {
     const project = await makeProject(db, "Cairo Metro");
     const first = await makeDataset(db, project.id, "Field A", "field");
     render(
@@ -44,8 +45,10 @@ describe("DatasetWorkspacePage (P-05, FR-07)", () => {
     expect(
       await screen.findByRole("heading", { name: "Field A" }),
     ).toBeDefined();
-    await screen.findByText(/Points, Import and Map land in later specs/);
-    await screen.findByRole("combobox");
+    await screen.findByRole("region", { name: "Points" });
+    await screen.findByRole("region", { name: "Observations" });
+    await screen.findByText(/Import and Map land in later specs/);
+    await screen.findByRole("combobox", { name: "Dataset" });
   });
 
   it("switching through the switcher changes the workspace", async () => {
@@ -60,7 +63,7 @@ describe("DatasetWorkspacePage (P-05, FR-07)", () => {
     await screen.findByRole("heading", { name: "Field A" });
     await screen.findByRole("option", { name: /Design B/ });
 
-    fireEvent.change(screen.getByRole("combobox"), {
+    fireEvent.change(screen.getByRole("combobox", { name: "Dataset" }), {
       target: { value: second.id },
     });
     await screen.findByRole("heading", { name: "Design B" });

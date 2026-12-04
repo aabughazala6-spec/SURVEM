@@ -7,6 +7,12 @@
  * every later feature (Points, Import, COGO, QA/QC, Export) reads the
  * active dataset from here and never guesses one (FR-07).
  *
+ * - The points/observations slice (PS-02 §6.4) lives in
+ *   lib/points-store.ts and is merged in here, so this file stays
+ *   under the 500-line rule. It shares this store's set/get: the
+ *   active dataset, the acting user and `refreshDatasets` are the same
+ *   ones the PS-01 actions use.
+ *
  * Design rules:
  *
  * - All data flows through the P-03 modules (lib/projects.ts,
@@ -51,6 +57,11 @@ import {
 import { db, type SurvemDb } from "./db";
 import { getDatasetById, listDatasets } from "./datasets";
 import { LOCAL_USER_ID } from "./local-user";
+import {
+  createPointsState,
+  initialPointsData,
+  type PointsState,
+} from "./points-store";
 import { getProjectById, listProjects } from "./projects";
 import type { Dataset, Project } from "./types";
 
@@ -81,7 +92,7 @@ export interface SurvemStateData {
 }
 
 /** Full store state: data plus the actions that change it. */
-export interface SurvemState extends SurvemStateData {
+export interface SurvemState extends SurvemStateData, PointsState {
   /** Load all projects into `projects`. */
   loadProjects: () => Promise<void>;
   /**
@@ -196,6 +207,8 @@ export function createSurvemStore(
     persist(
       (set, get) => ({
         ...initialData(),
+        ...initialPointsData(),
+        ...createPointsState(dbInstance, set, get),
 
         loadProjects: async () => {
           set({ loading: true, error: null });
@@ -236,6 +249,7 @@ export function createSurvemStore(
           }
           // Selecting a project clears the active dataset (FR-07): the
           // new project's datasets replace the list wholesale (AC-04).
+          // Its points, selection and observations go with it.
           set({
             activeProjectId: projectId,
             datasets: datasets.value,
@@ -243,6 +257,7 @@ export function createSurvemStore(
             loading: false,
             error: null,
           });
+          get().clearPoints();
         },
 
         selectDataset: async (datasetId) => {
@@ -277,6 +292,12 @@ export function createSurvemStore(
             return;
           }
           set({ activeDatasetId: datasetId, loading: false, error: null });
+          // A new dataset means new points: clear the old selection and
+          // list, then load the dataset's first page and observations
+          // (PS-02 §6.4, FR-12, AC-04).
+          get().clearPoints();
+          await get().loadPoints(0, false);
+          await get().loadObservations(null);
         },
 
         refreshDatasets: async () => {
@@ -308,6 +329,9 @@ export function createSurvemStore(
                 ? "the active dataset is no longer available (archived) and was deselected"
                 : null,
           });
+          if (activeDatasetId !== null && !stillSelectable) {
+            get().clearPoints();
+          }
         },
 
         restore: async () => {
@@ -359,6 +383,13 @@ export function createSurvemStore(
                 ? "the saved dataset is no longer available (archived) and was deselected"
                 : null,
           });
+          if (datasetStillThere) {
+            // The ids were rehydrated, the data was not: reload the
+            // dataset's points and observations. The point selection
+            // stays empty (PS-02 §6.4 — it is never persisted).
+            await get().loadPoints(0, false);
+            await get().loadObservations(null);
+          }
         },
 
         clearError: () => {
@@ -376,7 +407,7 @@ export function createSurvemStore(
           // Preserve the acting user: a session switch resets the
           // store, and wiping the actor would undo that switch.
           const { actingUserId } = get();
-          set({ ...initialData(), actingUserId });
+          set({ ...initialData(), ...initialPointsData(), actingUserId });
         },
       }),
       {

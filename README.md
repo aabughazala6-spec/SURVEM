@@ -451,7 +451,7 @@ No store/UI changes (P-05), no permissions-matrix enforcement
 (P-06 — the actor is taken as an explicit trailing parameter and
 passed through the scope checks, roles are not enforced).
 
-- `lib/points.ts` (499 lines) — `createPoint`, `listPoints`
+- `lib/points.ts` (497 lines) — `createPoint`, `listPoints`
   (dataset-scoped, 100/page, active only by default),
   `getPoint`, `updatePoint`, `archivePoint` / `unarchivePoint`.
   Archive only — no delete anywhere. Code uniqueness (D-07) is
@@ -500,6 +500,92 @@ passed through the scope checks, roles are not enforced).
   `makeDatasetAs` takes an optional `crs`, plus
   `seedCrsProject` in `permissions-helpers.ts`.
 
+## What PS-02 P-05 delivered (`lib/`, `components/`, `app/`)
+
+Store + UI for points and observations (spec §7, P-05): points of
+the active dataset in the store, `selectedPointId`, points table and
+forms, observations section in the workspace. No permissions-matrix
+enforcement (P-06 — the UI passes the acting user explicitly and
+surfaces data-layer errors inline, roles are not enforced).
+
+- `lib/points-store.ts` (new, 457 lines) — the points/observations
+  slice, merged into the SURVEM store by `createSurvemStore`. It
+  lives apart from `lib/store.ts` (407 lines) so neither exceeds 500:
+  the slice receives the full store's set/get, so the active dataset,
+  the acting user and `refreshDatasets` are the same ones the PS-01
+  actions use. State: `points` (current page only), `selectedPointId`
+  (never persisted — a fresh store starts with no selection, and
+  `restore()` reloads the points but leaves it empty), `pointsPage`,
+  `hasMorePoints`, `pointsIncludeArchived`, `observations`,
+  `observationsPointId` (null = dataset scope), `hasMoreObservations`.
+  Actions: `loadPoints` (100/page, limit 101 with a probe record so
+  a next page is detected exactly), `selectPoint` (a point of another
+  dataset fails exactly like a missing one; an archived point cannot
+  be selected), `clearPoints`, `setShowArchivedPoints`,
+  `createPoint` (the CRS is taken from the active dataset, D-06 —
+  the caller never supplies it; a dataset with no CRS fails with a
+  clear FR-09 error), `updatePoint`, `archivePoint` /
+  `unarchivePoint` (archiving the selected point clears the
+  selection), `loadObservations` (point scope when given, dataset
+  scope when null), `createObservation`, `archiveObservation` /
+  `unarchiveObservation`. Every mutation reloads the current page
+  and refreshes the dataset list, so the version shown reflects the
+  +1 the data layer applied (D-03/D-12).
+- `lib/store.ts` (438 lines) — wiring only: the slice is spread into
+  the store, `selectProject` clears the points, `selectDataset`
+  clears the selection and loads page 0 + dataset observations,
+  `restore` reloads the points after restoring the ids,
+  `refreshDatasets` clears the points when the dataset is deselected,
+  `reset` clears the slice too. Persisted state is unchanged: only
+  the two ids.
+- `components/PointsTable.tsx` (235 lines) — code, easting,
+  northing, elevation, height kind, accuracy as recorded, origin,
+  status; Select / Edit / Archive / Unarchive per row; Previous/Next
+  paging; "Show archived" toggle. Archived rows cannot be selected
+  or edited.
+- `components/CreatePointForm.tsx` (430 lines) — code, easting,
+  northing, elevation (empty = 2D point), height kind (default
+  `unknown`), description, accuracy (σE/σN/σH + fix); the dataset's
+  CRS is shown read-only. Client-side validation through the P-02
+  `validatePoint` (CRS ranges, code shape, sibling-code clash)
+  before the data-layer call; either failure is shown inline.
+- `components/EditPointForm.tsx` (425 lines) — the §4.5-editable
+  fields only (code, coordinates, elevation, height kind, accuracy,
+  description); CRS and origin are never editable, status changes
+  only through Archive/Unarchive. Limitation, stated in the code:
+  leaving every accuracy field empty keeps the existing accuracy —
+  clearing accuracy entirely is not offered.
+- `components/ObservationsSection.tsx` (467 lines) — list (first
+  100) scoped to the selected point or the whole dataset, with a
+  "Show all" switch; create form (target code, instrument, method,
+  values as `name=value` pairs, measured at, notes; target code
+  pre-filled once per selection from the selected point); Archive /
+  Unarchive. **No edit control anywhere (D-05)** — a correction is a
+  new observation.
+- `app/projects/[projectId]/datasets/[datasetId]/page.tsx` (199
+  lines) — the shell note is replaced by the real points UI: table,
+  edit form (when editing), create form, observations section.
+  Import and Map still land in later specs. The edit form resets on
+  every dataset switch, so an edit for the previous dataset never
+  survives into the new one. Write controls disable while the project
+  or dataset is archived (F-03/F-08 pattern).
+- Tests: 22 new — `store-points.test.ts` (12: load on select,
+  AC-04 switch, selection not persisted, restore reloads points
+  with an empty selection, create/update/archive through the store,
+  cross-dataset and archived-point selection rejection,
+  archived-mid-session write failure vs. read success, observations
+  by dataset/point, 100/page pagination with 105 seeded points),
+  `points-ui.test.tsx` (10: table render, create + inline errors +
+  duplicate code, edit, archive + Show archived, selection scopes
+  observations, observations create with no edit control, archived
+  project disables writes, no-CRS dataset takes no points). Total
+  278/278 pass. Test setup: `ui-setup.ts` now also clears the
+  `points` and `observations` tables. Two pre-existing
+  `workspace-page.test.tsx` queries were updated: the shell-note
+  expectation (now "Import and Map land in later specs") and the
+  combobox queries (now scoped to the Dataset switcher — the new
+  Height kind / Method selects are comboboxes too).
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key connected via the secure vault (`custom.supabase`), verified live 2026-12-03, not stored in `.env.local`.
@@ -541,10 +627,10 @@ passed through the scope checks, roles are not enforced).
 4. **SURVEM-PS-02 (Points & Observations) in progress:** spec
    approved 2026-12-04 (D-05–D-12 decided). P-02 (types +
    validators), P-03 (schema v3, datasets.ts split, dead-index
-   removal) and P-04 (points/observations data layer) are done.
-   Next is P-05 — the store + UI (points in the active dataset,
-   `selectedPointId`, points table and forms, observations section
-   in the workspace).
+   removal), P-04 (points/observations data layer) and P-05 (store +
+   UI: points in the active dataset, `selectedPointId`, points table
+   and forms, observations section) are done. Next is P-06 —
+   permissions-matrix enforcement on the data layer (§6.5).
 
 ## Rules
 
