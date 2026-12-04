@@ -53,6 +53,7 @@ import {
 import { getProjectById, requireProjectNotArchived } from "./projects";
 import { now } from "./time";
 import type {
+  CrsDescriptor,
   Dataset,
   DatasetSource,
   DatasetStatus,
@@ -77,6 +78,13 @@ export interface CreateDatasetInput {
   source: DatasetSource;
   sourceRecordId?: string;
   derivedFrom?: string;
+  /**
+   * CRS context (PS-02 §4.3). A dataset created with a `crs` can take
+   * points right away; one created without it takes points only after
+   * an Admin/Engineer declares the CRS (FR-09). Validated by
+   * validateDataset when present.
+   */
+  crs?: CrsDescriptor;
 }
 
 /** Metadata and/or material edits to a Dataset (see DatasetEdit). */
@@ -86,6 +94,13 @@ export interface DatasetUpdate extends DatasetEdit {
   ownerId?: string;
   source?: DatasetSource;
   status?: DatasetStatus;
+  /**
+   * Set the CRS context (PS-02 §4.3). A metadata edit on an empty
+   * dataset — no version bump. Setting or changing it on a dataset
+   * that already has points is rejected inside the transaction below
+   * (it would silently reinterpret every coordinate in it).
+   */
+  crs?: CrsDescriptor;
 }
 
 export interface ListDatasetsOptions {
@@ -174,6 +189,7 @@ async function createDatasetImpl(
     ...(input.derivedFrom !== undefined
       ? { derivedFrom: input.derivedFrom }
       : {}),
+    ...(input.crs !== undefined ? { crs: input.crs } : {}),
     createdAt: stamp,
     updatedAt: stamp,
   };
@@ -338,19 +354,41 @@ async function updateDatasetImpl(
     ...(update.ownerId !== undefined ? { ownerId: update.ownerId } : {}),
     ...(update.source !== undefined ? { source: update.source } : {}),
     ...(update.status !== undefined ? { status: update.status } : {}),
+    ...(update.crs !== undefined ? { crs: update.crs } : {}),
     version: nextVersion(dataset.version, update),
     updatedAt: now(),
   };
   // F-01: check + put in one transaction, as in createDatasetImpl.
-  return dbInstance.transaction("rw", dbInstance.datasets, async () => {
-    const names = await siblingNames(projectId, dataset.id, dbInstance);
-    const validated = validateDataset(merged, { siblingNames: names });
-    if (!validated.ok) {
+  // PS-02 §4.3: the CRS-points check also runs inside the
+  // transaction, so a point created concurrently cannot slip past it.
+  return dbInstance.transaction(
+    "rw",
+    dbInstance.datasets,
+    dbInstance.points,
+    async () => {
+      if (update.crs !== undefined) {
+        const pointCount = await dbInstance.points
+          .where("datasetId")
+          .equals(datasetId)
+          .count();
+        if (pointCount > 0) {
+          return {
+            ok: false,
+            errors: [
+              "cannot set or change the CRS of a Dataset that already has points (FR-09)",
+            ],
+          };
+        }
+      }
+      const names = await siblingNames(projectId, dataset.id, dbInstance);
+      const validated = validateDataset(merged, { siblingNames: names });
+      if (!validated.ok) {
+        return validated;
+      }
+      await dbInstance.datasets.put(validated.value);
       return validated;
-    }
-    await dbInstance.datasets.put(validated.value);
-    return validated;
-  });
+    },
+  );
 }
 
 export const updateDataset = withStorageErrors("updateDataset", updateDatasetImpl);

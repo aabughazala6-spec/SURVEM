@@ -105,6 +105,7 @@ describe("Acceptance journey — AC-01 + AC-04 (§3.2, §8)", () => {
       project.id,
       "Field survey",
       "field",
+      undefined,
       CREATOR,
     );
     const design = await makeDataset(
@@ -112,6 +113,7 @@ describe("Acceptance journey — AC-01 + AC-04 (§3.2, §8)", () => {
       project.id,
       "Design data",
       "design",
+      undefined,
       CREATOR,
     );
     expect(field.version).toBe(1);
@@ -237,6 +239,7 @@ describe("§8 failure case — lost connection during local save", () => {
       project.id,
       "Field survey",
       "field",
+      undefined,
       CREATOR,
     );
     vi.spyOn(testDb.datasets, "put").mockRejectedValueOnce(

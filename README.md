@@ -443,6 +443,63 @@ data-layer point/observation functions yet — those are P-04.
   gains a v1→v3 case. The pre-existing `db.test.ts` schema
   assertion was updated for v3.
 
+## What PS-02 P-04 delivered (`lib/`)
+
+Points/observations data layer (spec §7, P-04): scope, validation,
+atomic uniqueness, and the version bump in the same transaction.
+No store/UI changes (P-05), no permissions-matrix enforcement
+(P-06 — the actor is taken as an explicit trailing parameter and
+passed through the scope checks, roles are not enforced).
+
+- `lib/points.ts` (499 lines) — `createPoint`, `listPoints`
+  (dataset-scoped, 100/page, active only by default),
+  `getPoint`, `updatePoint`, `archivePoint` / `unarchivePoint`.
+  Archive only — no delete anywhere. Code uniqueness (D-07) is
+  enforced atomically: sibling-code check + `add`/`put` + version
+  bump in one Dexie readwrite transaction (F-01 pattern), so
+  concurrent creates/renames with case-differing codes leave
+  exactly one point. An archived project (F-03) or archived
+  dataset (F-08) freezes all point writes; reads stay allowed
+  (AC-06). An archived point cannot be edited — unarchive first.
+- `lib/observations.ts` (458 lines) — `createObservation`,
+  `listObservations` (by dataset), `listObservationsByPoint`,
+  `listObservationsByTargetCode`, `getObservation`,
+  `archiveObservation` / `unarchiveObservation`. **No update
+  function** (D-05: a correction is a new observation). `pointId`
+  is optional; when given it must name a point of the same
+  dataset, while `targetCode` is never checked against existing
+  points (observations routinely precede their points).
+- `lib/dataset-write.ts` (new, 145 lines) — the write mechanics
+  shared by both modules so neither exceeds 500 lines:
+  `requireDatasetWritable` (F-03/F-08 freeze), `paginate`
+  (100/page), `openDatasetForWrite` (in-transaction dataset
+  re-read + CRS equality check), `bumpDatasetVersion` (the single
+  place the D-03 +1 happens for point/observation writes).
+- `lib/datasets.ts` (489 lines) — `CreateDatasetInput.crs?` and
+  `DatasetUpdate.crs?`: a dataset created with a `crs` takes
+  points right away; one created without it takes points only
+  after the CRS is declared (FR-09). Setting/changing the CRS on
+  a dataset that already has points is rejected inside the
+  transaction (it would silently reinterpret every coordinate).
+  Declaring the CRS on an empty dataset is a metadata edit — no
+  version bump.
+- Versioning: every accepted point/observation write bumps the
+  parent dataset's version by exactly 1 in the same transaction
+  (D-03/D-12, AC-08); reads never bump it; rejected writes never
+  bump it. ChangeNotes follow the F-04 pattern (validated at the
+  boundary, not stored); single-point/observation ops get
+  auto-generated notes (`added point P-001`, `edited point
+  P-001`, …). A point's `crs` is the CRS id string copied from
+  the dataset at write time (P-02 type); `origin` defaults to
+  `manual` (Import passes `imported`).
+- Tests: 55 new — `points.test.ts` (14), `points-freeze.test.ts`
+  (5), `points-update.test.ts` (10), `points-concurrency.test.ts`
+  (3), `observations.test.ts` (17), `dataset-crs.test.ts` (6).
+  Total 256/256 pass. Test helpers: `TEST_CRS` (EPSG:22992) +
+  `makePoint` / `makeObservation` in `db-helpers.ts`;
+  `makeDatasetAs` takes an optional `crs`, plus
+  `seedCrsProject` in `permissions-helpers.ts`.
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key connected via the secure vault (`custom.supabase`), verified live 2026-12-03, not stored in `.env.local`.
@@ -483,9 +540,11 @@ data-layer point/observation functions yet — those are P-04.
    `docs/REVIEW-PS-01.md`.
 4. **SURVEM-PS-02 (Points & Observations) in progress:** spec
    approved 2026-12-04 (D-05–D-12 decided). P-02 (types +
-   validators) and P-03 (schema v3, datasets.ts split, dead-index
-   removal) are done. Next is P-04 — the points/observations data
-   layer (`lib/points.ts`, `lib/observations.ts`).
+   validators), P-03 (schema v3, datasets.ts split, dead-index
+   removal) and P-04 (points/observations data layer) are done.
+   Next is P-05 — the store + UI (points in the active dataset,
+   `selectedPointId`, points table and forms, observations section
+   in the workspace).
 
 ## Rules
 

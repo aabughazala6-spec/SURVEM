@@ -11,14 +11,15 @@ import { addMember, getMembershipRole } from "../memberships";
 import { createDataset } from "../datasets";
 import { createProject } from "../projects";
 import type { SurvemDb } from "../db";
-import type { DatasetType, ProjectRole } from "../types";
+import type { CrsDescriptor, DatasetType, ProjectRole } from "../types";
 import {
+  TEST_CRS,
   UNKNOWN_ID,
   createTestDb,
   destroyTestDb,
 } from "./db-helpers";
 
-export { UNKNOWN_ID, createTestDb, destroyTestDb };
+export { TEST_CRS, UNKNOWN_ID, createTestDb, destroyTestDb };
 
 export const ADMIN_ID = "user-admin";
 export const ENGINEER_ID = "user-engineer";
@@ -50,6 +51,7 @@ export async function makeDatasetAs(
   actorId: string,
   name: string,
   type: DatasetType = "field",
+  crs?: CrsDescriptor,
 ) {
   const result = await createDataset(
     {
@@ -58,6 +60,7 @@ export async function makeDatasetAs(
       type,
       ownerId: actorId,
       source: { kind: "total-station", reference: "TS-014" },
+      ...(crs !== undefined ? { crs } : {}),
     },
     db,
     actorId,
@@ -106,6 +109,29 @@ export async function seedProject(
     ADMIN_ID,
     "Dataset A",
     "field",
+  );
+  return { project, dataset };
+}
+
+/**
+ * Like `seedProject`, but the dataset declares TEST_CRS (Egypt 1907),
+ * so points can be created in it. Used by the PS-02 data-layer tests
+ * that need a member-seeded project with a CRS dataset.
+ */
+export async function seedCrsProject(
+  db: SurvemDb,
+  name = "Cairo Metro Line 4",
+): Promise<SeededProject> {
+  const project = await makeProjectAs(db, ADMIN_ID, name);
+  await addMemberAs(db, project.id, ADMIN_ID, ENGINEER_ID, "engineer");
+  await addMemberAs(db, project.id, ADMIN_ID, FIELD_ID, "field");
+  const dataset = await makeDatasetAs(
+    db,
+    project.id,
+    ADMIN_ID,
+    "Dataset A",
+    "field",
+    TEST_CRS,
   );
   return { project, dataset };
 }
