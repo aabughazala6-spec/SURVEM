@@ -49,12 +49,12 @@ describe("Dexie schema (P-03)", () => {
     expect(names).toContain("createdAt");
   });
 
-  it("declares indexes on projectId, status and the compounds for datasets", () => {
+  it("declares indexes on projectId, status and the compound for datasets (v3: [projectId+status] removed, F-11)", () => {
     const names = db.datasets.schema.indexes.map((index) => index.name);
     expect(db.datasets.schema.primKey.name).toBe("id");
     expect(names).toContain("projectId");
     expect(names).toContain("status");
-    expect(names).toContain("[projectId+status]");
+    expect(names).not.toContain("[projectId+status]");
     expect(names).toContain("[projectId+name]");
     expect(names).toContain("createdAt");
   });

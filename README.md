@@ -293,9 +293,8 @@ four §8 failure cases, benchmark numbers, gate results and known gaps.
   list at 50k records under fake-indexeddb (~0.5 s in real Chromium).
   It now queries the single `projectId` index and filters
   `draft`/`active` in memory: same signature, same result set, same
-  ordering. The `[projectId+status]` index stays in the schema (P-03)
-  and is now unused by this query; removing it would be a schema
-  change, out of scope here.
+  ordering. The `[projectId+status]` index was unused by this query
+  and was removed in PS-02 schema v3 (P-03).
 - **Browser E2E:** `e2e/smoke.spec.ts` + `playwright.config.ts`
   (`npm run test:e2e`): the first-project journey in real headless
   Chromium — app boots, project list renders, create-project and
@@ -422,6 +421,28 @@ P-03–P-05.
   missing `targetCode`, non-finite `values` entries, dataset with
   and without `crs`).
 
+## What PS-02 P-03 delivered (`lib/`)
+
+Dexie schema v3 (spec §6.2) plus the `lib/datasets.ts` split. No
+data-layer point/observation functions yet — those are P-04.
+
+- `lib/db.ts` — schema v3: new `points` table (`datasetId`, `code`,
+  `status`, `createdAt`, `[datasetId+code]`, `[datasetId+status]`)
+  and `observations` table (`datasetId`, `pointId`, `targetCode`,
+  `status`, `createdAt`, `[datasetId+pointId]`,
+  `[datasetId+targetCode]`) — the §6.2 lists exactly. The dead
+  `[projectId+status]` index is removed from `datasets` (F-11). The
+  v1/v2 declarations and the v2 `upgrade` function (F-02) are kept,
+  so v1→v2→v3 runs in sequence; v2→v3 needs no upgrade function.
+- `lib/dataset-scope.ts` (new) — `resolveDatasetScope()` moved here
+  verbatim from `lib/datasets.ts` (497/500 → 451 lines; the new
+  module is 66 lines). All import sites updated; behavior identical.
+- Tests: `db-schema-v3.test.ts` — the §6.2 index lists, a v2 database
+  reopening under v3 with data intact and identical `listDatasets`
+  results, compound-index lookups working; `db-upgrade.test.ts`
+  gains a v1→v3 case. The pre-existing `db.test.ts` schema
+  assertion was updated for v3.
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key connected via the secure vault (`custom.supabase`), verified live 2026-12-03, not stored in `.env.local`.
@@ -456,17 +477,15 @@ P-03–P-05.
    pass):** AC-09's literal point volumes are PS-02 AC-09 (the P-07
    benchmark measures dataset records); the E2E smoke test
    flaked once on a cold dev-server start; no pagination on dataset
-   lists; the `[projectId+status]` index is unused since the P-07
-   query fix (removed in PS-02 schema v3, P-03); no coverage
-   measurement is configured; a few small wording/state-machine
-   nits (F-06–F-10, F-12) are documented in
+   lists; the `[projectId+status]` index was removed in PS-02 schema
+   v3 (P-03); no coverage measurement is configured; a few small
+   wording/state-machine nits (F-06–F-10, F-12) are documented in
    `docs/REVIEW-PS-01.md`.
 4. **SURVEM-PS-02 (Points & Observations) in progress:** spec
    approved 2026-12-04 (D-05–D-12 decided). P-02 (types +
-   validators) is done. Next is P-03 — Dexie schema v3 (`points`
-   + `observations` tables), the `lib/datasets.ts` split (497/500
-   lines — no line may be added to it before the split), and
-   removing the dead `[projectId+status]` index (F-11).
+   validators) and P-03 (schema v3, datasets.ts split, dead-index
+   removal) are done. Next is P-04 — the points/observations data
+   layer (`lib/points.ts`, `lib/observations.ts`).
 
 ## Rules
 

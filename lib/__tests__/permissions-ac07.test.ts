@@ -18,9 +18,9 @@ import {
   createDataset,
   getDatasetById,
   listDatasets,
-  resolveDatasetScope,
   updateDataset,
 } from "../datasets";
+import { resolveDatasetScope } from "../dataset-scope";
 import { listMembers } from "../memberships";
 import {
   archiveProject,

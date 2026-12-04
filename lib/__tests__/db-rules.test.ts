@@ -14,10 +14,10 @@ import {
   createDataset,
   getDatasetById,
   listDatasets,
-  resolveDatasetScope,
   unarchiveDataset,
   updateDataset,
 } from "../datasets";
+import { resolveDatasetScope } from "../dataset-scope";
 import {
   UNKNOWN_ID,
   createTestDb,

@@ -31,6 +31,10 @@
  * Archiving a dataset keeps its data readable and changes nothing in
  * any other dataset (AC-06). Archiving a project does NOT cascade to
  * its datasets — each dataset keeps its own first-class state (§5.1.1).
+ *
+ * The shared scope gate `resolveDatasetScope()` moved to
+ * `lib/dataset-scope.ts` in PS-02 P-03 (the datasets.ts split); the
+ * dataset functions here keep enforcing scope inline as before.
  */
 
 import { db, type SurvemDb } from "./db";
@@ -57,7 +61,6 @@ import type {
 import {
   isUuid,
   validateDataset,
-  validateDatasetScopedRecord,
   type ValidationResult,
 } from "./validation";
 import {
@@ -446,52 +449,3 @@ async function unarchiveDatasetImpl(
 }
 
 export const unarchiveDataset = withStorageErrors("unarchiveDataset", unarchiveDatasetImpl);
-
-/**
- * Data-layer scope gate for future specs (Points, Observations,
- * Calculations, QA — FR-09 / AC-05). A record is accepted only when it
- * carries a `datasetId` AND that dataset exists AND the acting user is
- * a member of the dataset's project. A record without a `datasetId`,
- * one pointing at a missing dataset, or one pointing at a dataset in a
- * project the acting user cannot see is rejected here — never silently
- * attached to a default or current dataset, and never with an error
- * that reveals the dataset's existence to a non-member (AC-07).
- */
-async function resolveDatasetScopeImpl(
-  input: unknown,
-  dbInstance: SurvemDb = db,
-  actingUserId?: string,
-): Promise<ValidationResult<{ datasetId: string }>> {
-  const scoped = validateDatasetScopedRecord(input);
-  if (!scoped.ok) {
-    return scoped;
-  }
-  const dataset = await dbInstance.datasets.get(scoped.value.datasetId);
-  if (dataset === undefined) {
-    return {
-      ok: false,
-      errors: [
-        `dataset ${scoped.value.datasetId} not found — cannot attach a record to a missing Dataset (AC-05)`,
-      ],
-    };
-  }
-  const actor = resolveActingUserId(actingUserId);
-  const access = await requireProjectAccess(
-    dataset.projectId,
-    actor,
-    dbInstance,
-  );
-  if (!access.ok) {
-    // Identical string to the missing-dataset case above: a
-    // non-member learns nothing about the dataset's existence.
-    return {
-      ok: false,
-      errors: [
-        `dataset ${scoped.value.datasetId} not found — cannot attach a record to a missing Dataset (AC-05)`,
-      ],
-    };
-  }
-  return { ok: true, value: { datasetId: scoped.value.datasetId } };
-}
-
-export const resolveDatasetScope = withStorageErrors("resolveDatasetScope", resolveDatasetScopeImpl);
