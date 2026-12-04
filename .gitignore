@@ -12,3 +12,7 @@ out
 # Misc
 .DS_Store
 *.tsbuildinfo
+
+# Playwright (created by `npm run test:e2e`)
+test-results/
+playwright-report/

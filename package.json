@@ -9,6 +9,7 @@
   },
   "description": "SURVEM — engineering-grade survey operations and data-intelligence platform (MVP). Scaffold for SURVEM-PS-01: Project & Multi-Dataset Foundation.",
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@testing-library/react": "^16.3.3",
     "@types/node": "^20.0.0",
     "@types/react": "^18.2.0",
@@ -19,11 +20,14 @@
     "postcss": "^8.4.0",
     "tailwindcss": "^3.4.0",
     "typescript": "^5.4.0",
+    "vite-node": "^6.0.0",
     "vitest": "^2.0.0"
   },
   "name": "survem",
   "private": true,
   "scripts": {
+    "bench": "vite-node scripts/benchmark.ts",
+    "test:e2e": "playwright test",
     "build": "next build",
     "dev": "next dev",
     "start": "next start",

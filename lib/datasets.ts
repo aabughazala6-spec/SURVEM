@@ -34,6 +34,7 @@
  */
 
 import { db, type SurvemDb } from "./db";
+import { withStorageErrors } from "./storage-errors";
 import {
   requireProjectAccess,
   requireProjectRole,
@@ -127,7 +128,7 @@ async function siblingNames(
  * missing parent (AC-07) — the parent check runs before the role
  * check, and its message is identical in both cases.
  */
-export async function createDataset(
+async function createDatasetImpl(
   input: CreateDatasetInput,
   dbInstance: SurvemDb = db,
   actingUserId?: string,
@@ -179,12 +180,14 @@ export async function createDataset(
   return validated;
 }
 
+export const createDataset = withStorageErrors("createDataset", createDatasetImpl);
+
 /**
  * List a project's datasets in creation order. A missing project is a
  * clear error, never a misleading empty list (FR-10). A non-member
  * gets exactly the same error (AC-07).
  */
-export async function listDatasets(
+async function listDatasetsImpl(
   projectId: string,
   options: ListDatasetsOptions = {},
   dbInstance: SurvemDb = db,
@@ -206,15 +209,26 @@ export async function listDatasets(
       .sortBy("createdAt");
     return { ok: true, value: all };
   }
-  const active = await dbInstance.datasets
-    .where("[projectId+status]")
-    .anyOf([
-      [projectId, "draft"],
-      [projectId, "active"],
-    ])
+  // Non-archived list. Measured (P-07, AC-09): the compound-index
+  // anyOf over [projectId+status] is the slow path — ~13 s for a
+  // 5,000-row list at 50k total records under fake-indexeddb, and
+  // ~0.55 s in real Chromium IndexedDB. The single-index query plus
+  // an in-memory status filter returns the identical rows far faster
+  // in both (~46 ms / ~0.24 s at the same size). Same result set,
+  // same ordering; only the query shape changed.
+  const all = await dbInstance.datasets
+    .where("projectId")
+    .equals(projectId)
     .sortBy("createdAt");
-  return { ok: true, value: active };
+  return {
+    ok: true,
+    value: all.filter(
+      (dataset) => dataset.status === "draft" || dataset.status === "active",
+    ),
+  };
 }
+
+export const listDatasets = withStorageErrors("listDatasets", listDatasetsImpl);
 
 /**
  * Scoped read: the dataset is returned only when it belongs to the
@@ -222,7 +236,7 @@ export async function listDatasets(
  * missing one (AC-03, safe errors). A non-member fails exactly the
  * same way (AC-07).
  */
-export async function getDatasetById(
+async function getDatasetByIdImpl(
   projectId: string,
   datasetId: string,
   dbInstance: SurvemDb = db,
@@ -246,6 +260,8 @@ export async function getDatasetById(
   return { ok: true, value: dataset };
 }
 
+export const getDatasetById = withStorageErrors("getDatasetById", getDatasetByIdImpl);
+
 /**
  * Edit a dataset. Admin or engineer of the project. Metadata edits
  * (name, type, owner, source, status) never bump `version`; a material
@@ -256,7 +272,7 @@ export async function getDatasetById(
  * dataset can only be unarchived, like an archived project (FR-03,
  * applied here for consistency).
  */
-export async function updateDataset(
+async function updateDatasetImpl(
   projectId: string,
   datasetId: string,
   update: DatasetUpdate,
@@ -320,13 +336,15 @@ export async function updateDataset(
   return validated;
 }
 
+export const updateDataset = withStorageErrors("updateDataset", updateDatasetImpl);
+
 /**
  * Archive a dataset (FR-08, AC-06). Admin or engineer of the project.
  * Status-only change: the version does not move and the data stays
  * readable. Idempotent — but the role check runs first, so a non-admin
  * cannot "archive" even an already-archived dataset.
  */
-export async function archiveDataset(
+async function archiveDatasetImpl(
   projectId: string,
   datasetId: string,
   dbInstance: SurvemDb = db,
@@ -366,11 +384,13 @@ export async function archiveDataset(
   );
 }
 
+export const archiveDataset = withStorageErrors("archiveDataset", archiveDatasetImpl);
+
 /**
  * Unarchive a dataset (status back to `active`). Admin or engineer of
  * the project. Idempotent.
  */
-export async function unarchiveDataset(
+async function unarchiveDatasetImpl(
   projectId: string,
   datasetId: string,
   dbInstance: SurvemDb = db,
@@ -404,6 +424,8 @@ export async function unarchiveDataset(
   return updateDataset(projectId, datasetId, { status: "active" }, dbInstance, actor);
 }
 
+export const unarchiveDataset = withStorageErrors("unarchiveDataset", unarchiveDatasetImpl);
+
 /**
  * Data-layer scope gate for future specs (Points, Observations,
  * Calculations, QA — FR-09 / AC-05). A record is accepted only when it
@@ -414,7 +436,7 @@ export async function unarchiveDataset(
  * attached to a default or current dataset, and never with an error
  * that reveals the dataset's existence to a non-member (AC-07).
  */
-export async function resolveDatasetScope(
+async function resolveDatasetScopeImpl(
   input: unknown,
   dbInstance: SurvemDb = db,
   actingUserId?: string,
@@ -450,3 +472,5 @@ export async function resolveDatasetScope(
   }
   return { ok: true, value: { datasetId: scoped.value.datasetId } };
 }
+
+export const resolveDatasetScope = withStorageErrors("resolveDatasetScope", resolveDatasetScopeImpl);

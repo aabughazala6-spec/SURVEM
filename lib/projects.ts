@@ -37,6 +37,7 @@
  */
 
 import { db, type SurvemDb } from "./db";
+import { withStorageErrors } from "./storage-errors";
 import {
   buildAdminMembership,
   canCreateProject,
@@ -76,7 +77,7 @@ export interface UpdateProjectInput {
  * transaction as the project insert — a project never exists without
  * its admin.
  */
-export async function createProject(
+async function createProjectImpl(
   input: CreateProjectInput,
   dbInstance: SurvemDb = db,
   actingUserId?: string,
@@ -120,6 +121,8 @@ export async function createProject(
   return validated;
 }
 
+export const createProject = withStorageErrors("createProject", createProjectImpl);
+
 /**
  * List projects in creation order, filtered to the acting user's
  * memberships (FR-02). A user with no memberships gets an empty list,
@@ -155,7 +158,7 @@ export async function listProjects(
  * Get one project by id, or a clear error when it does not exist
  * (FR-10). A non-member gets exactly the same error (AC-07).
  */
-export async function getProjectById(
+async function getProjectByIdImpl(
   id: string,
   dbInstance: SurvemDb = db,
   actingUserId?: string,
@@ -177,12 +180,14 @@ export async function getProjectById(
   return { ok: true, value: project };
 }
 
+export const getProjectById = withStorageErrors("getProjectById", getProjectByIdImpl);
+
 /**
  * Edit name / description / status (FR-03). Admin only. The archived-
  * project guard below applies. `updatedAt` is refreshed on every
  * accepted edit.
  */
-export async function updateProject(
+async function updateProjectImpl(
   id: string,
   changes: UpdateProjectInput,
   dbInstance: SurvemDb = db,
@@ -228,12 +233,14 @@ export async function updateProject(
   return validated;
 }
 
+export const updateProject = withStorageErrors("updateProject", updateProjectImpl);
+
 /**
  * Archive a project. Admin only. Idempotent: archiving an archived
  * project succeeds — but the role check runs first, so a non-admin
  * cannot "archive" even an already-archived project.
  */
-export async function archiveProject(
+async function archiveProjectImpl(
   id: string,
   dbInstance: SurvemDb = db,
   actingUserId?: string,
@@ -258,11 +265,13 @@ export async function archiveProject(
   return updateProject(id, { status: "archived" }, dbInstance, actor);
 }
 
+export const archiveProject = withStorageErrors("archiveProject", archiveProjectImpl);
+
 /**
  * Unarchive a project (status back to `active`). Admin only.
  * Idempotent.
  */
-export async function unarchiveProject(
+async function unarchiveProjectImpl(
   id: string,
   dbInstance: SurvemDb = db,
   actingUserId?: string,
@@ -286,3 +295,5 @@ export async function unarchiveProject(
   }
   return updateProject(id, { status: "active" }, dbInstance, actor);
 }
+
+export const unarchiveProject = withStorageErrors("unarchiveProject", unarchiveProjectImpl);

@@ -3,11 +3,12 @@
 Surveying Engineering Platform — engineering-grade survey operations and
 data-intelligence platform. This repo is the web app (Next.js App Router).
 
-**Current state:** scaffold + P-02 + P-03 + P-04 + P-05 + P-06 of
+**Current state:** scaffold + P-02 + P-03 + P-04 + P-05 + P-06 + P-07 of
 SURVEM-PS-01 (Project & Multi-Dataset Foundation, approved for
 implementation 2026-12-03). Permissions are enforced at the data
 layer (P-06): per-project memberships, the approved §6.3 matrix, and
-safe errors (AC-07).
+safe errors (AC-07). Acceptance evidence for the whole spec is in
+`docs/ACCEPTANCE-PS-01.md` (P-07).
 
 ## Stack (Baseline v3.2)
 
@@ -24,6 +25,8 @@ safe errors (AC-07).
 | fake-indexeddb (dev-only, tests) | 6.2.8 |
 | @testing-library/react (dev-only, tests) | 16.3.3 |
 | jsdom (dev-only, tests) | 31.0.1 |
+| vite-node (dev-only, benchmark) | 6.0.0 |
+| @playwright/test (dev-only, browser E2E) | 1.65.2 |
 
 No other runtime dependencies. In particular there is **no validator library** —
 Project/Dataset validation is hand-written guard functions in `lib/`.
@@ -36,6 +39,8 @@ npm run dev        # http://localhost:3000
 npm run build      # production build
 npm run typecheck  # tsc --noEmit
 npm test           # vitest run
+npm run bench      # performance benchmark (vite-node; NOT part of npm test)
+npm run test:e2e   # Playwright browser smoke test (needs browsers installed, see below)
 ```
 
 ## Routes (SURVEM-PS-01 §6.1)
@@ -241,19 +246,72 @@ tests.
   creator-becomes-admin, role change and removal taking effect,
   last-admin protection, and the archived-project matrix.
 
+## What P-07 delivered (acceptance tests + performance)
+
+Full evidence: `docs/ACCEPTANCE-PS-01.md` — the AC-to-test table, the
+four §8 failure cases, benchmark numbers, gate results and known gaps.
+
+- **Acceptance audit first:** AC-01–AC-08 were already covered by the
+  P-02–P-06 suites (121 tests); AC-09 (performance) had no coverage
+  at all. P-07 added 6 tests (127 total):
+  `lib/__tests__/acceptance.test.ts` (4 tests: the AC-01+AC-04
+  end-to-end journey through the store incl. reload restore and a
+  mid-session archive, plus 3 storage-failure tests) and
+  `components/__tests__/save-failure.test.tsx` (2 tests: the project
+  and dataset forms show a storage error inline and reset from
+  "saving"). Every AC now has at least one proving test; the four §8
+  failure cases (duplicate dataset name; switch to a dataset archived
+  mid-session; dataset link of another project; lost connection during
+  local save) all pass.
+- **Defect found and fixed while covering the save-failure case:**
+  a Dexie write failure used to escape the data layer as a thrown
+  exception, breaking the `Result` contract and leaving forms stuck
+  on "Creating…" with no error. `lib/storage-errors.ts` adds
+  `withStorageErrors`, applied to the 18 public Result-returning
+  data-layer functions (5 in `lib/projects.ts`, 7 in
+  `lib/datasets.ts`, 6 in `lib/memberships.ts`). No public API
+  signature changed.
+- **Benchmark:** `scripts/benchmark.ts` + `npm run bench` (vite-node,
+  dev-only, not part of `npm test`). Seeds 1k / 5k / 10k / 50k dataset
+  records across 10 projects; median of 3 runs. At 50k: listProjects
+  0.6 ms, listDatasets (5,000 rows) 44.2 ms, selectProject 47.8 ms,
+  selectDataset 0.4 ms (fake-indexeddb under Node). A real-browser
+  cross-check in headless Chromium put the 5,000-row list at ~0.7 s —
+  a pause, not a freeze. The Point model lands in a later spec, so
+  the benchmark measures the PS-01 surfaces (lists and switching),
+  not point rendering.
+- **Defect found and fixed while benchmarking:** `listDatasets`
+  queried the compound index with `anyOf` — ~13 s for a 5,000-row
+  list at 50k records under fake-indexeddb (~0.5 s in real Chromium).
+  It now queries the single `projectId` index and filters
+  `draft`/`active` in memory: same signature, same result set, same
+  ordering. The `[projectId+status]` index stays in the schema (P-03)
+  and is now unused by this query; removing it would be a schema
+  change, out of scope here.
+- **Browser E2E:** `e2e/smoke.spec.ts` + `playwright.config.ts`
+  (`npm run test:e2e`): the first-project journey in real headless
+  Chromium — app boots, project list renders, create-project and
+  create-dataset work. 1 passed. **Browser binaries are not in this
+  repo:** run `npx playwright install chromium` on a fresh checkout
+  (in this environment the installer failed twice on a dropped
+  download, and the same zips were fetched with resumable `curl` into
+  `~/.cache/ms-playwright/` — see the evidence doc).
+
 ## Approved decisions baked in (2026-12-03)
 
-- **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key pending.
+- **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key connected via the secure vault (`custom.supabase`), verified live 2026-12-03, not stored in `.env.local`.
 - **D-02:** `Dataset.type` is a closed enum: `field | design | as-built |
   imported`. New types only via spec revision + migration.
 - **D-03:** version bumps only on documented material change.
 - **D-04:** permissions matrix (§6.3 of the spec) + dataset name unique
   within its project (enforced case-insensitively on trimmed names).
 
-## Still missing (next: P-07)
+## Still missing (next: P-08)
 
 1. **Supabase project** — created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co. The URL is in local `.env.local`; the anon key is connected via the secure vault (`custom.supabase`), verified live 2026-12-03, and is not stored in `.env.local`. No Supabase client is instantiated in this scaffold on purpose; auth wiring is a later step. Never commit real keys.
-2. **P-07:** full acceptance tests (AC-01–AC-10 with evidence) and performance benchmarks on the 1k / 5k / 10k / 50k reference sizes.
+2. **P-08:** independent review + Red Team + release gates (spec §9).
+   PS-01 is otherwise complete: all of AC-01–AC-10 have proving
+   tests and the evidence is in `docs/ACCEPTANCE-PS-01.md`.
 
 ## Rules
 

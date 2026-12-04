@@ -30,6 +30,7 @@
  */
 
 import { db, type SurvemDb } from "./db";
+import { withStorageErrors } from "./storage-errors";
 import {
   PERMISSION_MATRIX,
   canPerform,
@@ -73,7 +74,7 @@ export async function getMembershipRole(
  * A non-member (or a missing project — the two are indistinguishable
  * here by design) fails with the project-not-found error (AC-07).
  */
-export async function requireProjectAccess(
+async function requireProjectAccessImpl(
   projectId: string,
   actingUserId: string,
   dbInstance: SurvemDb = db,
@@ -85,13 +86,15 @@ export async function requireProjectAccess(
   return { ok: true, role };
 }
 
+export const requireProjectAccess = withStorageErrors("requireProjectAccess", requireProjectAccessImpl);
+
 /**
  * Role gate: the acting user must be a member AND hold a role the
  * matrix allows for the operation. The matrix
  * (PERMISSION_MATRIX in lib/permissions.ts) is the single source of
  * truth — the allowed roles are never re-typed at a call site.
  */
-export async function requireProjectRole(
+async function requireProjectRoleImpl(
   projectId: string,
   actingUserId: string,
   operation: PermissionOperation,
@@ -115,6 +118,8 @@ export async function requireProjectRole(
   }
   return access;
 }
+
+export const requireProjectRole = withStorageErrors("requireProjectRole", requireProjectRoleImpl);
 
 /**
  * Who may create a project (§6.3 matrix row "create project: admin
@@ -165,7 +170,7 @@ export function buildAdminMembership(
  * by the project's admins, §3.1). A non-member gets the not-found
  * error, exactly as for a missing project (AC-07).
  */
-export async function listMembers(
+async function listMembersImpl(
   projectId: string,
   dbInstance: SurvemDb = db,
   actingUserId?: string,
@@ -187,13 +192,15 @@ export async function listMembers(
   return { ok: true, value: members };
 }
 
+export const listMembers = withStorageErrors("listMembers", listMembersImpl);
+
 /**
  * Add a member to a project (admin only). The user id needs no
  * registry in this MVP: any non-empty user id string is acceptable,
  * and the role must be a valid MVP role. Adding someone who is
  * already a member is an error, not a silent no-op.
  */
-export async function addMember(
+async function addMemberImpl(
   projectId: string,
   userId: string,
   role: ProjectRole,
@@ -242,13 +249,15 @@ export async function addMember(
   return validated;
 }
 
+export const addMember = withStorageErrors("addMember", addMemberImpl);
+
 /**
  * Remove a member from a project (admin only). Removing the LAST admin
  * is rejected — an admin-less project could never be managed again.
  * Only the membership record is deleted; the project's datasets and
  * their ownerId fields are untouched (No Blind Deletion, §5.2).
  */
-export async function removeMember(
+async function removeMemberImpl(
   projectId: string,
   userId: string,
   dbInstance: SurvemDb = db,
@@ -291,12 +300,14 @@ export async function removeMember(
   return { ok: true, value: member };
 }
 
+export const removeMember = withStorageErrors("removeMember", removeMemberImpl);
+
 /**
  * Change a member's role (admin only). Demoting the LAST admin is
  * rejected, for the same reason removing one is. Changing to the
  * role the member already has succeeds.
  */
-export async function changeMemberRole(
+async function changeMemberRoleImpl(
   projectId: string,
   userId: string,
   newRole: ProjectRole,
@@ -348,3 +359,5 @@ export async function changeMemberRole(
   await dbInstance.memberships.put(validated.value);
   return validated;
 }
+
+export const changeMemberRole = withStorageErrors("changeMemberRole", changeMemberRoleImpl);
