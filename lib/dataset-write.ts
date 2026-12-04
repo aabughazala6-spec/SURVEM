@@ -52,14 +52,17 @@ export interface ListOptions {
 }
 
 /**
- * Pagination slice shared by the list functions (FR-02: 100/page by
- * default). Validates limit/offset, then slices. Callers filter by
- * status first.
+ * Validate `limit`/`offset` the same way for every list function
+ * (FR-02: 100/page by default). Returns the resolved numbers, or the
+ * exact errors `paginate` used to return — one source of truth, so a
+ * query that pages in the index (see below) cannot drift from the
+ * in-memory slice on invalid input.
  */
-export function paginate<T>(
-  items: readonly T[],
-  options: ListOptions,
-): { ok: true; value: T[] } | { ok: false; errors: string[] } {
+export function validateListOptions(options: ListOptions): {
+  ok: true;
+  limit: number;
+  offset: number;
+} | { ok: false; errors: string[] } {
   const limit = options.limit ?? 100;
   const offset = options.offset ?? 0;
   if (!Number.isInteger(limit) || limit < 0) {
@@ -68,7 +71,26 @@ export function paginate<T>(
   if (!Number.isInteger(offset) || offset < 0) {
     return { ok: false, errors: ["offset must be a non-negative integer"] };
   }
-  return { ok: true, value: items.slice(offset, offset + limit) };
+  return { ok: true, limit, offset };
+}
+
+/**
+ * Pagination slice shared by the list functions (FR-02: 100/page by
+ * default). Validates limit/offset, then slices. Callers filter by
+ * status first.
+ */
+export function paginate<T>(
+  items: readonly T[],
+  options: ListOptions,
+): { ok: true; value: T[] } | { ok: false; errors: string[] } {
+  const validated = validateListOptions(options);
+  if (!validated.ok) {
+    return validated;
+  }
+  return {
+    ok: true,
+    value: items.slice(validated.offset, validated.offset + validated.limit),
+  };
 }
 
 /**
@@ -142,4 +164,34 @@ export async function bumpDatasetVersion(
   };
   await dbInstance.datasets.put(bumped);
   return { ok: true, value: bumped };
+}
+
+/**
+ * Case-insensitive duplicate-code lookup (D-07) — the atomic
+ * enforcement behind the sibling-code check. The old shape fetched
+ * EVERY sibling point of the dataset (`where("datasetId").toArray()`)
+ * just to compare codes, so a single create paid the full-dataset
+ * scan (~450 ms at 50k points, PS-02 P-07 benchmark). This queries
+ * the `code` index case-insensitively instead (`equalsIgnoreCase`
+ * is a bounded range query on the index, not a scan) and keeps only
+ * the rows of this dataset — usually 0 or 1. The returned codes go
+ * to `validatePoint` as `siblingCodes`, so the comparison and the
+ * error message stay the validator's own. Must be called inside the
+ * write transaction (F-01): the transaction serializes concurrent
+ * writers, so a clash cannot slip between the check and the add/put.
+ */
+export async function findCodeClashes(
+  dbInstance: SurvemDb,
+  datasetId: string,
+  code: string,
+  excludeId?: string,
+): Promise<string[]> {
+  const matches = await dbInstance.points
+    .where("code")
+    .equalsIgnoreCase(code)
+    .filter(
+      (point) => point.datasetId === datasetId && point.id !== excludeId,
+    )
+    .toArray();
+  return matches.map((point) => point.code);
 }

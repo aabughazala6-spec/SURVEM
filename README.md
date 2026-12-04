@@ -633,6 +633,85 @@ permission-denied error.
   concurrency tests stay green — role checks do not break
   atomicity.
 
+## What PS-02 P-07 delivered (acceptance tests + performance)
+
+(spec §7, P-07; §8 AC-01–AC-10; evidence in
+`docs/ACCEPTANCE-PS-02.md`).
+
+**Coverage audit first, then fill (the PS-01 P-07 pattern):**
+AC-01–AC-08 were already proved by the P-02–P-06 suites (299
+tests). AC-09 had no coverage at all. P-07 added 6 tests (305
+total): `lib/__tests__/acceptance-points.test.ts` (4: the AC-01+AC-04
+end-to-end points journey through the store incl. reload restore and
+a mid-session archive, plus 3 storage-failure tests for point /
+observation writes) and
+`components/__tests__/save-failure-points.test.tsx` (2: the point
+and observation forms show a storage error inline and reset from
+"saving"). The §8 failure cases are all covered — duplicate code
+(same / different case / concurrent), cross-dataset isolation,
+archived-dataset and archived-project freeze, lost connection during
+a point/observation save (Result error, no partial record, no
+version bump), out-of-range or non-finite coordinates, points
+without a declared CRS.
+
+**AC-09 literal benchmark** (`scripts/benchmark.ts`, `npm run bench`,
+median of 3, fake-indexeddb; plus a real-browser cross-check — see
+the evidence doc): point lists, creation and dataset switching at
+1k / 5k / 10k / 50k POINTS in one dataset. One page (100 rows)
+loads in ~2–3 ms at every size; `selectDataset` with points loaded
+~2.5 ms at every size; a create at volume 2.5 ms (1k) → 50 ms
+(50k); the full unpaginated scan is 21 ms (1k) → ~1.1 s (50k) and
+is diagnostic only — the UI never lists unpaginated. Real-browser
+cross-check (headless Chromium, real IndexedDB): one page 11–18 ms
+at every size, 50k page 11.4 ms; create at 50k 16.1 ms.
+
+**Two real defects found and fixed while benchmarking** (the PS-01
+P-07 pattern — fix, name plainly, prove with the test):
+
+1. `listPoints` / `listObservations` paid the full-scan cost on
+   every page: single-`datasetId`-index + `sortBy("createdAt")` +
+   in-memory slice meant one page at 50k points took ~500 ms
+   (fake-indexeddb; a real browser would be worse). Fix (same
+   signatures, same result sets, same order): walk the `createdAt`
+   index in order and stop at the page boundary (`orderBy` +
+   `filter` + `offset` + `limit`), with the limit/offset validation
+   factored into `validateListOptions` in `lib/dataset-write.ts`
+   so the in-memory `paginate` and the index query cannot drift.
+   One page is now ~2.5 ms at every size. All 299 pre-existing
+   tests still pass — the list/pagination assertions prove the
+   result sets and order did not change.
+2. `createPoint` / `updatePoint` fetched EVERY sibling point of the
+   dataset (`where("datasetId").toArray()`) just to compare codes —
+   a single create at 50k points took ~450 ms. Fix: the duplicate
+   check now queries the `code` index case-insensitively
+   (`findCodeClashes` in `lib/dataset-write.ts`,
+   `equalsIgnoreCase` is a bounded range query, not a scan) and
+   passes only the matching codes to `validatePoint` as
+   `siblingCodes`, so the comparison and the error message stay the
+   validator's own — still inside the write transaction (F-01
+   atomicity untouched; the duplicate/concurrency tests all still
+   pass). A create at 50k points is now ~50 ms.
+3. While running the benchmark the first time, it crashed on the
+   PS-01 dataset section: the old profiling block still queried
+   the `[projectId+status]` compound index, which PS-02 P-03
+   removed (F-11) — `npm run bench` had not been run since P-03.
+   Fix: the dead profiling block is deleted (the `listDatasets`
+   measurement itself was unaffected); the historical anyOf timings
+   remain documented in `docs/ACCEPTANCE-PS-01.md`.
+
+**E2E** (`e2e/points-smoke.spec.ts`, real headless Chromium): the
+points journey (create project + dataset, create a point, create an
+observation for it, archive it) and the AC-04 switch + reload test
+— 2 new tests, both passing, plus the PS-01 smoke (3 passed total).
+**Known gap, stated plainly:** no UI anywhere lets a user declare
+a CRS on a dataset, so the E2E seeds the CRS directly in IndexedDB
+(test scaffolding — see the spec file header). A user in the
+browser cannot create points at all until a CRS selector exists on
+the dataset form; that is a P-05 follow-up for P-08 / owner
+decision, not something P-07 silently added. `lib/points.ts` is
+exactly 500 lines after the P-07 fixes — the next change there
+needs a split.
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key connected via the secure vault (`custom.supabase`), verified live 2026-12-03, not stored in `.env.local`.
@@ -664,22 +743,22 @@ permission-denied error.
    and policies exist and are tested with several users, no sync
    may be claimed.
 3. **Known limitations (P-08 minors F-05–F-14, not fixed in this
-   pass):** AC-09's literal point volumes are PS-02 AC-09 (the P-07
-   benchmark measures dataset records); the E2E smoke test
-   flaked once on a cold dev-server start; no pagination on dataset
-   lists; the `[projectId+status]` index was removed in PS-02 schema
-   v3 (P-03); no coverage measurement is configured; a few small
-   wording/state-machine nits (F-06–F-10, F-12) are documented in
-   `docs/REVIEW-PS-01.md`.
+   pass):** the E2E smoke test flaked once on a cold dev-server
+   start; no pagination on dataset lists; the `[projectId+status]`
+   index was removed in PS-02 schema v3 (P-03); no coverage
+   measurement is configured; a few small wording/state-machine
+   nits (F-06–F-10, F-12) are documented in
+   `docs/REVIEW-PS-01.md`. PS-02 AC-09 (literal point volumes) is
+   now measured — see `docs/ACCEPTANCE-PS-02.md`.
 4. **SURVEM-PS-02 (Points & Observations) in progress:** spec
    approved 2026-12-04 (D-05–D-12 decided). P-02 (types +
    validators), P-03 (schema v3, datasets.ts split, dead-index
    removal), P-04 (points/observations data layer), P-05 (store +
    UI: points in the active dataset, `selectedPointId`, points table
-   and forms, observations section) and P-06 (permissions-matrix
-   enforcement on the data layer, §6.5) are done. Next is P-07 —
-   full §8 tests incl. the literal AC-09 point-volume benchmark at
-   1k/5k/10k/50k points.
+   and forms, observations section), P-06 (permissions-matrix
+   enforcement on the data layer, §6.5) and P-07 (full §8 tests,
+   literal AC-09 point-volume benchmark, E2E) are done. Next is
+   P-08 — independent review + Red Team + the five §9 gates.
 
 ## Rules
 

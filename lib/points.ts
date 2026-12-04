@@ -1,35 +1,32 @@
 /**
  * SurveyPoint data-layer functions — SURVEM-PS-02 P-04 (§7).
  *
- * Every function returns the P-02 discriminated Result and is wrapped
- * with `withStorageErrors`; scope and role are enforced at the data
- * layer through `requireDatasetRole` — a non-member gets exactly the
+ * Every function returns the P-02 discriminated Result, wrapped with
+ * `withStorageErrors`; scope and role are enforced at the data layer
+ * through `requireDatasetRole` — a non-member gets exactly the
  * dataset not-found error (AC-07). An archived project (F-03) or an
  * archived dataset (F-08) freezes all point writes while reads stay
  * allowed (AC-06). Shared write mechanics live in lib/dataset-write.ts.
  * Every accepted point mutation is a material change to its dataset
  * (D-03 / D-12): the dataset version bumps by exactly 1 in the SAME
  * Dexie transaction as the write, via `nextVersion()` (AC-08).
- *
- * Code uniqueness (D-07) is enforced ATOMICALLY: the sibling-code
- * check, the `add`/`put`, and the version bump all run inside one
- * Dexie readwrite transaction over `points` + `datasets`, so
- * concurrent creates/renames with case-differing codes leave exactly
- * one point (F-01 pattern). Uniqueness is exact code only (D-11):
- * no proximity detection — that is QA/QC's job.
- *
- * Permissions (§6.5 matrix, P-06): every function gates on its
- * matrix row through `requireDatasetRole` (scope + role, before any
- * work) — writes admin/engineer only, reads any assigned member.
- * `updatedAt` is refreshed on every accepted write and always
- * equals `createdAt` for a point never edited (5.2, AC-03).
+ * Code uniqueness (D-07) is enforced ATOMICALLY in that transaction
+ * (F-01 pattern): the duplicate-code check (`findCodeClashes`,
+ * index-backed), the `add`/`put`, and the version bump — so concurrent
+ * creates/renames with case-differing codes leave exactly one point.
+ * Uniqueness is exact code only (D-11). Permissions (§6.5 matrix,
+ * P-06): every function gates on its matrix row through
+ * `requireDatasetRole` — writes admin/engineer only, reads any
+ * assigned member. `updatedAt` is refreshed on every accepted write
+ * and always equals `createdAt` for a point never edited (5.2, AC-03).
  */
 
 import {
   bumpDatasetVersion,
+  findCodeClashes,
   openDatasetForWrite,
-  paginate,
   requireDatasetWritable,
+  validateListOptions,
   type ListOptions,
 } from "./dataset-write";
 import { db, type SurvemDb } from "./db";
@@ -94,11 +91,9 @@ function pointNotFoundError(
   };
 }
 
-/**
- * Create a point (FR-01). The dataset must declare a `crs` (FR-09)
+/** Create a point (FR-01): the dataset must declare a `crs` (FR-09)
  * and the point's `crs` id must equal it (D-06 — re-checked inside
- * the transaction). Sibling codes are read in the same transaction.
- */
+ * the transaction). */
 async function createPointImpl(
   projectId: string,
   datasetId: string,
@@ -171,13 +166,14 @@ async function createPointImpl(
         candidate.crs,
       );
       if (!dataset.ok) return dataset;
-      const siblings = await dbInstance.points
-        .where("datasetId")
-        .equals(datasetId)
-        .toArray();
+      const clashCodes = await findCodeClashes(
+        dbInstance,
+        datasetId,
+        candidate.code,
+      );
       const validated = validatePoint(candidate, {
         crsFamily: dataset.value.crs?.family,
-        siblingCodes: siblings.map((point) => point.code),
+        siblingCodes: clashCodes,
       });
       if (!validated.ok) return validated;
       await dbInstance.points.add(validated.value);
@@ -202,9 +198,13 @@ export const createPoint = withStorageErrors(
 /**
  * List a dataset's points in creation order. Active only by default;
  * `includeArchived` lists everything. Paginated (100/page by
- * default). Single `datasetId` index + `sortBy("createdAt")` with an
- * in-memory status filter (the P-07 lesson). Reads work on archived
- * datasets (AC-06).
+ * default). The query walks the `createdAt` index in order and stops
+ * at the page boundary (`orderBy` + `filter` + `offset` + `limit`),
+ * so one page does NOT fetch and sort the whole dataset — the P-07
+ * lesson applied one step further (PS-02 P-07, AC-09: ~500 ms at 50k
+ * points before, ~3 ms after). `createdAt` is monotonic (lib/time.ts),
+ * so index order is creation order. Reads work on archived datasets
+ * (AC-06).
  */
 async function listPointsImpl(
   projectId: string,
@@ -218,15 +218,22 @@ async function listPointsImpl(
   if (!scope.ok) {
     return scope;
   }
-  const all = await dbInstance.points
-    .where("datasetId")
-    .equals(datasetId)
-    .sortBy("createdAt");
-  const visible =
-    options.includeArchived === true
-      ? all
-      : all.filter((point) => point.status === "active");
-  return paginate(visible, options);
+  const validated = validateListOptions(options);
+  if (!validated.ok) {
+    return validated;
+  }
+  const includeArchived = options.includeArchived === true;
+  const rows = await dbInstance.points
+    .orderBy("createdAt")
+    .filter(
+      (point) =>
+        point.datasetId === datasetId &&
+        (includeArchived || point.status === "active"),
+    )
+    .offset(validated.offset)
+    .limit(validated.limit)
+    .toArray();
+  return { ok: true, value: rows };
 }
 
 export const listPoints = withStorageErrors("listPoints", listPointsImpl);
@@ -264,11 +271,9 @@ async function getPointImpl(
 
 export const getPoint = withStorageErrors("getPoint", getPointImpl);
 
-/**
- * Edit a point's geometry / accuracy / description (FR-03). A rename
- * re-checks uniqueness inside the transaction (concurrent renames to
- * the same code leave exactly one). An archived point cannot be edited.
- */
+/** Edit a point's geometry / accuracy / description (FR-03). A rename
+ * re-checks uniqueness inside the transaction; an archived point
+ * cannot be edited. */
 async function updatePointImpl(
   projectId: string,
   datasetId: string,
@@ -348,15 +353,15 @@ async function updatePointImpl(
         candidate.crs,
       );
       if (!dataset.ok) return dataset;
-      const siblings = await dbInstance.points
-        .where("datasetId")
-        .equals(datasetId)
-        .toArray();
+      const clashCodes = await findCodeClashes(
+        dbInstance,
+        datasetId,
+        candidate.code,
+        pointId,
+      );
       const validated = validatePoint(candidate, {
         crsFamily: dataset.value.crs?.family,
-        siblingCodes: siblings
-          .filter((point) => point.id !== pointId)
-          .map((point) => point.code),
+        siblingCodes: clashCodes,
       });
       if (!validated.ok) return validated;
       await dbInstance.points.put(validated.value);
@@ -378,10 +383,8 @@ export const updatePoint = withStorageErrors(
   updatePointImpl,
 );
 
-/**
- * Archive / unarchive a point (FR-03, §4.5): `active` <-> `archived`
- * only, no delete. Both are material changes (version +1). Idempotent.
- */
+/** Archive / unarchive a point (FR-03, §4.5): `active` <-> `archived`
+ * only, no delete. Both are material changes (version +1). Idempotent. */
 async function setPointStatus(
   projectId: string,
   datasetId: string,
