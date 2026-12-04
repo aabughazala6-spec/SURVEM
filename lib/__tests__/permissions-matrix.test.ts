@@ -70,6 +70,17 @@ describe("the §6.3 matrix as data", () => {
       viewProject: ["admin", "engineer", "field"],
       viewDataset: ["admin", "engineer", "field"],
       manageMembers: ["admin"],
+      // PS-02 §6.5 extension (decided 2026-12-04): point/observation
+      // writes are admin/engineer only, reads are any assigned
+      // member. No updateObservation row — observations are
+      // immutable (D-05), so no update operation exists to govern.
+      createPoint: ["admin", "engineer"],
+      updatePoint: ["admin", "engineer"],
+      archivePoint: ["admin", "engineer"],
+      viewPoint: ["admin", "engineer", "field"],
+      createObservation: ["admin", "engineer"],
+      archiveObservation: ["admin", "engineer"],
+      viewObservation: ["admin", "engineer", "field"],
     });
   });
 });

@@ -2,12 +2,12 @@
  * Observation data-layer functions — SURVEM-PS-02 P-04 (§7).
  *
  * Same contract as lib/points.ts: every function returns the P-02
- * discriminated Result and is wrapped with `withStorageErrors`; scope
- * is enforced at the data layer through `getDatasetById` (a
- * non-member gets exactly the dataset not-found error, AC-07); an
- * archived project (F-03) or an archived dataset (F-08) freezes all
- * observation writes while reads stay allowed (AC-06). Shared write
- * mechanics live in lib/dataset-write.ts.
+ * discriminated Result and is wrapped with `withStorageErrors`;
+ * scope and role are enforced at the data layer through
+ * `requireDatasetRole` — a non-member gets exactly the dataset
+ * not-found error (AC-07). An archived project (F-03) or an archived
+ * dataset (F-08) freezes all observation writes while reads stay
+ * allowed (AC-06). Shared write mechanics live in lib/dataset-write.ts.
  *
  * D-05 — observations are IMMUTABLE raw-measurement evidence: there
  * is NO update function in this module, by design. A correction is a
@@ -24,9 +24,9 @@
  * an auto-generated changeNote unless the caller passes an explicit
  * one (validated at the boundary, F-04: not stored).
  *
- * Permissions (§6.5 matrix) are P-06's job, NOT this step's: these
- * functions take the acting user as an explicit final parameter and
- * pass it through the scope checks, but enforce no roles.
+ * Permissions (§6.5 matrix, P-06): every function gates on its
+ * matrix row through `requireDatasetRole` (scope + role, before any
+ * work) — writes admin/engineer only, reads any assigned member.
  *
  * `pointId` is optional by design (§4.6): an observation may be
  * recorded before its target point exists, and is then linked by
@@ -44,7 +44,7 @@ import {
   type ListOptions,
 } from "./dataset-write";
 import { db, type SurvemDb } from "./db";
-import { getDatasetById } from "./datasets";
+import { requireDatasetRole } from "./dataset-scope";
 import { resolveActingUserId } from "./permissions";
 import { getPoint } from "./points";
 import { withStorageErrors } from "./storage-errors";
@@ -113,7 +113,7 @@ async function createObservationImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<Observation>> {
   const actor = resolveActingUserId(actingUserId);
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "createObservation", dbInstance);
   if (!scope.ok) {
     return scope;
   }
@@ -207,7 +207,7 @@ async function listObservationsImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<Observation[]>> {
   const actor = resolveActingUserId(actingUserId);
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "viewObservation", dbInstance);
   if (!scope.ok) {
     return scope;
   }
@@ -240,7 +240,7 @@ async function listObservationsByPointImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<Observation[]>> {
   const actor = resolveActingUserId(actingUserId);
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "viewObservation", dbInstance);
   if (!scope.ok) {
     return scope;
   }
@@ -279,7 +279,7 @@ async function listObservationsByTargetCodeImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<Observation[]>> {
   const actor = resolveActingUserId(actingUserId);
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "viewObservation", dbInstance);
   if (!scope.ok) {
     return scope;
   }
@@ -319,7 +319,7 @@ async function getObservationImpl(
     };
   }
   const actor = resolveActingUserId(actingUserId);
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "viewObservation", dbInstance);
   if (!scope.ok) {
     return scope;
   }
@@ -350,7 +350,7 @@ async function setObservationStatus(
   actor: string,
   changeNote?: string,
 ): Promise<ValidationResult<Observation>> {
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "archiveObservation", dbInstance);
   if (!scope.ok) {
     return scope;
   }

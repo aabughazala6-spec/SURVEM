@@ -15,12 +15,28 @@
  * cannot see is rejected here — never silently attached to a default
  * or current dataset, and never with an error that reveals the
  * dataset's existence to a non-member (AC-07).
+ *
+ * PS-02 P-06 adds `requireDatasetRole` here: the dataset-scoped
+ * operations (points, observations) resolve scope AND role in one
+ * call, so the two data-layer modules stay under the 500-line rule
+ * (lib/points.ts was at 497/500). The order inside is load-bearing:
+ * scope runs first, so a non-member gets exactly the dataset
+ * not-found error — `requireProjectRole` alone would answer a
+ * non-member with the project error, which would leak the project's
+ * existence at dataset scope. The role check runs before any write
+ * transaction, so the F-01 atomicity (sibling check + write +
+ * version bump in one transaction) is untouched.
  */
 
 import { db, type SurvemDb } from "./db";
+import { getDatasetById } from "./datasets";
+import { requireProjectAccess, requireProjectRole } from "./memberships";
+import {
+  resolveActingUserId,
+  type PermissionOperation,
+} from "./permissions";
 import { withStorageErrors } from "./storage-errors";
-import { requireProjectAccess } from "./memberships";
-import { resolveActingUserId } from "./permissions";
+import type { Dataset } from "./types";
 import {
   validateDatasetScopedRecord,
   type ValidationResult,
@@ -64,3 +80,44 @@ async function resolveDatasetScopeImpl(
 }
 
 export const resolveDatasetScope = withStorageErrors("resolveDatasetScope", resolveDatasetScopeImpl);
+
+/**
+ * Scope + role gate for dataset-scoped operations (PS-02 §6.5,
+ * P-06): the point/observation functions call this INSTEAD of
+ * `getDatasetById`, at the same call sites, so each operation is
+ * checked against its matrix row before any work — including before
+ * the write transaction, so F-01 atomicity is untouched.
+ *
+ * Returns the dataset on success. A non-member (or a missing /
+ * wrong-project dataset) gets exactly the dataset not-found error
+ * (AC-07); a member with the wrong role gets the explicit
+ * permission-denied error naming the operation and the roles that
+ * may do it. Both callees are already `withStorageErrors`-wrapped,
+ * and this helper does no storage access of its own, so it needs
+ * no wrapper of its own.
+ */
+export async function requireDatasetRole(
+  projectId: string,
+  datasetId: string,
+  actor: string,
+  operation: PermissionOperation,
+  dbInstance: SurvemDb,
+): Promise<ValidationResult<Dataset>> {
+  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  if (!scope.ok) {
+    return scope;
+  }
+  // Scope proved membership, so the non-member branch of
+  // requireProjectRole is unreachable here: this can only pass or
+  // deny with the explicit permission error.
+  const role = await requireProjectRole(
+    projectId,
+    actor,
+    operation,
+    dbInstance,
+  );
+  if (!role.ok) {
+    return role;
+  }
+  return scope;
+}

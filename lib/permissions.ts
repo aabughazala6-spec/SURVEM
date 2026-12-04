@@ -1,19 +1,23 @@
 /**
- * Permission policy — SURVEM-PS-01 §6.3 (P-06).
+ * Permission policy — SURVEM-PS-01 §6.3 (P-06), extended by
+ * SURVEM-PS-02 §6.5 (P-06) with the point/observation rows.
  *
- * This module is PURE: it knows the approved §6.3 matrix, the acting-user
- * placeholder and the safe error strings, but it never touches Dexie.
- * The data layer (lib/memberships.ts, lib/projects.ts, lib/datasets.ts)
- * calls into it; the matrix below is the single source of truth for
- * which role may do what, so a role check can never drift from the
- * approved matrix by being re-typed at a call site.
+ * This module is PURE: it knows the approved §6.3 matrix and the
+ * §6.5 extension, the acting-user placeholder and the safe error
+ * strings, but it never touches Dexie. The data layer
+ * (lib/memberships.ts, lib/projects.ts, lib/datasets.ts,
+ * lib/points.ts, lib/observations.ts) calls into it; the matrix
+ * below is the single source of truth for which role may do what,
+ * so a role check can never drift from the approved matrix by being
+ * re-typed at a call site.
  *
- * Error discipline (spec §6.3 / AC-07): a user without membership gets
- * exactly the same "not found" error as for a missing record — the
- * message names only the id the caller already supplied, never a
- * project name, member or other detail. A member with the wrong role
- * gets an explicit permission-denied error: they already know the
- * project exists, so the denial leaks nothing new.
+ * Error discipline (spec §6.3 / AC-07, PS-02 §6.5): a user without
+ * membership gets exactly the same "not found" error as for a
+ * missing record — the message names only the id the caller already
+ * supplied, never a project name, member or other detail. A member
+ * with the wrong role gets an explicit permission-denied error:
+ * they already know the project exists, so the denial leaks nothing
+ * new.
  */
 
 import { LOCAL_USER_ID } from "./local-user";
@@ -29,11 +33,23 @@ export type PermissionOperation =
   | "archiveDataset"
   | "viewProject"
   | "viewDataset"
-  | "manageMembers";
+  | "manageMembers"
+  | "createPoint"
+  | "updatePoint"
+  | "archivePoint"
+  | "viewPoint"
+  | "createObservation"
+  | "archiveObservation"
+  | "viewObservation";
 
 /**
- * The approved §6.3 matrix (decision D-04, 2026-12-03), as data.
- * Roles are per project; "field" is read-only everywhere.
+ * The approved §6.3 matrix (decision D-04, 2026-12-03), as data,
+ * extended by the approved §6.5 rows (PS-02, decided 2026-12-04):
+ * point/observation writes are admin/engineer only, reads are any
+ * assigned member. Roles are per project; "field" is read-only
+ * everywhere. There is deliberately NO updateObservation row:
+ * observations are immutable (D-05), so no update operation exists
+ * to govern.
  *
  * `createProject` is special: there is no project (and therefore no
  * role) yet when it runs, so it cannot be checked with canPerform().
@@ -56,6 +72,13 @@ export const PERMISSION_MATRIX: Record<
   viewProject: ["admin", "engineer", "field"],
   viewDataset: ["admin", "engineer", "field"],
   manageMembers: ["admin"],
+  createPoint: ["admin", "engineer"],
+  updatePoint: ["admin", "engineer"],
+  archivePoint: ["admin", "engineer"],
+  viewPoint: ["admin", "engineer", "field"],
+  createObservation: ["admin", "engineer"],
+  archiveObservation: ["admin", "engineer"],
+  viewObservation: ["admin", "engineer", "field"],
 };
 
 /**

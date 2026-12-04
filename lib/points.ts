@@ -2,11 +2,11 @@
  * SurveyPoint data-layer functions — SURVEM-PS-02 P-04 (§7).
  *
  * Every function returns the P-02 discriminated Result and is wrapped
- * with `withStorageErrors`; scope is enforced at the data layer
- * through `getDatasetById` (a non-member gets exactly the dataset
- * not-found error, AC-07); an archived project (F-03) or an archived
- * dataset (F-08) freezes all point writes while reads stay allowed
- * (AC-06). Shared write mechanics live in lib/dataset-write.ts.
+ * with `withStorageErrors`; scope and role are enforced at the data
+ * layer through `requireDatasetRole` — a non-member gets exactly the
+ * dataset not-found error (AC-07). An archived project (F-03) or an
+ * archived dataset (F-08) freezes all point writes while reads stay
+ * allowed (AC-06). Shared write mechanics live in lib/dataset-write.ts.
  * Every accepted point mutation is a material change to its dataset
  * (D-03 / D-12): the dataset version bumps by exactly 1 in the SAME
  * Dexie transaction as the write, via `nextVersion()` (AC-08).
@@ -18,11 +18,11 @@
  * one point (F-01 pattern). Uniqueness is exact code only (D-11):
  * no proximity detection — that is QA/QC's job.
  *
- * Permissions (§6.5 matrix) are P-06's job, NOT this step's: these
- * functions take the acting user as an explicit final parameter and
- * pass it through the scope checks, but enforce no roles. `updatedAt`
- * is refreshed on every accepted write and always equals `createdAt`
- * for a point that was never edited (5.2, AC-03).
+ * Permissions (§6.5 matrix, P-06): every function gates on its
+ * matrix row through `requireDatasetRole` (scope + role, before any
+ * work) — writes admin/engineer only, reads any assigned member.
+ * `updatedAt` is refreshed on every accepted write and always
+ * equals `createdAt` for a point never edited (5.2, AC-03).
  */
 
 import {
@@ -33,7 +33,7 @@ import {
   type ListOptions,
 } from "./dataset-write";
 import { db, type SurvemDb } from "./db";
-import { getDatasetById } from "./datasets";
+import { requireDatasetRole } from "./dataset-scope";
 import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
@@ -107,7 +107,7 @@ async function createPointImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<SurveyPoint>> {
   const actor = resolveActingUserId(actingUserId);
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "createPoint", dbInstance);
   if (!scope.ok) {
     return scope;
   }
@@ -214,7 +214,7 @@ async function listPointsImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<SurveyPoint[]>> {
   const actor = resolveActingUserId(actingUserId);
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "viewPoint", dbInstance);
   if (!scope.ok) {
     return scope;
   }
@@ -251,7 +251,7 @@ async function getPointImpl(
     };
   }
   const actor = resolveActingUserId(actingUserId);
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "viewPoint", dbInstance);
   if (!scope.ok) {
     return scope;
   }
@@ -278,7 +278,7 @@ async function updatePointImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<SurveyPoint>> {
   const actor = resolveActingUserId(actingUserId);
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "updatePoint", dbInstance);
   if (!scope.ok) {
     return scope;
   }
@@ -391,7 +391,7 @@ async function setPointStatus(
   actor: string,
   changeNote?: string,
 ): Promise<ValidationResult<SurveyPoint>> {
-  const scope = await getDatasetById(projectId, datasetId, dbInstance, actor);
+  const scope = await requireDatasetRole(projectId, datasetId, actor, "archivePoint", dbInstance);
   if (!scope.ok) {
     return scope;
   }

@@ -586,6 +586,53 @@ surfaces data-layer errors inline, roles are not enforced).
   combobox queries (now scoped to the Dataset switcher — the new
   Height kind / Method selects are comboboxes too).
 
+## What PS-02 P-06 delivered (`lib/`)
+
+Permissions-matrix enforcement on the point/observation data layer
+(spec §7, P-06; matrix §6.5): the §6.5 rows are data in
+`lib/permissions.ts`, and every point/observation function gates on
+its row before any work. Writes are admin/engineer only; reads are
+any assigned member; a non-member gets exactly the dataset
+not-found error (AC-07) and a wrong-role member gets an explicit
+permission-denied error.
+
+- `lib/permissions.ts` (139 lines) — 7 new operations:
+  `createPoint` / `updatePoint` / `archivePoint` (archive +
+  unarchive) and `createObservation` / `archiveObservation` are
+  `["admin", "engineer"]`; `viewPoint` / `viewObservation` are all
+  three roles. No `updateObservation` row exists: observations are
+  immutable (D-05), so there is no update operation to govern.
+  The spec's "engineer — in their projects" is the per-project
+  membership itself: an engineer of the project may write, an
+  engineer of another project is a non-member there.
+- `lib/dataset-scope.ts` (123 lines) — new `requireDatasetRole`
+  helper: scope + role in one call, replacing the `getDatasetById`
+  call at the same call sites. Scope runs first, so a non-member
+  gets the dataset not-found error (`requireProjectRole` alone
+  would answer with the project error); the role check runs before
+  any write transaction, so F-01 atomicity is untouched. The helper
+  lives here (not in the data-layer modules) so `lib/points.ts`
+  stays at 497 lines and `lib/observations.ts` at 458 — no file
+  grew past the 500-line rule.
+- `lib/points.ts` (497 lines) — the 5 gate sites now call
+  `requireDatasetRole` with `createPoint` / `viewPoint` /
+  `updatePoint` / `archivePoint`; `lib/observations.ts` (458
+  lines) — the 6 gate sites with `createObservation` /
+  `viewObservation` / `archiveObservation`. No store/UI changes:
+  denials surface through the same inline-error paths P-05 built.
+- Tests: 21 new — `permissions-points.test.ts` (12: §6.5 rows,
+  create/update/archive point × admin/engineer/field/non-member,
+  reads for all three roles) and `permissions-observations.test.ts`
+  (9: the same matrix for observations, incl. list by point and by
+  target code, plus the bootstrap rule re-checked end to end: a
+  fresh user creates a project, becomes admin, and may create
+  points in it). Denied writes are asserted to leave no record and
+  no version bump. The PS-01 matrix test's full-table expectation
+  was updated for the 7 new rows (test-only change forced by the
+  spec-mandated extension). Total 299/299 pass; the existing
+  concurrency tests stay green — role checks do not break
+  atomicity.
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key connected via the secure vault (`custom.supabase`), verified live 2026-12-03, not stored in `.env.local`.
@@ -627,10 +674,12 @@ surfaces data-layer errors inline, roles are not enforced).
 4. **SURVEM-PS-02 (Points & Observations) in progress:** spec
    approved 2026-12-04 (D-05–D-12 decided). P-02 (types +
    validators), P-03 (schema v3, datasets.ts split, dead-index
-   removal), P-04 (points/observations data layer) and P-05 (store +
+   removal), P-04 (points/observations data layer), P-05 (store +
    UI: points in the active dataset, `selectedPointId`, points table
-   and forms, observations section) are done. Next is P-06 —
-   permissions-matrix enforcement on the data layer (§6.5).
+   and forms, observations section) and P-06 (permissions-matrix
+   enforcement on the data layer, §6.5) are done. Next is P-07 —
+   full §8 tests incl. the literal AC-09 point-volume benchmark at
+   1k/5k/10k/50k points.
 
 ## Rules
 
