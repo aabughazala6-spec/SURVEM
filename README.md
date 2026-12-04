@@ -10,6 +10,10 @@ is conditional (Auth/RLS/audit review deferred to Auth wiring).
 Supabase Auth is now wired (2026-12-04, see "Auth wiring" below):
 the app signs users in and out and uses the session id as the acting
 user. All data still lives in local Dexie — no tables, no sync.
+SURVEM-PS-02 (Points & Observations) is approved for implementation
+(2026-12-04, D-05–D-12 decided); P-02 (types + validators) is done —
+see "What PS-02 P-02 delivered" below. No Dexie schema change yet
+(schema v3 is P-03's job).
 Acceptance evidence is in `docs/ACCEPTANCE-PS-01.md` (P-07); the
 independent review in `docs/REVIEW-PS-01.md` (P-08); the RLS
 strategy in `docs/AUTH-RLS-STRATEGY.md`.
@@ -382,6 +386,42 @@ limitations, not fixed in this pass.
   expected invalid-credentials error. No user account was created.
   The dev server boots with the key injected and renders the auth UI.
 
+## What PS-02 P-02 delivered (`lib/`)
+
+Types and hand-written validators for SurveyPoint / Observation and
+the CRS descriptor (spec `docs/specs/SURVEM-PS-02-points-observations.md`,
+§4–§5; decisions D-05–D-12 approved 2026-12-04). No Dexie schema
+change, no data-layer functions, no store/UI changes — those are
+P-03–P-05.
+
+- `lib/types.ts`: `SurveyPoint` (code, easting/northing, nullable
+  elevation in metres, `heightKind`, `crs` id string, as-recorded
+  `accuracy`, `origin`, `status`), `Observation` (immutable raw
+  measurement: `targetCode`, `instrument`, closed-enum `method`,
+  generic numeric `values` map), `CrsDescriptor` (`family`
+  `wgs84-geographic | utm | egypt-1907`, `towgs84` recorded only —
+  never used for conversion), plus the closed enums. `Dataset` gains
+  the optional `crs` field, closing the PS-01 §5.3 gap (§4.3);
+  datasets without `crs` stay valid.
+- `lib/validation.ts` + `lib/validation-points.ts`: `validatePoint` /
+  `validateObservation` / `validateCrsDescriptor` in the existing
+  Result style, plus `crs` checking inside `validateDataset` when
+  present. The point/observation validators live in
+  `validation-points.ts` because a single file would exceed the
+  500-line Baseline rule (361 + 350 lines); it shares the primitive
+  guards from `validation.ts`. `validatePoint` takes
+  `{ crsFamily?, siblingCodes? }`: CRS range guards per
+  family (§5.3 — **broad guards, not geodetic facts**; see the
+  comment in code), code 1–64 chars after trimming with
+  case-insensitive sibling clash, finite numbers only, sigmas 0–100 m.
+  There is deliberately NO edit validator for observations (D-05:
+  a correction is a new observation).
+- Tests: `lib/__tests__/validation-points.test.ts` — valid cases plus
+  every invalid case (bad code, out-of-range coordinates per family
+  and at the boundaries, NaN/Infinity, bad accuracy, bad enums,
+  missing `targetCode`, non-finite `values` entries, dataset with
+  and without `crs`).
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key connected via the secure vault (`custom.supabase`), verified live 2026-12-03, not stored in `.env.local`.
@@ -413,13 +453,20 @@ limitations, not fixed in this pass.
    and policies exist and are tested with several users, no sync
    may be claimed.
 3. **Known limitations (P-08 minors F-05–F-14, not fixed in this
-   pass):** AC-09's literal point volumes are deferred to the Points
-   spec (the benchmark measures dataset records); the E2E smoke test
+   pass):** AC-09's literal point volumes are PS-02 AC-09 (the P-07
+   benchmark measures dataset records); the E2E smoke test
    flaked once on a cold dev-server start; no pagination on dataset
    lists; the `[projectId+status]` index is unused since the P-07
-   query fix; no coverage measurement is configured; a few small
-   wording/state-machine nits (F-06–F-10, F-12) are documented in
+   query fix (removed in PS-02 schema v3, P-03); no coverage
+   measurement is configured; a few small wording/state-machine
+   nits (F-06–F-10, F-12) are documented in
    `docs/REVIEW-PS-01.md`.
+4. **SURVEM-PS-02 (Points & Observations) in progress:** spec
+   approved 2026-12-04 (D-05–D-12 decided). P-02 (types +
+   validators) is done. Next is P-03 — Dexie schema v3 (`points`
+   + `observations` tables), the `lib/datasets.ts` split (497/500
+   lines — no line may be added to it before the split), and
+   removing the dead `[projectId+status]` index (F-11).
 
 ## Rules
 

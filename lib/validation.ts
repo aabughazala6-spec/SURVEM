@@ -10,10 +10,12 @@
  */
 
 import {
+  CRS_FAMILIES,
   DATASET_STATUSES,
   DATASET_TYPES,
   PROJECT_ROLES,
   PROJECT_STATUSES,
+  type CrsDescriptor,
   type Dataset,
   type DatasetScopedRecord,
   type DatasetVersionedRecord,
@@ -25,11 +27,11 @@ export type ValidationResult<T> =
   | { ok: true; value: T }
   | { ok: false; errors: string[] };
 
-function failure(errors: string[]): { ok: false; errors: string[] } {
+export function failure(errors: string[]): { ok: false; errors: string[] } {
   return { ok: false, errors };
 }
 
-function success<T>(value: T): { ok: true; value: T } {
+export function success<T>(value: T): { ok: true; value: T } {
   return { ok: true, value };
 }
 
@@ -48,7 +50,7 @@ export function isNonEmptyString(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
+export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
@@ -56,7 +58,7 @@ function isIntegerAtLeast(value: unknown, min: number): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= min;
 }
 
-function isTimestamp(value: unknown): value is number {
+export function isTimestamp(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
@@ -198,6 +200,15 @@ export function validateDataset(
   ) {
     errors.push("derivedFrom must be a non-empty string when present");
   }
+  // PS-02 §4.3: optional CRS descriptor. A Dataset without `crs` stays
+  // valid (pre-PS-02 datasets have none); when present it must be a
+  // well-formed descriptor.
+  if (input.crs !== undefined) {
+    const crs = validateCrsDescriptor(input.crs);
+    if (!crs.ok) {
+      errors.push(...crs.errors.map((e) => `crs: ${e}`));
+    }
+  }
   if (!isTimestamp(input.createdAt)) {
     errors.push("createdAt must be a non-negative finite number (epoch ms)");
   }
@@ -301,3 +312,50 @@ export function validateDatasetVersionedRecord(
     datasetVersion: input.datasetVersion,
   });
 }
+
+// ---------------------------------------------------------------------------
+// NOTE: validatePoint / validateObservation live in
+// ./validation-points.ts — this file would otherwise exceed the
+// 500-line Baseline rule. validateCrsDescriptor stays here because
+// validateDataset calls it.
+
+// CRS descriptor (§4.4)
+// ---------------------------------------------------------------------------
+
+export function validateCrsDescriptor(
+  input: unknown,
+): ValidationResult<CrsDescriptor> {
+  const errors: string[] = [];
+
+  if (!isRecord(input)) {
+    return failure(["crs descriptor must be an object"]);
+  }
+
+  if (!isNonEmptyString(input.id)) {
+    errors.push("crs.id is required and must be a non-empty string");
+  }
+  if (!isNonEmptyString(input.name)) {
+    errors.push("crs.name is required and must be a non-empty string");
+  }
+  if (
+    typeof input.family !== "string" ||
+    !(CRS_FAMILIES as readonly string[]).includes(input.family)
+  ) {
+    errors.push(
+      `crs.family must be one of: ${CRS_FAMILIES.join(", ")}`,
+    );
+  }
+  if (
+    input.towgs84 !== undefined &&
+    typeof input.towgs84 !== "string"
+  ) {
+    errors.push("crs.towgs84 must be a string when present");
+  }
+
+  if (errors.length > 0) {
+    return failure(errors);
+  }
+  return success(input as unknown as CrsDescriptor);
+}
+
+// ---------------------------------------------------------------------------
