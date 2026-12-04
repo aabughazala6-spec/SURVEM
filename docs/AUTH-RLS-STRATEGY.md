@@ -44,10 +44,13 @@ enforces what the data layer already enforces locally:
   (`exists (select 1 from memberships m where m.project_id = projects.id
   and m.user_id = auth.uid())`). Non-members see nothing — not even
   existence (the AC-07 discipline, server-side).
-- **projects — insert:** any authenticated user may create a project;
-  the insert must set `created_by = auth.uid()`, and the creator's
-  admin `memberships` row is written in the same transaction (a project
-  never exists without its admin — same rule as the local layer).
+- **projects — insert:** the local bootstrap rule (owner decision
+  2026-12-04, O-1): a user may create a project only if they hold no
+  memberships at all, or are an admin in at least one project;
+  engineer/field-only users may not create projects. The insert must
+  set `created_by = auth.uid()`, and the creator's admin `memberships`
+  row is written in the same transaction (a project never exists
+  without its admin — same rule as the local layer).
 - **projects — update/delete:** only a member with role `admin` on
   that project. (Delete stays forbidden in the app — archive only,
   §5.2 — so no delete policy is needed for the app's role; if one is
