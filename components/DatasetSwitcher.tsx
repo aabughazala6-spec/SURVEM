@@ -36,6 +36,7 @@ export default function DatasetSwitcher() {
   const activeDatasetId = useSurvemStore((s) => s.activeDatasetId);
   const datasets = useSurvemStore((s) => s.datasets);
   const selectDataset = useSurvemStore((s) => s.selectDataset);
+  const actingUserId = useSurvemStore((s) => s.actingUserId);
   const error = useSurvemStore((s) => s.error);
   const [allDatasets, setAllDatasets] = useState<Dataset[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -47,23 +48,26 @@ export default function DatasetSwitcher() {
       return;
     }
     let cancelled = false;
-    listDatasets(activeProjectId, { includeArchived: true }).then(
-      (result) => {
-        if (cancelled) {
-          return;
-        }
-        if (result.ok) {
-          setAllDatasets(result.value);
-          setLoadError(null);
-        } else {
-          setLoadError(result.errors.join("; "));
-        }
-      },
-    );
+    listDatasets(
+      activeProjectId,
+      { includeArchived: true },
+      undefined,
+      actingUserId,
+    ).then((result) => {
+      if (cancelled) {
+        return;
+      }
+      if (result.ok) {
+        setAllDatasets(result.value);
+        setLoadError(null);
+      } else {
+        setLoadError(result.errors.join("; "));
+      }
+    });
     return () => {
       cancelled = true;
     };
-  }, [activeProjectId, datasets]);
+  }, [activeProjectId, datasets, actingUserId]);
 
   if (activeProjectId === null) {
     return (

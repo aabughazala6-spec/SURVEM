@@ -51,6 +51,7 @@ function DatasetRow({
   projectArchived: boolean;
   onChanged: () => void;
 }) {
+  const actingUserId = useSurvemStore((s) => s.actingUserId);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(dataset.name);
   const [type, setType] = useState<DatasetType>(dataset.type);
@@ -67,11 +68,17 @@ function DatasetRow({
     }
     setError(null);
     setBusy(true);
-    const result = await updateDataset(projectId, dataset.id, {
-      name: name.trim(),
-      type,
-      ownerId: owner.trim().length > 0 ? owner.trim() : dataset.ownerId,
-    });
+    const result = await updateDataset(
+      projectId,
+      dataset.id,
+      {
+        name: name.trim(),
+        type,
+        ownerId: owner.trim().length > 0 ? owner.trim() : dataset.ownerId,
+      },
+      undefined,
+      actingUserId,
+    );
     setBusy(false);
     if (!result.ok) {
       setError(result.errors.join("; "));
@@ -85,8 +92,18 @@ function DatasetRow({
     setError(null);
     const result =
       dataset.status === "archived"
-        ? await unarchiveDataset(projectId, dataset.id)
-        : await archiveDataset(projectId, dataset.id);
+        ? await unarchiveDataset(
+            projectId,
+            dataset.id,
+            undefined,
+            actingUserId,
+          )
+        : await archiveDataset(
+            projectId,
+            dataset.id,
+            undefined,
+            actingUserId,
+          );
     if (!result.ok) {
       setError(result.errors.join("; "));
       return;
@@ -251,14 +268,20 @@ export default function DatasetRegistryPage({
   const project = useSurvemStore((s) => selectActiveProject(s));
   const error = useSurvemStore((s) => s.error);
   const loading = useSurvemStore((s) => s.loading);
+  const actingUserId = useSurvemStore((s) => s.actingUserId);
   const [allDatasets, setAllDatasets] = useState<Dataset[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
 
   async function reloadLists() {
     await useSurvemStore.getState().refreshDatasets();
-    const result = await listDatasets(projectId, {
-      includeArchived: true,
-    });
+    const result = await listDatasets(
+      projectId,
+      {
+        includeArchived: true,
+      },
+      undefined,
+      actingUserId,
+    );
     if (result.ok) {
       setAllDatasets(result.value);
       setListError(null);

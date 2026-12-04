@@ -3,14 +3,16 @@
 Surveying Engineering Platform — engineering-grade survey operations and
 data-intelligence platform. This repo is the web app (Next.js App Router).
 
-**Current state:** scaffold + P-02 + P-03 + P-04 + P-05 + P-06 + P-07 of
-SURVEM-PS-01 (Project & Multi-Dataset Foundation, approved for
-implementation 2026-12-03), plus the P-08 review fixes (F-01–F-04,
-applied 2026-12-04, not yet pushed). Permissions are enforced at the
-data layer (P-06): per-project memberships, the approved §6.3 matrix,
-and safe errors (AC-07). Acceptance evidence for the whole spec is in
-`docs/ACCEPTANCE-PS-01.md` (P-07); the independent review is in
-`docs/REVIEW-PS-01.md` (P-08).
+**Current state:** SURVEM-PS-01 (Project & Multi-Dataset Foundation) is
+CLOSED (2026-12-04, owner decision): scaffold + P-02–P-07, the P-08
+review fixes (F-01–F-04), 4 of 5 §9 gates passed — the Security Gate
+is conditional (Auth/RLS/audit review deferred to Auth wiring).
+Supabase Auth is now wired (2026-12-04, see "Auth wiring" below):
+the app signs users in and out and uses the session id as the acting
+user. All data still lives in local Dexie — no tables, no sync.
+Acceptance evidence is in `docs/ACCEPTANCE-PS-01.md` (P-07); the
+independent review in `docs/REVIEW-PS-01.md` (P-08); the RLS
+strategy in `docs/AUTH-RLS-STRATEGY.md`.
 
 ## Stack (Baseline v3.2)
 
@@ -337,6 +339,49 @@ limitations, not fixed in this pass.
   new). `lib/datasets.ts` is 497 lines — still under the 500-line
   Baseline rule.
 
+## Auth wiring (Supabase Auth, decision D-01, 2026-12-04)
+
+- `lib/supabase.ts` — lazy browser client from `NEXT_PUBLIC_SUPABASE_URL`
+  + `NEXT_PUBLIC_SUPABASE_ANON_KEY` (environment only, nothing
+  hardcoded). Missing env = a clear error, never a crash and never a
+  fake session.
+- `lib/auth.ts` — session functions returning the codebase's Result
+  pattern: `getSessionUser`, `signInWithEmail`, `signUpWithEmail`,
+  `signOutUser`, `subscribeToAuthChanges`. No throws to the UI.
+- `components/AuthProvider.tsx` — resolves the session at startup and
+  follows it; when the session user changes, the store's
+  `actingUserId` is set, the store resets (the previous user's
+  context must not linger), and the projects reload for the new
+  actor. Token refreshes do not reset anything.
+- `components/AuthForm.tsx` — minimal header form: sign-in /
+  sign-up, signed-in email + sign-out, inline errors, and a visible
+  "Auth not configured — local-only mode" state when the env is
+  missing.
+- The store (`lib/store.ts`) holds `actingUserId` — the session
+  user's id when signed in, the local-user placeholder while signed
+  out — and passes it explicitly to every data-layer call; pages and
+  forms do the same for their direct calls. All 136 pre-existing
+  tests still pass unchanged (they exercise the signed-out path).
+- **Still local-only:** signing in changes *who* the local data
+  layer acts as; it moves, copies, or syncs no data. No tables, no
+  sync code, no sync claims. The RLS strategy for the later cloud
+  step is in `docs/AUTH-RLS-STRATEGY.md` — it states plainly that no
+  tables or policies exist yet, so the Security Gate's remaining half
+  stays open.
+- **Running locally with Auth:** the anon key is never written to
+  `.env.local` (its `NEXT_PUBLIC_SUPABASE_ANON_KEY=` stays empty)
+  and never committed. For live runs it is injected into the process
+  environment at launch time from the secure vault
+  (`custom.supabase`): a launcher resolves a fresh surrogate and
+  execs the command with the key in env only — never printed, never
+  persisted. Without the key the app boots fine in local-only mode
+  and says so in the header.
+- Live verification 2026-12-04 (probe `scripts/live-auth-probe.ts`,
+  key injected as above): `getSession()` returns a null session
+  without error; a sign-in with dummy credentials returns the
+  expected invalid-credentials error. No user account was created.
+  The dev server boots with the key injected and renders the auth UI.
+
 ## Approved decisions baked in (2026-12-03)
 
 - **D-01:** Supabase Auth. Project created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co — URL is in local `.env.local`; anon key connected via the secure vault (`custom.supabase`), verified live 2026-12-03, not stored in `.env.local`.
@@ -355,16 +400,18 @@ limitations, not fixed in this pass.
 
 ## Still missing
 
-1. **Owner closes PS-01:** the P-08 review fixes are applied and
-   re-verified (136 tests, build, E2E, bench all green), but the
-   five §9 release gates are still unchecked in the spec — the owner
-   signs them off when he closes PS-01. Gate status on evidence
-   after the fixes: Foundation PASS, Engineering PASS, QA/QC PASS
-   (F-01 fixed, AC-09 still conditional on the Points spec for
-   literal point volumes), Security NOT VERIFIED (the Auth/RLS half
-   has nothing to review until Auth wiring), Release pending the
-   owner's sign-off.
-2. **Supabase project** — created 2026-12-03: https://hyhlvhcowzonahzpvatb.supabase.co. The URL is in local `.env.local`; the anon key is connected via the secure vault (`custom.supabase`), verified live 2026-12-03, and is not stored in `.env.local`. No Supabase client is instantiated in this scaffold on purpose; auth wiring is a later step. Never commit real keys.
+1. **PS-01 closed 2026-12-04 (owner decision):** 4 of 5 §9 gates
+   passed (Foundation, Engineering, QA/QC with the F-05 condition,
+   Release). The Security Gate is **conditional** — the local half
+   (Authorization + data isolation) is reviewed, but the Auth/RLS/
+   audit review is still open: it needs cloud tables + RLS policies
+   first (see `docs/AUTH-RLS-STRATEGY.md` for the intended design).
+2. **Cloud tables + RLS policies + sync design** — the next step
+   after Auth wiring. Tables mirror projects/datasets/memberships
+   plus an append-only `audit_log`; policies keyed on `auth.uid()` +
+   membership; service_role never used by the app. Until the tables
+   and policies exist and are tested with several users, no sync
+   may be claimed.
 3. **Known limitations (P-08 minors F-05–F-14, not fixed in this
    pass):** AC-09's literal point volumes are deferred to the Points
    spec (the benchmark measures dataset records); the E2E smoke test

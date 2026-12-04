@@ -11,7 +11,6 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { LOCAL_USER_ID } from "../lib/local-user";
 import { createProject } from "../lib/projects";
 import { useSurvemStore } from "../lib/store";
 
@@ -20,6 +19,7 @@ export default function CreateProjectForm({
 }: {
   onCreated?: (projectId: string) => void;
 }) {
+  const actingUserId = useSurvemStore((s) => s.actingUserId);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -33,12 +33,18 @@ export default function CreateProjectForm({
     }
     setError(null);
     setSaving(true);
-    const result = await createProject({
-      name: name.trim(),
-      description:
-        description.trim().length > 0 ? description.trim() : undefined,
-      createdBy: LOCAL_USER_ID,
-    });
+    const result = await createProject(
+      {
+        name: name.trim(),
+        description:
+          description.trim().length > 0 ? description.trim() : undefined,
+        // The creator is the acting user: the session user's id when
+        // signed in, the local-user placeholder while signed out.
+        createdBy: actingUserId,
+      },
+      undefined,
+      actingUserId,
+    );
     if (!result.ok) {
       setError(result.errors.join("; "));
       setSaving(false);

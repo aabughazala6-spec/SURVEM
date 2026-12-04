@@ -40,6 +40,7 @@ function ProjectEditForm({
   project: Project;
   onSaved: () => void;
 }) {
+  const actingUserId = useSurvemStore((s) => s.actingUserId);
   const [name, setName] = useState(project.name);
   const [description, setDescription] = useState(project.description ?? "");
   const [error, setError] = useState<string | null>(null);
@@ -54,11 +55,16 @@ function ProjectEditForm({
     }
     setError(null);
     setSaving(true);
-    const result = await updateProject(project.id, {
-      name: name.trim(),
-      description:
-        description.trim().length > 0 ? description.trim() : undefined,
-    });
+    const result = await updateProject(
+      project.id,
+      {
+        name: name.trim(),
+        description:
+          description.trim().length > 0 ? description.trim() : undefined,
+      },
+      undefined,
+      actingUserId,
+    );
     if (!result.ok) {
       setError(result.errors.join("; "));
       setSaving(false);
@@ -138,13 +144,19 @@ export default function ProjectOverviewPage({
   const project = useSurvemStore((s) => selectActiveProject(s));
   const loading = useSurvemStore((s) => s.loading);
   const error = useSurvemStore((s) => s.error);
+  const actingUserId = useSurvemStore((s) => s.actingUserId);
   const [allDatasets, setAllDatasets] = useState<Dataset[] | null>(null);
   const [listError, setListError] = useState<string | null>(null);
 
   async function reloadLists() {
-    const result = await listDatasets(projectId, {
-      includeArchived: true,
-    });
+    const result = await listDatasets(
+      projectId,
+      {
+        includeArchived: true,
+      },
+      undefined,
+      actingUserId,
+    );
     if (result.ok) {
       setAllDatasets(result.value);
       setListError(null);
@@ -183,14 +195,18 @@ export default function ProjectOverviewPage({
 
   async function handleArchiveToggle() {
     // Re-read the project first so the toggle cannot act on stale state.
-    const current = await getProjectById(projectId);
+    const current = await getProjectById(
+      projectId,
+      undefined,
+      actingUserId,
+    );
     if (!current.ok) {
       return;
     }
     const result =
       current.value.status === "archived"
-        ? await unarchiveProject(projectId)
-        : await archiveProject(projectId);
+        ? await unarchiveProject(projectId, undefined, actingUserId)
+        : await archiveProject(projectId, undefined, actingUserId);
     if (!result.ok) {
       return;
     }

@@ -3,8 +3,9 @@
  *
  * Name is required (checked here first, then by the P-02 validator);
  * type comes from the closed enum (D-02) — free-text types are not
- * offered. Owner is optional and defaults to the local-user
- * placeholder (see lib/local-user.ts) until auth lands.
+ * offered. Owner is optional and defaults to the acting user (the
+ * session user's id when signed in, the local-user placeholder while
+ * signed out — see lib/local-user.ts).
  *
  * Datasets created here have no external source artifact, so their
  * source is recorded as kind "manual": created in the app, not
@@ -20,7 +21,6 @@
 
 import { useState, type FormEvent } from "react";
 import { createDataset } from "../lib/datasets";
-import { LOCAL_USER_ID } from "../lib/local-user";
 import { useSurvemStore } from "../lib/store";
 import { DATASET_TYPES, type DatasetType } from "../lib/types";
 
@@ -41,6 +41,7 @@ export default function CreateDatasetForm({
   /** F-03: dataset creation is frozen while the parent project is archived. */
   disabled?: boolean;
 }) {
+  const actingUserId = useSurvemStore((s) => s.actingUserId);
   const [name, setName] = useState("");
   const [type, setType] = useState<DatasetType>("field");
   const [owner, setOwner] = useState("");
@@ -55,13 +56,21 @@ export default function CreateDatasetForm({
     }
     setError(null);
     setSaving(true);
-    const result = await createDataset({
-      projectId,
-      name: name.trim(),
-      type,
-      ownerId: owner.trim().length > 0 ? owner.trim() : LOCAL_USER_ID,
-      source: { kind: "manual" },
-    });
+    const result = await createDataset(
+      {
+        projectId,
+        name: name.trim(),
+        type,
+        // The owner defaults to the acting user: the session user's
+        // id when signed in, the local-user placeholder while signed
+        // out. An explicit owner in the field still wins.
+        ownerId:
+          owner.trim().length > 0 ? owner.trim() : actingUserId,
+        source: { kind: "manual" },
+      },
+      undefined,
+      actingUserId,
+    );
     if (!result.ok) {
       setError(result.errors.join("; "));
       setSaving(false);

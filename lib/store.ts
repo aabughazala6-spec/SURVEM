@@ -50,6 +50,7 @@ import {
 } from "zustand/middleware";
 import { db, type SurvemDb } from "./db";
 import { getDatasetById, listDatasets } from "./datasets";
+import { LOCAL_USER_ID } from "./local-user";
 import { getProjectById, listProjects } from "./projects";
 import type { Dataset, Project } from "./types";
 
@@ -63,6 +64,16 @@ export interface SurvemStateData {
   datasets: Dataset[];
   /** Explicit active dataset id, or null when none is selected. */
   activeDatasetId: string | null;
+  /**
+   * The user whose memberships scope every data-layer call the store
+   * makes. `LOCAL_USER_ID` while signed out (the local-only mode);
+   * the session user's id while signed in (set by AuthProvider from
+   * the Supabase session). Never persisted — the session re-resolves
+   * it on every load, so a stale id can never survive a reload.
+   * Every store action passes this value explicitly to the data layer
+   * instead of relying on the data layer's own default.
+   */
+  actingUserId: string;
   /** True while an async load / switch is in flight. */
   loading: boolean;
   /** Last failure message, or null. Cleared by clearError() and by the next action. */
@@ -107,8 +118,19 @@ export interface SurvemState extends SurvemStateData {
   /** Clear the last error. */
   clearError: () => void;
   /**
+   * Set the acting user for every data-layer call (called by
+   * AuthProvider when the session changes). A blank id falls back to
+   * the local-user placeholder. This only changes who the store acts
+   * as — it does not reload anything; the caller resets and reloads
+   * after switching users.
+   */
+  setActingUserId: (userId: string) => void;
+  /**
    * Reset to the initial empty state (also clears the persisted ids).
    * Intended for sign-out and for tests, not for normal navigation.
+   * The acting user is preserved: switching sessions is exactly when
+   * the store is reset, so wiping the actor here would undo the
+   * switch that caused the reset.
    */
   reset: () => void;
 }
@@ -121,6 +143,7 @@ function initialData(): SurvemStateData {
     activeProjectId: null,
     datasets: [],
     activeDatasetId: null,
+    actingUserId: LOCAL_USER_ID,
     loading: false,
     error: null,
   };
@@ -177,7 +200,10 @@ export function createSurvemStore(
         loadProjects: async () => {
           set({ loading: true, error: null });
           try {
-            const projects = await listProjects(dbInstance);
+            const projects = await listProjects(
+              dbInstance,
+              get().actingUserId,
+            );
             set({ projects, loading: false });
           } catch (caught) {
             set({
@@ -191,13 +217,19 @@ export function createSurvemStore(
 
         selectProject: async (projectId) => {
           set({ loading: true, error: null });
-          const project = await getProjectById(projectId, dbInstance);
+          const actor = get().actingUserId;
+          const project = await getProjectById(projectId, dbInstance, actor);
           if (!project.ok) {
             // Previous context is untouched: only loading/error change.
             set({ loading: false, error: project.errors.join("; ") });
             return;
           }
-          const datasets = await listDatasets(projectId, {}, dbInstance);
+          const datasets = await listDatasets(
+            projectId,
+            {},
+            dbInstance,
+            actor,
+          );
           if (!datasets.ok) {
             set({ loading: false, error: datasets.errors.join("; ") });
             return;
@@ -227,6 +259,7 @@ export function createSurvemStore(
             activeProjectId,
             datasetId,
             dbInstance,
+            get().actingUserId,
           );
           if (!dataset.ok) {
             // Wrong-project ids fail here exactly like missing ones
@@ -257,6 +290,7 @@ export function createSurvemStore(
             activeProjectId,
             {},
             dbInstance,
+            get().actingUserId,
           );
           if (!datasets.ok) {
             set({ loading: false, error: datasets.errors.join("; ") });
@@ -286,7 +320,12 @@ export function createSurvemStore(
           if (activeProjectId === null) {
             return;
           }
-          const project = await getProjectById(activeProjectId, dbInstance);
+          const actor = get().actingUserId;
+          const project = await getProjectById(
+            activeProjectId,
+            dbInstance,
+            actor,
+          );
           if (!project.ok) {
             set({
               activeProjectId: null,
@@ -301,6 +340,7 @@ export function createSurvemStore(
             activeProjectId,
             {},
             dbInstance,
+            actor,
           );
           if (!datasets.ok) {
             set({ loading: false, error: datasets.errors.join("; ") });
@@ -325,8 +365,18 @@ export function createSurvemStore(
           set({ error: null });
         },
 
+        setActingUserId: (userId) => {
+          set({
+            actingUserId:
+              userId.trim().length > 0 ? userId : LOCAL_USER_ID,
+          });
+        },
+
         reset: () => {
-          set(initialData());
+          // Preserve the acting user: a session switch resets the
+          // store, and wiping the actor would undo that switch.
+          const { actingUserId } = get();
+          set({ ...initialData(), actingUserId });
         },
       }),
       {
