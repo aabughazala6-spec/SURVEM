@@ -1,7 +1,12 @@
 # Cloud RLS test plan — migration 0001 (draft)
 
-**Status: draft.** Run only AFTER `supabase/migrations/0001_cloud_tables_rls.sql`
-is applied to the Supabase project. Nothing here needs the service_role key —
+**Status: draft.** Run only AFTER `supabase/migrations/0001_cloud_tables_rls.sql`,
+`supabase/migrations/0002_cloud_grants.sql` AND
+`supabase/migrations/0003_create_project_rpc.sql` are applied to the Supabase
+project. (0001 created the tables but granted no privileges, so without
+0002 every API call fails with 42501 "permission denied" — the tables are
+unreachable even though the policies exist. Without 0003, no project can
+gain its first member — the bootstrap deadlock F-R1.) Nothing here needs the service_role key —
 every check runs as an ordinary Auth user through the REST API, plus the
 dashboard for read-back. If a check fails, stop and report it; do not "fix"
 it by weakening a policy in the dashboard.
@@ -35,13 +40,22 @@ clobber each other:
 
 | User | Role in project P1 | How they get it |
 |---|---|---|
-| `admin@test.local` | admin | Creates project P1 (the app writes the admin membership row in the same transaction) |
-| `engineer@test.local` | engineer | Admin adds them via memberships (admin-only insert) |
-| `field@test.local` | field | Admin adds them via memberships |
-| `outsider@test.local` | — (non-member) | Never added to P1 |
+| `admin-rls-test@survem.invalid` | admin | Creates project P1 (the app writes the admin membership row in the same transaction) |
+| `engineer-rls-test@survem.invalid` | engineer | Admin adds them via memberships (admin-only insert) |
+| `field-rls-test@survem.invalid` | field | Admin adds them via memberships |
+| `outsider-rls-test@survem.invalid` | — (non-member) | Never added to P1 |
 
 Use obviously fake addresses — these are throwaway test accounts. Record the
 four user ids (from the sign-in response or the dashboard Auth → Users list).
+
+**Address rules (proven 2026-12-04):** GoTrue rejects `.test.local` and
+`example.com` with 400 `email_address_invalid` — do not use them. The
+`.invalid` domain passes validation. **Email confirmation must be OFF**
+in Auth settings, or sign-up never returns a session for these addresses.
+If a run stops partway, use a fresh address suffix for the next attempt
+(e.g. `admin-rls2-test@survem.invalid`): a throwaway password generated
+per process is lost when the process exits, and a user created by one
+process cannot be signed into by the next.
 
 ## 2. How to call the API as a user
 
@@ -63,10 +77,26 @@ is the AC-07 behaviour, not an error. A denied write returns an error
 it consistent afterwards. A trigger rejection returns an error naming the
 rule (e.g. `... is archived — unarchive it before editing (F-08)`).
 
+**Project creation goes through the RPC (migration 0003), never through
+a direct `POST /projects`.** Plain REST inserts cannot bootstrap a
+project (F-R1: the creator has no membership row, so the admin-only
+memberships INSERT denies them) and cannot return the row (F-R3:
+`Prefer: return=representation` makes Postgres apply the SELECT policy
+to `RETURNING`, so even an allowed insert fails with 403 — and
+supabase-js sends that header by default). The RPC
+`POST /rest/v1/rpc/create_project` with `{p_name, p_description?,
+p_id}` inserts the project + admin membership in one transaction and
+returns the project row from inside the SECURITY DEFINER function.
+Always pass a client-generated uuid as `p_id` — the caller must know
+the id up front. Direct `POST /projects` still exists as a policy
+(matrix rows 3–4 test it), but it is NOT the creation route.
+
 ## 3. Setup (as admin)
 
-1. Admin creates project P1 (`POST /projects`, `created_by` = admin's uid).
-   Expect 201. Then `GET /projects` as admin shows P1.
+1. Admin creates project P1 via the RPC (`POST /rest/v1/rpc/create_project`
+   with `{p_name: "RLS Test Project P1", p_id: <client-generated uuid>}`).
+   Expect 200 with the project row. Then `GET /projects` as admin shows P1
+   (the RPC created the admin membership row, so the read now works).
 2. Admin adds engineer + field to P1 (`POST /memberships`).
    Expect 201 for both. Duplicate add (same user twice) must fail
    (unique `project_id, user_id`).
