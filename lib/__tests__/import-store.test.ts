@@ -18,7 +18,7 @@
  */
 import "fake-indexeddb/auto";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SurvemDb } from "../db";
 import { createDataset, getDatasetById } from "../datasets";
 import { getImport } from "../import-reports";
@@ -42,6 +42,9 @@ const TWO_ROWS =
   "code,easting,northing\nP-001,500000,1000000\nP-002,500100,1000100\n";
 const BAD_ROWS =
   "code,easting,northing\nP-001,not-a-number,1000000\nP-002,500100,also-bad\n";
+/** Semicolon rows whose text fields hold commas: auto-detection misdetects (M3). */
+const MISDETECTED =
+  "500000;1000000;hello, world, again\n500100;1000100;foo, bar, baz\n";
 
 function csvFile(text: string, name = "points.csv"): File {
   return new File([text], name, { type: "text/csv" });
@@ -390,5 +393,74 @@ describe("SurvemStore import slice (PS-03 P-05)", () => {
       "IMP-0001",
       "IMP-0002",
     ]);
+  });
+
+  it("setImportDelimiter re-parses the picked file with the override (M3)", async () => {
+    await selectCrsDataset();
+    store.getState().startImport();
+    await store.getState().pickImportFile(csvFile(MISDETECTED));
+    expect(store.getState().importDetectedDelimiter).toBe(",");
+    expect(store.getState().importHeaders).toEqual([
+      "500000;1000000;hello",
+      " world",
+      " again",
+    ]);
+    await store.getState().setImportDelimiter(";");
+    const overridden = store.getState();
+    expect(overridden.importDelimiter).toBe(";");
+    expect(overridden.importDetectedDelimiter).toBe(";");
+    expect(overridden.importHeaders).toEqual([
+      "500000",
+      "1000000",
+      "hello, world, again",
+    ]);
+    // Back to auto-detect restores the misdetection.
+    await store.getState().setImportDelimiter(null);
+    expect(store.getState().importDetectedDelimiter).toBe(",");
+  });
+
+  it("pickImportFile applies a delimiter override set before picking (M3)", async () => {
+    await selectCrsDataset();
+    store.getState().startImport();
+    await store.getState().setImportDelimiter(";");
+    await store.getState().pickImportFile(csvFile(MISDETECTED));
+    expect(store.getState().importDetectedDelimiter).toBe(";");
+    expect(store.getState().importHeaders).toEqual([
+      "500000",
+      "1000000",
+      "hello, world, again",
+    ]);
+  });
+
+  it("pickImportFile stores the first data rows for the mapping sample (m3)", async () => {
+    await selectCrsDataset();
+    store.getState().startImport();
+    await store.getState().pickImportFile(csvFile(TWO_ROWS));
+    expect(store.getState().importSampleRows).toEqual([
+      ["P-001", "500000", "1000000"],
+      ["P-002", "500100", "1000100"],
+    ]);
+  });
+
+  it("a storage failure during commit records the session failed and shows it in the reports (M2)", async () => {
+    await driveToPreview();
+    const sessionId = store.getState().importPreview?.session.id;
+    expect(sessionId).toBeDefined();
+    const bulkAddSpy = vi
+      .spyOn(testDb.points, "bulkAdd")
+      .mockRejectedValueOnce(new Error("simulated connection loss"));
+    try {
+      await store.getState().commitImportPreview();
+    } finally {
+      bulkAddSpy.mockRestore();
+    }
+    const state = store.getState();
+    expect(state.importError).toContain("could not complete commitImport");
+    // The wizard stays on the preview step with the error shown.
+    expect(state.importStep).toBe("preview");
+    const failed = state.importReports.find(
+      (session) => session.id === sessionId,
+    );
+    expect(failed?.status).toBe("failed");
   });
 });

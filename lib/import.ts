@@ -1,13 +1,14 @@
 /**
  * Import data layer — SURVEM-PS-03 P-04 (§6.3, §7).
  *
- * `previewImport` / `commitImport` / `listImports` / `getImport` /
- * `cancelImport`, on the PS-01/PS-02 pattern: every function takes
- * (`projectId`, `datasetId`, …), gates on `requireDatasetRole`
- * (scope first, so a non-member gets exactly the dataset not-found
- * error — AC-07) plus the archived-dataset/project freeze, and
- * returns `Result` wrapped in `withStorageErrors` — no exceptions
- * leak to the UI.
+ * `previewImport` here; the commit half lives in
+ * lib/import-commit.ts (split out in the P-08 fixes, m8) and the
+ * read side (list/get/cancel) in lib/import-reports.ts. Every
+ * function takes (`projectId`, `datasetId`, …), gates on
+ * `requireDatasetRole` (scope first, so a non-member gets exactly
+ * the dataset not-found error — AC-07) plus the archived-dataset/
+ * project freeze, and returns `Result` wrapped in
+ * `withStorageErrors` — no exceptions leak to the UI.
  *
  * CRS-less dataset decision (§4.7, the judgment call left to P-04):
  * `previewImport` REJECTS a dataset with no declared CRS with a
@@ -25,21 +26,32 @@
  * point, and then does `bulkAdd` + version +1 + session →
  * `committed` in ONE Dexie readwrite transaction. A failed commit
  * writes zero points and bumps nothing (§5.2).
+ *
+ * The re-checks that matter for correctness run INSIDE that
+ * transaction (§5.1.6, P-08 M1): the archived-dataset/project
+ * freeze (in `openDatasetForWrite`), the membership + role
+ * re-check, and the session-status re-read. The pre-transaction
+ * gates exist only to fail fast with the same errors — they are
+ * not the guarantee.
+ *
+ * A commit whose transaction ABORTS on a storage error records
+ * the session `failed` (§5.2, P-08 M2), on a best-effort basis:
+ * if storage itself is down the marking may fail too and the
+ * session stays `preview`. A validation rejection (returned, not
+ * thrown) leaves the session `preview` so the user can fix and
+ * retry — only a storage failure marks it `failed`.
  */
 
-import Dexie from "dexie";
 import { db, type SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
-import {
-  bumpDatasetVersion,
-  openDatasetForWrite,
-  requireDatasetWritable,
-} from "./dataset-write";
+import { requireDatasetWritable } from "./dataset-write";
+import { listDatasetCodes } from "./import-codes";
 import { validateMapping } from "./import-mapping";
 import { mapRowsToPoints } from "./import-rows";
 import {
   parseImportFile,
   sha256Hex,
+  type ImportDelimiter,
   type ImportFileInput,
 } from "./import-parse";
 import {
@@ -52,43 +64,18 @@ import {
 import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
-import type { SurveyPoint } from "./types";
 import type { ValidationResult } from "./validation";
-import { validatePoint } from "./validation-points";
 
 export interface PreviewImportInput extends ImportFileInput {
   format: ImportFormat;
   /** CRS id the file declares (wizard step 1, D-18). */
   fileCrs: string;
   mapping: ImportMapping;
-}
-
-export interface CommitImportResult {
-  session: ImportSession;
-  points: SurveyPoint[];
-  datasetVersion: number;
-}
-
-/**
- * The dataset's existing codes, normalized (trim + lowercase),
- * in ONE bounded range on the `[datasetId+code]` compound index —
- * not a per-code query and not a full-table scan. Used by the
- * preview and again inside the commit transaction (F-01).
- */
-async function listDatasetCodes(
-  dbInstance: SurvemDb,
-  datasetId: string,
-): Promise<Set<string>> {
-  const keys = await dbInstance.points
-    .where("[datasetId+code]")
-    .between([datasetId, Dexie.minKey], [datasetId, Dexie.maxKey])
-    .keys();
-  const codes = new Set<string>();
-  for (const key of keys) {
-    const code = (key as unknown as [string, string])[1];
-    if (typeof code === "string") codes.add(code.trim().toLowerCase());
-  }
-  return codes;
+  /**
+   * The user's delimiter override (M3, §4.5). Omitted means
+   * auto-detection, as before — the wizard passes its override.
+   */
+  delimiter?: ImportDelimiter;
 }
 
 /** True when a committed import of the same file hash exists (D-22). */
@@ -173,6 +160,7 @@ async function previewImportImpl(
       bytes: input.bytes,
     },
     input.format,
+    input.delimiter,
   );
   if (!parsed.ok) {
     // File-level failure (§4.5): the session is recorded `failed`
@@ -254,169 +242,3 @@ export const previewImport = withStorageErrors(
   "previewImport",
   previewImportImpl,
 );
-
-/**
- * Commit (§6.3, §5.2): the preview's validated points are written
- * in ONE transaction — collision re-check + re-validation +
- * `bulkAdd` + version +1 (note `imported N points from <fileName>`)
- * + session → `committed`. Any failure before the writes returns
- * with zero points written and zero bump; the session stays
- * `preview` so the user can fix and re-commit or cancel.
- */
-async function commitImportImpl(
-  projectId: string,
-  datasetId: string,
-  sessionId: string,
-  points: readonly SurveyPoint[],
-  dbInstance: SurvemDb = db,
-  actingUserId?: string,
-): Promise<ValidationResult<CommitImportResult>> {
-  const actor = resolveActingUserId(actingUserId);
-  const scope = await requireDatasetRole(
-    projectId,
-    datasetId,
-    actor,
-    "importPoints",
-    dbInstance,
-  );
-  if (!scope.ok) return scope;
-  const writable = await requireDatasetWritable(
-    projectId,
-    scope.value,
-    dbInstance,
-    actor,
-    "points",
-  );
-  if (!writable.ok) return writable;
-  const session = await dbInstance.imports.get(sessionId);
-  if (session === undefined || session.datasetId !== datasetId) {
-    return {
-      ok: false,
-      errors: [`import session ${sessionId} not found in dataset ${datasetId}`],
-    };
-  }
-  if (session.status !== "preview") {
-    return {
-      ok: false,
-      errors: [
-        `import session ${sessionId} is ${session.status} — only a preview session can be committed (§4.8)`,
-      ],
-    };
-  }
-  if (points.length === 0) {
-    return {
-      ok: false,
-      errors: [
-        `import session ${sessionId} has zero valid rows — nothing to commit (D-15)`,
-      ],
-    };
-  }
-  if (points.length !== session.acceptedRows) {
-    return {
-      ok: false,
-      errors: [
-        `preview points do not match import session ${sessionId} (expected ${session.acceptedRows}, got ${points.length}) — re-run the preview`,
-      ],
-    };
-  }
-  for (const point of points) {
-    if (
-      point.datasetId !== datasetId ||
-      point.sourceRecordId !== sessionId ||
-      point.origin !== "imported" ||
-      point.crs !== session.fileCrs
-    ) {
-      return {
-        ok: false,
-        errors: [
-          `preview point ${point.id} does not belong to import session ${sessionId} — re-run the preview`,
-        ],
-      };
-    }
-  }
-  if (scope.value.crs === undefined) {
-    return {
-      ok: false,
-      errors: [
-        `dataset ${datasetId} has no declared CRS — declare it before importing (FR-09)`,
-      ],
-    };
-  }
-  if (scope.value.crs.id !== session.fileCrs) {
-    return {
-      ok: false,
-      errors: [
-        `file CRS ${session.fileCrs} does not match the Dataset CRS ${scope.value.crs.id} — conversion is not supported in PS-03 (D-18)`,
-      ],
-    };
-  }
-
-  const stamp = now();
-  const changeNote = `imported ${points.length} points from ${session.fileName}`;
-  return dbInstance.transaction(
-    "rw",
-    dbInstance.points,
-    dbInstance.datasets,
-    dbInstance.imports,
-    async () => {
-      // Re-read inside the transaction (§5.1.6): the dataset may
-      // have been archived or had its CRS changed since preview.
-      const dataset = await openDatasetForWrite(
-        dbInstance,
-        projectId,
-        datasetId,
-        session.fileCrs,
-      );
-      if (!dataset.ok) return dataset;
-      const freshCodes = await listDatasetCodes(dbInstance, datasetId);
-      const seen = new Set<string>();
-      const errors: string[] = [];
-      for (const point of points) {
-        const normalized = point.code.trim().toLowerCase();
-        if (freshCodes.has(normalized) || seen.has(normalized)) {
-          errors.push(
-            `code "${point.code.trim()}" already exists in this Dataset (codes must be unique within a Dataset, D-07)`,
-          );
-          continue;
-        }
-        seen.add(normalized);
-        const validated = validatePoint(point, {
-          crsFamily: dataset.value.crs?.family,
-          siblingCodes: [],
-        });
-        if (!validated.ok) errors.push(...validated.errors);
-      }
-      if (errors.length > 0) return { ok: false, errors };
-      // All checks passed — only now do the writes happen.
-      await dbInstance.points.bulkAdd([...points]);
-      const bumped = await bumpDatasetVersion(
-        dbInstance,
-        projectId,
-        datasetId,
-        changeNote,
-        stamp,
-      );
-      if (!bumped.ok) return bumped;
-      const committed: ImportSession = {
-        ...session,
-        status: "committed",
-        updatedAt: stamp,
-      };
-      await dbInstance.imports.put(committed);
-      return {
-        ok: true,
-        value: {
-          session: committed,
-          points: [...points],
-          datasetVersion: bumped.value.version,
-        },
-      };
-    },
-  );
-}
-
-export const commitImport = withStorageErrors(
-  "commitImport",
-  commitImportImpl,
-);
-

@@ -58,6 +58,7 @@ export interface MapRowsResult {
   points: SurveyPoint[];
   /** ALL row errors (uncapped — the caller stores the first 500). */
   rowErrors: ImportRowError[];
+  /** Rows with a row-level warning (empty description cell, §4.3). */
   warningRows: number;
   /** Session-level warnings: one per ignored column. */
   warnings: string[];
@@ -86,7 +87,6 @@ export async function mapRowsToPoints(
       ? `column "${ref.name}" was ignored (§4.2)`
       : `column #${ref.index} was ignored (§4.2)`,
   );
-  const hasIgnoredColumns = input.mapping.ignoredColumns.length > 0;
 
   for (
     let chunkStart = 0;
@@ -303,7 +303,13 @@ export async function mapRowsToPoints(
       }
       points.push(validated.value);
       seenCodes.add(normalized);
-      if (descriptionEmpty || hasIgnoredColumns) warningRows += 1;
+      // `warningRows` counts ROW-level warnings only (an empty
+      // description cell, §4.3). Ignored columns are session-level
+      // warnings — they are already recorded once in `warnings`
+      // above, so they must not inflate this counter (P-08 m4:
+      // before this fix any ignored column made
+      // `warningRows == acceptedRows`).
+      if (descriptionEmpty) warningRows += 1;
     }
     // Yield between chunks so a large preview does not hold the
     // UI thread for one long synchronous block (§6.3).

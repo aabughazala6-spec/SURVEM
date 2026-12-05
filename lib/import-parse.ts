@@ -39,6 +39,19 @@ export const MAX_IMPORT_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_IMPORT_ROWS = 50_000;
 
 /**
+ * Delimiters the user may override to (§4.5: "المستخدم يقدر
+ * يغيّره"). Auto-detection stays the default when no override is
+ * given. XYZ is whitespace-only and ignores any override.
+ */
+export const IMPORT_DELIMITERS = [",", ";", "\t", "|"] as const;
+export type ImportDelimiter = (typeof IMPORT_DELIMITERS)[number];
+
+/** True when the value is one of the four overridable delimiters. */
+export function isImportDelimiter(value: string): value is ImportDelimiter {
+  return (IMPORT_DELIMITERS as readonly string[]).includes(value);
+}
+
+/**
  * What the data layer receives: the file as the wizard read it.
  * `bytes` is authoritative for the size check; `fileSizeBytes` is
  * the size the wizard declared (they must agree — a mismatch is a
@@ -59,6 +72,13 @@ export interface ParsedFile {
   hasHeader: boolean;
   /** Data rows in file order (header and blank lines excluded). */
   rows: string[][];
+  /**
+   * The delimiter the parse actually used — the override when one
+   * was given, else the auto-detected one. Null when no
+   * single-character delimiter applies (XYZ, or TXT split on
+   * whitespace).
+   */
+  delimiter: string | null;
 }
 
 /** SHA-256 fingerprint of the file content (P-02 `fileHash`, 64 hex). */
@@ -248,10 +268,17 @@ function fail(message: string): { ok: false; errors: string[] } {
  * (fatal) — no storage access, no side effects. File-level problems
  * return `{ ok: false }` with a message the caller surfaces and
  * records as a `failed` session (§4.5).
+ *
+ * `delimiter` is the user's override (M3, §4.5: "المستخدم يقدر
+ * يغيّره"): when given, the file is read with that delimiter
+ * directly and auto-detection is skipped. It is ignored for XYZ,
+ * which is whitespace-only by definition. When omitted, the
+ * format's auto-detection runs as before.
  */
 export function parseImportFile(
   input: ImportFileInput,
   format: ImportFormat,
+  delimiter?: ImportDelimiter,
 ): ValidationResult<ParsedFile> {
   if (input.fileSizeBytes > MAX_IMPORT_FILE_BYTES) {
     return fail(
@@ -261,6 +288,11 @@ export function parseImportFile(
   if (input.bytes.byteLength > MAX_IMPORT_FILE_BYTES) {
     return fail(
       `file "${input.fileName}" is ${input.bytes.byteLength} bytes — over the 10 MB import limit (D-21)`,
+    );
+  }
+  if (delimiter !== undefined && !isImportDelimiter(delimiter)) {
+    return fail(
+      `file "${input.fileName}" has an unsupported delimiter "${delimiter}" — use comma, semicolon, Tab or pipe (§4.5)`,
     );
   }
   let text: string;
@@ -276,8 +308,20 @@ export function parseImportFile(
   if (text.charCodeAt(0) === 0xfeff) {
     text = text.slice(1);
   }
+  // NUL bytes cannot appear in UTF-8 text: a file that decodes
+  // "successfully" but contains them is almost certainly UTF-16
+  // without a BOM (UTF-16 with a BOM is already rejected by the
+  // fatal decode above). Report it as an encoding problem, not as
+  // a delimiter problem (P-08 m7 — before this fix it surfaced as
+  // a misleading "inconsistent column counts" error).
+  if (text.includes("\u0000")) {
+    return fail(
+      `file "${input.fileName}" is not valid UTF-8 — only UTF-8 files can be imported (§4.5)`,
+    );
+  }
 
   let scanned: ScannedRow[];
+  let usedDelimiter: string | null = null;
   try {
     if (format === "xyz") {
       // Whitespace only, no header, no quoting (§4.5).
@@ -290,11 +334,27 @@ export function parseImportFile(
         .filter((row) => row.structured);
     } else {
       const lines = text.split(/\r\n|\n|\r/);
-      if (format === "txt") {
+      if (delimiter !== undefined) {
+        // User override (M3, §4.5): read with the chosen delimiter
+        // directly — auto-detection is skipped entirely, so a file
+        // whose text fields contain commas can be read as `;`.
+        usedDelimiter = delimiter;
+        scanned = scanDelimited(text, delimiter).filter(
+          (row) =>
+            row.structured ||
+            row.cells.some((cell) => cell.trim().length > 0),
+        );
+      } else if (format === "txt") {
         // TXT may also be pipe- or whitespace-delimited (§4.5).
-        const pipe = detectDelimiter(text, ["|"]);
-        if (pipe !== null) {
-          scanned = scanDelimited(text, pipe).filter(
+        // All four candidates are tried in ONE detection pass
+        // (P-08 m6): the old pipe-first heuristic let a stray `|`
+        // in a text cell win over a comma that split every row
+        // into more columns. The highest consistent column count
+        // wins; whitespace is the fallback below.
+        const detected = detectDelimiter(text, [",", ";", "\t", "|"]);
+        if (detected !== null) {
+          usedDelimiter = detected;
+          scanned = scanDelimited(text, detected).filter(
             (row) =>
               row.structured ||
               row.cells.some((cell) => cell.trim().length > 0),
@@ -317,27 +377,20 @@ export function parseImportFile(
                 structured: true,
               }));
           } else {
-            const delimiter = detectDelimiter(text, [",", ";", "\t"]);
-            if (delimiter === null) {
-              return fail(
-                `could not detect a delimiter in "${input.fileName}" — expected ",", ";" or Tab (CSV) or "|"/whitespace (TXT) (§4.5)`,
-              );
-            }
-            scanned = scanDelimited(text, delimiter).filter(
-              (row) =>
-                row.structured ||
-                row.cells.some((cell) => cell.trim().length > 0),
+            return fail(
+              `could not detect a delimiter in "${input.fileName}" — expected ",", ";" or Tab or "|" or whitespace (TXT) (§4.5)`,
             );
           }
         }
       } else {
-        const delimiter = detectDelimiter(text, [",", ";", "\t"]);
-        if (delimiter === null) {
+        const detected = detectDelimiter(text, [",", ";", "\t"]);
+        if (detected === null) {
           return fail(
             `could not detect a delimiter in "${input.fileName}" — expected ",", ";" or Tab (§4.5)`,
           );
         }
-        scanned = scanDelimited(text, delimiter).filter(
+        usedDelimiter = detected;
+        scanned = scanDelimited(text, detected).filter(
           (row) =>
             row.structured ||
             row.cells.some((cell) => cell.trim().length > 0),
@@ -355,19 +408,30 @@ export function parseImportFile(
     );
   }
 
-  // CSV / TXT: every row must carry the same column count as the
-  // first row — inconsistent columns make the file unreadable
-  // (§4.5). XYZ rows are checked per-row in the mapping step (§4.5:
-  // a row with the wrong field count is rejected, not the file).
+  // CSV / TXT: a row with MORE columns than the first row makes
+  // the file unreadable (§4.5); a row with FEWER columns is padded
+  // with empty cells — its trailing cells were simply omitted.
+  // SPEC TENSION (P-08 m5, owner-approved): §4.5 lists
+  // inconsistent column counts as unreadable, and this fix
+  // deliberately reads "shorter" as "trailing empty cells omitted"
+  // while keeping "longer" as an error — real field files routinely
+  // drop trailing empties, and padding them is the empty-cell case
+  // (§4.3), not a silent reinterpretation. If the owner disagrees,
+  // revert this block to a plain equality check. XYZ rows are
+  // checked per-row in the mapping step (§4.5: a row with the wrong
+  // field count is rejected, not the file).
   if (format !== "xyz") {
     const columnCount = scanned[0].cells.length;
     const bad = scanned.findIndex(
-      (row) => row.cells.length !== columnCount,
+      (row) => row.cells.length > columnCount,
     );
     if (bad !== -1) {
       return fail(
         `file "${input.fileName}" has inconsistent column counts — row ${bad + 1} has ${scanned[bad].cells.length} columns, expected ${columnCount} (§4.5)`,
       );
+    }
+    for (const row of scanned) {
+      while (row.cells.length < columnCount) row.cells.push("");
     }
   }
 
@@ -396,6 +460,12 @@ export function parseImportFile(
 
   return {
     ok: true,
-    value: { format, headers, hasHeader, rows: dataRows },
+    value: {
+      format,
+      headers,
+      hasHeader,
+      rows: dataRows,
+      delimiter: usedDelimiter,
+    },
   };
 }

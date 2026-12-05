@@ -14,21 +14,22 @@
  * from the same store the PS-01/PS-02 actions use (FR-07); switching
  * datasets clears the import state (AC-03). Every data call goes
  * through the P-04 data layer; the slice never calls Dexie directly.
- * The read side lives in lib/import-reports-store.ts, the file intake
- * in lib/import-file.ts; all three merge in lib/store.ts, like the
- * points slice. Failures set `importError` and leave the wizard out
- * of its "working" state (P-07 lesson); progress is a phase label
- * plus the row count — the frozen P-04 signatures carry no progress
- * callback, and the data layer itself chunks at 1,000 rows (§6.3).
- * The slice enforces no roles itself (P-06's job).
+ * The read side lives in lib/import-reports-store.ts, the CRS
+ * adoption in lib/import-crs-store.ts, the file step in
+ * lib/import-file-store.ts, the file intake in lib/import-file.ts;
+ * all five merge in lib/store.ts, like the points slice. Failures
+ * set `importError` and leave the wizard out of its "working" state
+ * (P-07 lesson); progress is a phase label plus the row count — the
+ * frozen P-04 signatures carry no progress callback, and the data
+ * layer itself chunks at 1,000 rows (§6.3). The slice enforces no
+ * roles itself (P-06's job).
  */
 
 import type { StoreApi } from "zustand";
-import { findCrsById } from "./crs";
-import { updateDataset } from "./datasets";
 import type { SurvemDb } from "./db";
-import { commitImport, previewImport } from "./import";
-import { readPickedFile } from "./import-file";
+import { commitImport } from "./import-commit";
+import { previewImport } from "./import";
+import type { ImportDelimiter } from "./import-parse";
 import { cancelImport } from "./import-reports";
 import type {
   ImportMapping,
@@ -69,6 +70,12 @@ export interface ImportStateData {
   importMapping: ImportMapping | null;
   /** The preview result (session + candidate points + warnings). */
   importPreview: ImportPreview | null;
+  /** The user's delimiter override (M3, §4.5); null = auto-detect. */
+  importDelimiter: ImportDelimiter | null;
+  /** The delimiter the last local parse actually used (null = whitespace/XYZ). */
+  importDetectedDelimiter: string | null;
+  /** First data rows of the picked file, for the mapping-step sample (m3). */
+  importSampleRows: readonly (readonly string[])[];
   /** Past import sessions of the active dataset, newest last. */
   importReports: ImportSession[];
   /** An opened past report, or null when none is open. */
@@ -94,10 +101,6 @@ export interface ImportStateActions {
   closeImportWizard: () => void;
   /** Move the wizard to a step (backwards only — mapping → file). */
   setImportStep: (step: ImportWizardStep) => void;
-  /** Read a picked file: detect format, parse headers, detect mapping. */
-  pickImportFile: (file: File) => Promise<void>;
-  /** Declare the file CRS for step 1 (must be a catalog id). */
-  setImportFileCrs: (crsId: string) => void;
   /** Replace the current mapping (user correction in step 2). */
   setImportMapping: (mapping: ImportMapping) => void;
   /** Continue from step 1 to step 2 (file + file CRS must be set). */
@@ -108,10 +111,6 @@ export interface ImportStateActions {
   commitImportPreview: () => Promise<void>;
   /** Cancel the current preview session and leave the wizard. */
   cancelImportPreview: () => Promise<void>;
-  /** Adopt the file CRS on a CRS-less dataset (§4.7), then continue. */
-  adoptImportCrs: () => Promise<void>;
-  /** Decline the CRS adoption: the import is rejected (FR-09). */
-  declineImportCrs: () => void;
   /** Clear all transient import state (dataset/project switch, reset). */
   clearImport: () => void;
 }
@@ -127,6 +126,9 @@ export function initialImportData(): ImportStateData {
     importRowCount: 0,
     importMapping: null,
     importPreview: null,
+    importDelimiter: null,
+    importDetectedDelimiter: null,
+    importSampleRows: [],
     importReports: [],
     importReportSession: null,
     importRole: null,
@@ -214,46 +216,6 @@ export function createImportState(
       set({ importStep: step, importError: null });
     },
 
-    pickImportFile: async (file) => {
-      // A new file discards any previous preview/report.
-      set({
-        importWorking: true,
-        importProgress: { label: "Reading file…", totalRows: null },
-        importError: null,
-        importPreview: null,
-        importReportSession: null,
-      });
-      const read = await readPickedFile(file);
-      if (!read.ok) {
-        set({
-          importWorking: false,
-          importProgress: null,
-          importError: read.errors.join("; "),
-        });
-        return;
-      }
-      set({
-        importFile: read.value.file,
-        importHeaders: read.value.headers,
-        importFieldCount: read.value.fieldCount,
-        importRowCount: read.value.rowCount,
-        importMapping: read.value.mapping,
-        importWorking: false,
-        importProgress: null,
-        importError: null,
-      });
-    },
-
-    setImportFileCrs: (crsId) => {
-      if (findCrsById(crsId) === undefined) {
-        set({ importError: `unknown CRS "${crsId}" — pick one from the catalog` });
-        return;
-      }
-      const { importFile } = get();
-      if (importFile === null) return;
-      set({ importFile: { ...importFile, fileCrs: crsId }, importError: null });
-    },
-
     setImportMapping: (mapping) => {
       set({ importMapping: mapping, importError: null });
     },
@@ -325,6 +287,10 @@ export function createImportState(
           format: importFile.format,
           fileCrs: importFile.fileCrs,
           mapping: importMapping,
+          // The delimiter override (M3): the data layer re-parses
+          // the same bytes with it, so the preview matches what
+          // the mapping step showed.
+          delimiter: get().importDelimiter ?? undefined,
         },
         dbInstance,
         get().actingUserId,
@@ -378,12 +344,19 @@ export function createImportState(
         get().actingUserId,
       );
       if (!result.ok) {
-        // The session stays `preview` and nothing was written (§5.2).
+        // A storage failure records the session `failed` (§5.2,
+        // M2) — a validation rejection leaves it `preview` so the
+        // user can fix and retry. Either way nothing was written.
+        // The reports are reloaded so a session the data layer
+        // just marked `failed` is visible in the reports list.
+        const message = result.errors.join("; ");
         set({
           importWorking: false,
           importProgress: null,
-          importError: result.errors.join("; "),
+          importError: message,
         });
+        await get().loadImportReports();
+        set({ importError: message });
         return;
       }
       set({
@@ -429,60 +402,6 @@ export function createImportState(
       }
       resetImportState();
       await get().loadImportReports();
-    },
-
-    adoptImportCrs: async () => {
-      const context = activeContext();
-      if (context === null) {
-        set({ importError: noActiveDatasetError() });
-        return;
-      }
-      const { importFile } = get();
-      if (importFile === null || importFile.fileCrs === "") {
-        set({ importError: "choose the file CRS first, then adopt it" });
-        return;
-      }
-      const crs = findCrsById(importFile.fileCrs);
-      if (crs === undefined) {
-        set({
-          importError: `unknown CRS "${importFile.fileCrs}" — pick one from the catalog`,
-        });
-        return;
-      }
-      set({ importWorking: true, importError: null });
-      const result = await updateDataset(
-        context.projectId,
-        context.datasetId,
-        { crs },
-        dbInstance,
-        get().actingUserId,
-      );
-      if (!result.ok) {
-        set({
-          importWorking: false,
-          importError: result.errors.join("; "),
-        });
-        return;
-      }
-      // A CRS adoption is a metadata edit: no version bump (§4.7 —
-      // `updateDataset` only bumps on `dataChanged: true`).
-      await get().refreshDatasets();
-      set({
-        importWorking: false,
-        importNeedsCrsAdoption: false,
-        importError: null,
-      });
-    },
-
-    declineImportCrs: () => {
-      const { importFile } = get();
-      set({
-        importNeedsCrsAdoption: false,
-        importError:
-          importFile === null
-            ? "this dataset has no declared CRS — importing is rejected until one is declared (FR-09)"
-            : `this dataset has no declared CRS — importing is rejected until the file CRS ${importFile.fileCrs} is declared (FR-09)`,
-      });
     },
 
     clearImport: () => {

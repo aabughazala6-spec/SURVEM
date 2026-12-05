@@ -61,6 +61,16 @@ same order of magnitude — 1k: 3.9 / 15.2 / 72.9 ms (total
 across the three runs of the second run); the 50k total moved
 by ~1%.
 
+Re-run after the P-08 fixes (same command, same machine):
+1k: 2.6 / 15.2 / 71.3 ms (total 89.1 ms); 5k: 15.8 / 54.6 /
+213.2 ms (283.6 ms); 10k: 22.6 / 93.6 / 401.0 ms (517.2 ms);
+50k: 162.1 / 587.5 / 4,056.5 ms (4,806.1 ms). The 50k total
+moved by ~1% again — the in-transaction re-checks (M1: one
+project read, one membership read, one session re-read per
+commit) add no measurable cost at volume; the 1k commit is
+still the noisiest phase (42.7–81.7 ms across the three runs
+of this run).
+
 ## Reading the numbers
 
 - **Commit dominates at volume.** At 50k it is ~84% of the

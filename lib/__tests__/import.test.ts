@@ -10,8 +10,8 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SurvemDb } from "../db";
 import { archiveDataset } from "../datasets";
+import { commitImport } from "../import-commit";
 import {
-  commitImport,
   previewImport,
   type PreviewImportInput,
 } from "../import";
@@ -103,7 +103,54 @@ describe("previewImport (§6.3)", () => {
     expect(points.value).toHaveLength(0);
   });
 
-  it("warns about an ignored column and counts warning rows", async () => {
+  it("a semicolon file with commas in text fields misdetects as comma by default and imports once overridden (M3)", async () => {
+    const { project, dataset } = await seedCrsProject(db);
+    // Semicolon rows whose text fields contain commas: the comma
+    // wins the 3-vs-3 detection tie and is detected first.
+    const text =
+      "500000;1000000;hello, world, again\n500100;1000100;foo, bar, baz\n";
+    const bytes = csvBytes(text);
+    const input: PreviewImportInput = {
+      fileName: "points.csv",
+      fileSizeBytes: bytes.byteLength,
+      bytes,
+      format: "csv",
+      fileCrs: TEST_CRS_ID,
+      mapping: {
+        code: { kind: "generated", prefix: "IMP-" },
+        easting: { by: "index", index: 0 },
+        northing: { by: "index", index: 1 },
+        ignoredColumns: [],
+      },
+    };
+    // Auto-detection reads the `;` file as `,`: the only data
+    // row's easting is not a number, so nothing is accepted.
+    const detected = await previewImport(
+      project.id,
+      dataset.id,
+      input,
+      db,
+      ADMIN_ID,
+    );
+    expect(detected.ok).toBe(true);
+    if (!detected.ok) return;
+    expect(detected.value.session.acceptedRows).toBe(0);
+    expect(detected.value.session.rejectedRows).toBe(1);
+    // With the override, the same file previews cleanly.
+    const overridden = await previewImport(
+      project.id,
+      dataset.id,
+      { ...input, delimiter: ";" },
+      db,
+      ADMIN_ID,
+    );
+    expect(overridden.ok).toBe(true);
+    if (!overridden.ok) return;
+    expect(overridden.value.session.acceptedRows).toBe(1);
+    expect(overridden.value.points[0].code).toBe("IMP-0001");
+  });
+
+  it("warns about an ignored column as a session-level warning, not a warning row (P-08 m4)", async () => {
     const { project, dataset } = await seedCrsProject(db);
     const result = await previewCsv(
       project.id,
@@ -115,7 +162,9 @@ describe("previewImport (§6.3)", () => {
     expect(result.value.warnings).toEqual([
       'column "junk" was ignored (§4.2)',
     ]);
-    expect(result.value.session.warningRows).toBe(1);
+    // The ignored column is a session-level warning only — no
+    // row-level warning exists here, so warningRows is 0.
+    expect(result.value.session.warningRows).toBe(0);
   });
 
   it("rejects rows whose code already exists (case-insensitive)", async () => {

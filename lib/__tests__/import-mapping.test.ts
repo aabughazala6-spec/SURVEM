@@ -405,7 +405,7 @@ describe("mapRowsToPoints (§4.3)", () => {
     ]);
   });
 
-  it("counts warning rows for empty descriptions and ignored columns", async () => {
+  it("counts warning rows for empty descriptions only — ignored columns are session-level warnings (P-08 m4)", async () => {
     const mapping = baseMapping();
     mapping.description = { by: "header", name: "desc" };
     mapping.ignoredColumns = [{ by: "header", name: "junk" }];
@@ -422,7 +422,9 @@ describe("mapRowsToPoints (§4.3)", () => {
       ),
     );
     expect(result.points).toHaveLength(2);
-    expect(result.warningRows).toBe(2);
+    // Only the first row warns (empty description). The ignored
+    // column is a session-level warning, not a per-row one.
+    expect(result.warningRows).toBe(1);
     expect(result.warnings).toEqual(['column "junk" was ignored (§4.2)']);
   });
 });

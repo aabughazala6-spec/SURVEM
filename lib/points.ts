@@ -164,6 +164,10 @@ async function createPointImpl(
     "rw",
     dbInstance.points,
     dbInstance.datasets,
+    // `projects` is in scope because `openDatasetForWrite` re-reads
+    // it for the in-transaction freeze check (PS-03 §5.1.6, P-08 M1):
+    // a table read inside a Dexie transaction must be in scope.
+    dbInstance.projects,
     async () => {
       const dataset = await openDatasetForWrite(
         dbInstance,
@@ -190,7 +194,12 @@ async function createPointImpl(
         changeNote,
         stamp,
       );
-      if (!bumped.ok) return bumped;
+      // Structural atomicity (P-08 m1): a returned error value would
+      // COMMIT the transaction with the point already added — throw
+      // so the write rolls back with the bump failure. Unreachable
+      // in practice (the dataset was just re-read in this same
+      // transaction), but the guarantee must not rest on that.
+      if (!bumped.ok) throw new Error(bumped.errors.join("; "));
       return validated;
     },
   );
@@ -391,6 +400,9 @@ async function updatePointImpl(
     "rw",
     dbInstance.points,
     dbInstance.datasets,
+    // `projects` is in scope because `openDatasetForWrite` re-reads
+    // it for the in-transaction freeze check (PS-03 §5.1.6, P-08 M1).
+    dbInstance.projects,
     async () => {
       const dataset = await openDatasetForWrite(
         dbInstance,
@@ -418,7 +430,11 @@ async function updatePointImpl(
         changeNote,
         stamp,
       );
-      if (!bumped.ok) return bumped;
+      // Structural atomicity (P-08 m1): throw, don't return — a
+      // returned error value would commit the transaction with the
+      // point already written. Unreachable in practice (the dataset
+      // was just re-read in this same transaction).
+      if (!bumped.ok) throw new Error(bumped.errors.join("; "));
       return validated;
     },
   );

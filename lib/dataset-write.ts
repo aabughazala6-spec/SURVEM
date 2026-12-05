@@ -165,24 +165,53 @@ export async function listDatasetRecords<T extends DatasetScopedRecord>(
 }
 
 /**
- * In-transaction dataset re-read with the CRS checks (FR-09 / D-06).
- * Call at the START of a point-write transaction: the returned
- * dataset is the authoritative record, and the CRS equality is
- * checked against it — a CRS change concurrent with the write cannot
- * slip past the pre-transaction check. `expectedCrs` is the CRS id
- * the write requires.
+ * In-transaction dataset re-read with the CRS and freeze checks
+ * (FR-09 / D-06, F-03 / F-08). Call at the START of a point-write
+ * transaction: the returned dataset is the authoritative record,
+ * and the CRS equality is checked against it — a CRS change
+ * concurrent with the write cannot slip past the pre-transaction
+ * check. `expectedCrs` is the CRS id the write requires.
+ *
+ * The archived checks live HERE, not only in the pre-transaction
+ * `requireDatasetWritable` gate (PS-03 §5.1.6, P-08 M1): the dataset
+ * or project may have been archived after that gate passed, and the
+ * write must not land in an archived dataset. `recordNoun` names
+ * the records in the archived-dataset message ("points" /
+ * "observations") — the same wording the pre-transaction gate uses,
+ * so the two checks are indistinguishable to the caller.
  */
 export async function openDatasetForWrite(
   dbInstance: SurvemDb,
   projectId: string,
   datasetId: string,
   expectedCrs: string,
+  recordNoun: "points" | "observations" = "points",
 ): Promise<ValidationResult<Dataset>> {
   const dataset = await dbInstance.datasets.get(datasetId);
   if (dataset === undefined) {
     return {
       ok: false,
       errors: [datasetNotFoundError(projectId, datasetId)],
+    };
+  }
+  // Freeze re-check, inside the transaction (PS-03 §5.1.6): the
+  // project check first, then the dataset — the same order as the
+  // pre-transaction gate in `requireDatasetWritable`.
+  const project = await dbInstance.projects.get(projectId);
+  if (project !== undefined && project.status === "archived") {
+    return {
+      ok: false,
+      errors: [
+        "project is archived — unarchive the project before changing its datasets (FR-03)",
+      ],
+    };
+  }
+  if (dataset.status === "archived") {
+    return {
+      ok: false,
+      errors: [
+        `dataset is archived — unarchive it before changing its ${recordNoun} (F-08)`,
+      ],
     };
   }
   if (dataset.crs === undefined) {

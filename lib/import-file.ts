@@ -19,6 +19,7 @@ import { detectMapping, suggestXyzMapping } from "./import-mapping";
 import {
   MAX_IMPORT_FILE_BYTES,
   parseImportFile,
+  type ImportDelimiter,
 } from "./import-parse";
 import type {
   ImportFormat,
@@ -26,6 +27,9 @@ import type {
   ImportPickedFile,
 } from "./import-types";
 import { failure, success, type ValidationResult } from "./validation";
+
+/** Data rows shown in the mapping step's sample table (m3). */
+const SAMPLE_ROW_COUNT = 5;
 
 /** What the wizard holds for a picked file (bytes + parse result). */
 export interface PickedImportFile {
@@ -38,6 +42,19 @@ export interface PickedImportFile {
   rowCount: number;
   /** The suggested mapping (auto-detected, user-correctable). */
   mapping: ImportMapping;
+  /**
+   * The delimiter the parse actually used (the override when one
+   * was given, else the auto-detected one). Null when no
+   * single-character delimiter applies (XYZ, or TXT split on
+   * whitespace).
+   */
+  delimiter: string | null;
+  /**
+   * The first few data rows, for the mapping step's sample table
+   * (m3): a headerless file shows them so the user can check the
+   * positional mapping against real values before preview.
+   */
+  sampleRows: readonly (readonly string[])[];
 }
 
 /** Format from a file extension (D-13: tabular formats only). */
@@ -70,12 +87,38 @@ function positionalMapping(fieldCount: number): ImportMapping {
 }
 
 /**
+ * The mapping suggestion for a parsed file: header detection for
+ * delimited files with a header, positional otherwise (§4.2,
+ * §4.5). XYZ's shape is the mapping (suggestXyzMapping); a first
+ * row with neither 3 nor 4 fields falls back to the 3-field shape
+ * and the wrong-count rows are rejected in the preview. Shared by
+ * `readPickedFile` and `reparseWithDelimiter`.
+ */
+function suggestMapping(
+  format: ImportFormat,
+  headers: string[] | null,
+  rows: string[][],
+): ImportMapping {
+  const fieldCount =
+    headers !== null ? headers.length : rows[0].length;
+  return headers !== null
+    ? detectMapping(headers).mapping
+    : format === "xyz"
+      ? suggestXyzMapping(rows[0].length === 4 ? 4 : 3)
+      : positionalMapping(fieldCount);
+}
+
+/**
  * Read a picked file and suggest its mapping. The size is checked
  * before reading (D-21); an unknown extension, an unreadable file,
  * or a file-level parse failure returns an error with no file held.
+ * Auto-detects the delimiter; `delimiter` overrides it (M3, §4.5 —
+ * the wizard passes the user's choice, auto-detection when
+ * omitted).
  */
 export async function readPickedFile(
   file: File,
+  delimiter?: ImportDelimiter,
 ): Promise<ValidationResult<PickedImportFile>> {
   const format = formatFromFileName(file.name);
   if (format === null) {
@@ -101,23 +144,13 @@ export async function readPickedFile(
   const parsed = parseImportFile(
     { fileName: file.name, fileSizeBytes: file.size, bytes },
     format,
+    delimiter,
   );
   if (!parsed.ok) {
     return parsed;
   }
   const { headers, rows } = parsed.value;
   const fieldCount = headers !== null ? headers.length : rows[0].length;
-  // The mapping suggestion: header detection for delimited files
-  // with a header, positional otherwise (§4.2, §4.5). XYZ's shape
-  // is the mapping (suggestXyzMapping); a first row with neither 3
-  // nor 4 fields falls back to the 3-field shape and the wrong-count
-  // rows are rejected in the preview.
-  const mapping =
-    headers !== null
-      ? detectMapping(headers).mapping
-      : format === "xyz"
-        ? suggestXyzMapping(rows[0].length === 4 ? 4 : 3)
-        : positionalMapping(fieldCount);
   return success({
     file: {
       fileName: file.name,
@@ -130,6 +163,44 @@ export async function readPickedFile(
     headers,
     fieldCount,
     rowCount: rows.length,
-    mapping,
+    mapping: suggestMapping(format, headers, rows),
+    delimiter: parsed.value.delimiter,
+    sampleRows: rows.slice(0, SAMPLE_ROW_COUNT),
+  });
+}
+
+/**
+ * Re-parses a picked file with a different delimiter override
+ * (M3): the stored bytes are parsed again, so the user can correct
+ * a misdetection without re-picking the file. `delimiter` null
+ * means "auto-detect". The file info — name, bytes, format, the
+ * CRS the user already declared — is carried over unchanged.
+ */
+export function reparseWithDelimiter(
+  picked: PickedImportFile,
+  delimiter: ImportDelimiter | null,
+): ValidationResult<PickedImportFile> {
+  const parsed = parseImportFile(
+    {
+      fileName: picked.file.fileName,
+      fileSizeBytes: picked.file.fileSizeBytes,
+      bytes: picked.file.bytes,
+    },
+    picked.file.format,
+    delimiter ?? undefined,
+  );
+  if (!parsed.ok) {
+    return parsed;
+  }
+  const { headers, rows } = parsed.value;
+  const fieldCount = headers !== null ? headers.length : rows[0].length;
+  return success({
+    file: picked.file,
+    headers,
+    fieldCount,
+    rowCount: rows.length,
+    mapping: suggestMapping(picked.file.format, headers, rows),
+    delimiter: parsed.value.delimiter,
+    sampleRows: rows.slice(0, SAMPLE_ROW_COUNT),
   });
 }

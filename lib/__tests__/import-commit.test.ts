@@ -8,12 +8,14 @@
  */
 import "fake-indexeddb/auto";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SurvemDb } from "../db";
 import { archiveDataset, getDatasetById } from "../datasets";
-import { commitImport, previewImport } from "../import";
+import { commitImport } from "../import-commit";
+import { previewImport } from "../import";
 import { getImport } from "../import-reports";
 import { detectMapping } from "../import-mapping";
+import { removeMember } from "../memberships";
 import { TEST_CRS_ID, createTestDb, destroyTestDb, makePoint } from "./db-helpers";
 import {
   ADMIN_ID,
@@ -41,7 +43,12 @@ function csvBytes(text: string): ArrayBuffer {
   );
 }
 
-async function previewCsv(projectId: string, datasetId: string, text: string) {
+async function previewCsv(
+  projectId: string,
+  datasetId: string,
+  text: string,
+  actor: string = ADMIN_ID,
+) {
   const bytes = csvBytes(text);
   const { mapping } = detectMapping(["code", "easting", "northing"]);
   return previewImport(
@@ -56,7 +63,7 @@ async function previewCsv(projectId: string, datasetId: string, text: string) {
       mapping,
     },
     db,
-    ADMIN_ID,
+    actor,
   );
 }
 
@@ -296,5 +303,234 @@ describe("commitImport (§6.3, §5.2)", () => {
     );
     expect(engineer.ok).toBe(true);
     expect(await pointCount(project.id, dataset.id)).toBe(2);
+  });
+});
+
+describe("commitImport in-transaction re-checks (P-08 M1, m1, m2)", () => {
+  it("rejects a commit when the dataset is archived between the gates and the transaction (M1)", async () => {
+    const { project, dataset } = await seedCrsProject(db);
+    const preview = await previewCsv(project.id, dataset.id, TWO_ROWS);
+    expect(preview.ok).toBe(true);
+    if (!preview.ok) return;
+    const before = await datasetVersion(project.id, dataset.id);
+    const sessionId = preview.value.session.id;
+
+    // The archive lands AFTER the pre-transaction gates and BEFORE
+    // the transaction: the mocked `imports.get` is the first read
+    // after the gates in `commitImportImpl`, so archiving inside
+    // it puts the race exactly in the window M1 closes. The
+    // dataset is active when the gates run, so only the
+    // in-transaction re-check inside `openDatasetForWrite` can
+    // reject this commit.
+    const originalGet = db.imports.get.bind(db.imports);
+    const getSpy = vi.spyOn(db.imports, "get").mockImplementationOnce(
+      (async (key: string) => {
+        const archived = await archiveDataset(
+          project.id,
+          dataset.id,
+          db,
+          ADMIN_ID,
+        );
+        expect(archived.ok).toBe(true);
+        return originalGet(key);
+        // Dexie's `get` returns a PromiseExtended; the plain
+        // Promise this mock returns needs the cast.
+      }) as typeof db.imports.get,
+    );
+    try {
+      const committed = await commitImport(
+        project.id,
+        dataset.id,
+        sessionId,
+        preview.value.points,
+        db,
+        ADMIN_ID,
+      );
+      expect(committed.ok).toBe(false);
+      if (committed.ok) return;
+      expect(committed.errors.join(" ")).toMatch(/dataset is archived/);
+    } finally {
+      getSpy.mockRestore();
+    }
+    expect(await pointCount(project.id, dataset.id)).toBe(0);
+    expect(await datasetVersion(project.id, dataset.id)).toBe(before);
+    const session = await getImport(
+      project.id,
+      dataset.id,
+      sessionId,
+      db,
+      ADMIN_ID,
+    );
+    expect(session.ok).toBe(true);
+    if (!session.ok) return;
+    expect(session.value.status).toBe("preview");
+  });
+
+  it("rejects a commit when the actor is removed between the gates and the transaction (M1)", async () => {
+    const { project, dataset } = await seedCrsProject(db);
+    // Preview as the engineer: engineers may import, and the
+    // engineer can be removed (unlike the sole admin).
+    const preview = await previewCsv(
+      project.id,
+      dataset.id,
+      TWO_ROWS,
+      ENGINEER_ID,
+    );
+    expect(preview.ok).toBe(true);
+    if (!preview.ok) return;
+    const before = await datasetVersion(project.id, dataset.id);
+    const sessionId = preview.value.session.id;
+
+    // Same window as above: the removal lands inside the mocked
+    // `imports.get`, after the gates and before the transaction.
+    const originalGet = db.imports.get.bind(db.imports);
+    const getSpy = vi.spyOn(db.imports, "get").mockImplementationOnce(
+      (async (key: string) => {
+        const removed = await removeMember(
+          project.id,
+          ENGINEER_ID,
+          db,
+          ADMIN_ID,
+        );
+        expect(removed.ok).toBe(true);
+        return originalGet(key);
+        // Dexie's `get` returns a PromiseExtended; the plain
+        // Promise this mock returns needs the cast.
+      }) as typeof db.imports.get,
+    );
+    try {
+      const committed = await commitImport(
+        project.id,
+        dataset.id,
+        sessionId,
+        preview.value.points,
+        db,
+        ENGINEER_ID,
+      );
+      expect(committed.ok).toBe(false);
+      if (committed.ok) return;
+      // A non-member gets exactly the dataset not-found error.
+      expect(committed.errors.join(" ")).toMatch(
+        /dataset .* not found in project/,
+      );
+    } finally {
+      getSpy.mockRestore();
+    }
+    expect(await pointCount(project.id, dataset.id)).toBe(0);
+    expect(await datasetVersion(project.id, dataset.id)).toBe(before);
+    // Read back as the admin: the engineer is no longer a member.
+    const session = await getImport(
+      project.id,
+      dataset.id,
+      sessionId,
+      db,
+      ADMIN_ID,
+    );
+    expect(session.ok).toBe(true);
+    if (!session.ok) return;
+    expect(session.value.status).toBe("preview");
+  });
+
+  it("a version-bump failure rolls the whole commit back — points do not land without a bump (m1)", async () => {
+    const { project, dataset } = await seedCrsProject(db);
+    const preview = await previewCsv(project.id, dataset.id, TWO_ROWS);
+    expect(preview.ok).toBe(true);
+    if (!preview.ok) return;
+    const before = await datasetVersion(project.id, dataset.id);
+    const sessionId = preview.value.session.id;
+
+    // The first datasets.put inside the commit transaction is the
+    // version bump (after bulkAdd): failing it must abort the
+    // transaction — a returned error value would have committed
+    // the points without a bump.
+    const putSpy = vi
+      .spyOn(db.datasets, "put")
+      .mockRejectedValueOnce(new Error("simulated bump failure"));
+    try {
+      const committed = await commitImport(
+        project.id,
+        dataset.id,
+        sessionId,
+        preview.value.points,
+        db,
+        ADMIN_ID,
+      );
+      expect(putSpy).toHaveBeenCalled();
+      expect(committed.ok).toBe(false);
+      if (committed.ok) return;
+      expect(committed.errors.join(" ")).toContain(
+        "could not complete commitImport",
+      );
+      expect(committed.errors.join(" ")).toContain(
+        "simulated bump failure",
+      );
+    } finally {
+      putSpy.mockRestore();
+    }
+    expect(await pointCount(project.id, dataset.id)).toBe(0);
+    expect(await datasetVersion(project.id, dataset.id)).toBe(before);
+    // The aborted transaction records the session failed (M2).
+    const session = await getImport(
+      project.id,
+      dataset.id,
+      sessionId,
+      db,
+      ADMIN_ID,
+    );
+    expect(session.ok).toBe(true);
+    if (!session.ok) return;
+    expect(session.value.status).toBe("failed");
+  });
+
+  it("concurrent double-commit of the same session: exactly one succeeds, one bump, a clear already-committed error (m2)", async () => {
+    const { project, dataset } = await seedCrsProject(db);
+    const preview = await previewCsv(project.id, dataset.id, TWO_ROWS);
+    expect(preview.ok).toBe(true);
+    if (!preview.ok) return;
+    const before = await datasetVersion(project.id, dataset.id);
+    const sessionId = preview.value.session.id;
+
+    const [first, second] = await Promise.all([
+      commitImport(
+        project.id,
+        dataset.id,
+        sessionId,
+        preview.value.points,
+        db,
+        ADMIN_ID,
+      ),
+      commitImport(
+        project.id,
+        dataset.id,
+        sessionId,
+        preview.value.points,
+        db,
+        ADMIN_ID,
+      ),
+    ]);
+    const succeeded = [first, second].filter((result) => result.ok);
+    const failed = [first, second].filter((result) => !result.ok);
+    expect(succeeded).toHaveLength(1);
+    expect(failed).toHaveLength(1);
+    if (!failed[0].ok) {
+      // Either the pre-transaction status check or the
+      // in-transaction session re-read rejects the loser — both
+      // wordings are clear, never the generic storage error.
+      expect(failed[0].errors.join(" ")).toMatch(
+        /already committed|only a preview session can be committed/,
+      );
+    }
+    expect(await pointCount(project.id, dataset.id)).toBe(2);
+    expect(await datasetVersion(project.id, dataset.id)).toBe(before + 1);
+    const session = await getImport(
+      project.id,
+      dataset.id,
+      sessionId,
+      db,
+      ADMIN_ID,
+    );
+    expect(session.ok).toBe(true);
+    if (!session.ok) return;
+    expect(session.value.status).toBe("committed");
   });
 });

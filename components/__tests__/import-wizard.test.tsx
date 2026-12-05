@@ -93,6 +93,13 @@ async function goToMapping() {
 }
 
 async function runPreview() {
+  // Headerless files (XYZ, positional CSV) need the m3
+  // confirmation — check the sample rows, then confirm — before
+  // Run preview is enabled.
+  const confirm = screen.queryByRole("checkbox", {
+    name: /I checked the sample rows/,
+  });
+  if (confirm !== null) fireEvent.click(confirm);
   fireEvent.click(screen.getByRole("button", { name: "Run preview" }));
   await screen.findByRole("heading", { name: "Step 3 of 4: Preview" });
 }
@@ -376,5 +383,56 @@ describe("ImportWizard (PS-03 P-05)", () => {
     // No jest-dom matchers are installed: check the property directly.
     expect((start as HTMLButtonElement).disabled).toBe(true);
     await screen.findByText(/Imports are frozen/);
+  });
+
+  it("shows the detected delimiter and lets the user override it (M3)", async () => {
+    const { project, dataset } = await seedWorkspace();
+    await selectWorkspace(project.id, dataset.id);
+    render(<ImportWizard />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Start import" }),
+    );
+    await pickFile(
+      "500000;1000000;hello, world, again\n500100;1000100;foo, bar, baz\n",
+    );
+    await screen.findByText("points.csv — 1 data rows");
+    // Auto-detection misdetects the semicolon file as comma.
+    await screen.findByText("Detected delimiter: Comma (,)");
+    fireEvent.change(screen.getByLabelText("Delimiter"), {
+      target: { value: ";" },
+    });
+    await screen.findByText("Detected delimiter: Semicolon (;)");
+    await pickCrs();
+    await goToMapping();
+    // The mapping step now offers the semicolon parse's headers.
+    const easting = screen.getByLabelText(/Easting/) as HTMLSelectElement;
+    expect(
+      Array.from(easting.options).map((option) => option.textContent),
+    ).toContain("hello, world, again");
+  });
+
+  it("requires confirming the positional mapping of a headerless file before preview (m3)", async () => {
+    const { project, dataset } = await seedWorkspace();
+    await selectWorkspace(project.id, dataset.id);
+    render(<ImportWizard />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Start import" }),
+    );
+    await pickFile("500000,1000000\n500100,1000100\n");
+    await screen.findByText("points.csv — 2 data rows");
+    await pickCrs();
+    await goToMapping();
+    // The sample table shows the first data rows.
+    await screen.findByText(/No header row — the mapping is positional/);
+    await screen.findByText("500000");
+    // Run preview is disabled until the mapping is confirmed.
+    const runPreviewButton = screen.getByRole("button", {
+      name: "Run preview",
+    }) as HTMLButtonElement;
+    expect(runPreviewButton.disabled).toBe(true);
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: /I checked the sample rows/ }),
+    );
+    expect(runPreviewButton.disabled).toBe(false);
   });
 });

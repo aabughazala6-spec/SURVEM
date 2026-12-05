@@ -28,7 +28,8 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SurvemDb } from "../db";
 import { getDatasetById } from "../datasets";
-import { commitImport, previewImport } from "../import";
+import { commitImport } from "../import-commit";
+import { previewImport } from "../import";
 import { detectMapping } from "../import-mapping";
 import { getImport, listImports } from "../import-reports";
 import { TEST_CRS, TEST_CRS_ID, createTestDb, destroyTestDb } from "./db-helpers";
@@ -235,7 +236,7 @@ describe("import acceptance (P-07, §8)", () => {
     expect(await datasetVersion(project.id, dataset.id)).toBe(2);
   });
 
-  it("connection loss during commit: a Result error, zero partial points, zero bump, session stays preview", async () => {
+  it("connection loss during commit: a Result error, zero partial points, zero bump, session is failed (§5.2, P-08 M2)", async () => {
     const { project, dataset } = await seedCrsProject(db);
     const previewed = await previewCsv(project.id, dataset.id, TWO_ROWS);
     expect(previewed.ok).toBe(true);
@@ -275,6 +276,10 @@ describe("import acceptance (P-07, §8)", () => {
     const session = await getImport(project.id, dataset.id, sessionId, db, ADMIN_ID);
     expect(session.ok).toBe(true);
     if (!session.ok) return;
-    expect(session.value.status).toBe("preview");
+    // P-08 M2 (§5.2): a commit whose transaction aborts on a
+    // storage error records the session `failed` — the old
+    // expectation ("stays preview") was the deviation this fix
+    // corrects, so the assertion changed with the behavior.
+    expect(session.value.status).toBe("failed");
   });
 });

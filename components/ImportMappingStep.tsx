@@ -12,6 +12,12 @@
  * required mapping must be complete before preview (§4.2). A
  * mapping that fails here never reaches the data layer, and no
  * session is recorded for it.
+ *
+ * A headerless file shows its first data rows as a sample table
+ * and requires the user to confirm the positional mapping before
+ * the preview runs (P-08 m3): the positional default (E=col0,
+ * N=col1, Z=col2) is silent acceptance otherwise, and a numeric
+ * code in the first column can look like an easting.
  */
 
 "use client";
@@ -53,12 +59,16 @@ function refLabel(ref: ImportColumnRef): string {
 export default function ImportMappingStep() {
   const headers = useSurvemStore((s) => s.importHeaders);
   const fieldCount = useSurvemStore((s) => s.importFieldCount);
+  const sampleRows = useSurvemStore((s) => s.importSampleRows);
   const mapping = useSurvemStore((s) => s.importMapping);
   const working = useSurvemStore((s) => s.importWorking);
   const setImportMapping = useSurvemStore((s) => s.setImportMapping);
   const setImportStep = useSurvemStore((s) => s.setImportStep);
   const runImportPreview = useSurvemStore((s) => s.runImportPreview);
   const [localError, setLocalError] = useState<string | null>(null);
+  // m3: the user must confirm the positional mapping of a
+  // headerless file against the sample rows before preview.
+  const [positionalConfirmed, setPositionalConfirmed] = useState(false);
 
   if (mapping === null) {
     return <p className="mt-4 text-neutral-400">No mapping to edit.</p>;
@@ -378,6 +388,61 @@ export default function ImportMappingStep() {
         </p>
       )}
 
+      {headers === null && (
+        <div className="mt-4 rounded border border-neutral-700 p-3">
+          <p className="text-sm font-medium text-neutral-300">
+            No header row — the mapping is positional. Check the
+            sample rows below, then confirm the column order before
+            running the preview.
+          </p>
+          <p className="mt-1 text-sm text-neutral-400">
+            A numeric code in the first column can look like an
+            easting: if the first column is a code, map it as the
+            code column (or reject rows without a code) and do not
+            leave it as easting.
+          </p>
+          <table className="mt-2 w-full text-left text-sm">
+            <thead>
+              <tr>
+                {Array.from({ length: fieldCount }, (_, index) => (
+                  <th
+                    key={index}
+                    className="px-2 py-1 font-medium text-neutral-300"
+                  >
+                    Column {index + 1}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {sampleRows.map((row, rowIndex) => (
+                <tr key={rowIndex}>
+                  {Array.from({ length: fieldCount }, (_, cellIndex) => (
+                    <td
+                      key={cellIndex}
+                      className="px-2 py-1 text-neutral-400"
+                    >
+                      {row[cellIndex] ?? ""}
+                    </td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <label className="mt-2 block text-sm">
+            <input
+              type="checkbox"
+              checked={positionalConfirmed}
+              onChange={(event) =>
+                setPositionalConfirmed(event.target.checked)
+              }
+            />{" "}
+            I checked the sample rows — the columns are mapped
+            correctly
+          </label>
+        </div>
+      )}
+
       {localError !== null && (
         <p role="alert" className="mt-4 text-sm text-red-400">
           {localError}
@@ -396,7 +461,7 @@ export default function ImportMappingStep() {
         <button
           type="button"
           className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
-          disabled={working}
+          disabled={working || (headers === null && !positionalConfirmed)}
           onClick={runPreview}
         >
           {working ? "Running preview…" : "Run preview"}

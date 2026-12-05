@@ -58,10 +58,18 @@ import { db, type SurvemDb } from "./db";
 import { getDatasetById, listDatasets } from "./datasets";
 import { LOCAL_USER_ID } from "./local-user";
 import {
+  createImportCrsState,
+  type ImportCrsStateActions,
+} from "./import-crs-store";
+import {
   createImportState,
   initialImportData,
   type ImportState,
 } from "./import-store";
+import {
+  createImportFileState,
+  type ImportFileStateActions,
+} from "./import-file-store";
 import {
   createImportReportsState,
   type ImportReportsStateActions,
@@ -105,6 +113,8 @@ export interface SurvemState
   extends SurvemStateData,
     PointsState,
     ImportState,
+    ImportCrsStateActions,
+    ImportFileStateActions,
     ImportReportsStateActions {
   /** Load all projects into `projects`. */
   loadProjects: () => Promise<void>;
@@ -228,6 +238,8 @@ export function createSurvemStore(
         ...initialImportData(),
         ...createPointsState(dbInstance, set, get),
         ...createImportState(dbInstance, set, get),
+        ...createImportCrsState(dbInstance, set, get),
+        ...createImportFileState(set, get),
         ...createImportReportsState(dbInstance, set, get),
 
         loadProjects: async () => {

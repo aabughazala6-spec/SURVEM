@@ -3,10 +3,10 @@
  *
  * Lives in the dataset workspace (no separate import route — an
  * import without an explicit `datasetId` is forbidden, §6.1).
- * Four steps: (1) file pick + file CRS declaration, (2) column
- * mapping, (3) preview, (4) report. The section also lists the
- * dataset's past import sessions for every member (§6.5: Field
- * reads reports, Admin/Engineer may import).
+ * Four steps: (1) file pick + delimiter override + file CRS
+ * declaration, (2) column mapping, (3) preview, (4) report. The
+ * section also lists the dataset's past import sessions for every
+ * member (§6.5: Field reads reports, Admin/Engineer may import).
  *
  * Role gating is display-only: the data layer is the real guard
  * (a Field member's preview/commit fails there, a non-member gets
@@ -23,6 +23,7 @@
 
 import { useEffect } from "react";
 import { CRS_CATALOG, crsLabel } from "../lib/crs";
+import { IMPORT_DELIMITERS, type ImportDelimiter } from "../lib/import-parse";
 import { canStartImport } from "../lib/import-store";
 import {
   selectActiveDataset,
@@ -31,6 +32,22 @@ import {
 import ImportMappingStep from "./ImportMappingStep";
 import ImportPreviewStep from "./ImportPreviewStep";
 import ImportReportView from "./ImportReportView";
+
+/** Display label for a delimiter (null = whitespace, XYZ/TXT). */
+function delimiterLabel(delimiter: string | null): string {
+  switch (delimiter) {
+    case ",":
+      return "Comma (,)";
+    case ";":
+      return "Semicolon (;)";
+    case "\t":
+      return "Tab";
+    case "|":
+      return "Pipe (|)";
+    default:
+      return "Whitespace";
+  }
+}
 
 export default function ImportWizard({
   disabled = false,
@@ -58,6 +75,11 @@ export default function ImportWizard({
   const closeImportWizard = useSurvemStore((s) => s.closeImportWizard);
   const pickImportFile = useSurvemStore((s) => s.pickImportFile);
   const setImportFileCrs = useSurvemStore((s) => s.setImportFileCrs);
+  const importDelimiter = useSurvemStore((s) => s.importDelimiter);
+  const importDetectedDelimiter = useSurvemStore(
+    (s) => s.importDetectedDelimiter,
+  );
+  const setImportDelimiter = useSurvemStore((s) => s.setImportDelimiter);
   const goToImportMapping = useSurvemStore((s) => s.goToImportMapping);
   const adoptImportCrs = useSurvemStore((s) => s.adoptImportCrs);
   const declineImportCrs = useSurvemStore((s) => s.declineImportCrs);
@@ -236,6 +258,51 @@ export default function ImportWizard({
           {importFile !== null && (
             <p className="mt-1 text-sm text-neutral-400">
               {importFile.fileName} — {importRowCount} data rows
+            </p>
+          )}
+          {importFile !== null && importFile.format !== "xyz" && (
+            <>
+              <p className="mt-1 text-sm text-neutral-400">
+                Detected delimiter:{" "}
+                {delimiterLabel(importDetectedDelimiter)}
+              </p>
+              <label
+                className="mt-3 block text-sm font-medium text-neutral-300"
+                htmlFor="import-delimiter"
+              >
+                Delimiter
+              </label>
+              <select
+                id="import-delimiter"
+                className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+                value={importDelimiter ?? ""}
+                disabled={importWorking}
+                onChange={(event) =>
+                  void setImportDelimiter(
+                    event.target.value === ""
+                      ? null
+                      : (event.target.value as ImportDelimiter),
+                  )
+                }
+              >
+                <option value="">Auto-detect</option>
+                {IMPORT_DELIMITERS.map((delimiter) => (
+                  <option key={delimiter} value={delimiter}>
+                    {delimiterLabel(delimiter)}
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1 text-sm text-neutral-400">
+                Override the delimiter when the file was misdetected —
+                for example a semicolon file whose text fields contain
+                commas (§4.5). The file is re-read with the chosen
+                delimiter before the mapping step.
+              </p>
+            </>
+          )}
+          {importFile !== null && importFile.format === "xyz" && (
+            <p className="mt-1 text-sm text-neutral-400">
+              XYZ files are whitespace-delimited (§4.5).
             </p>
           )}
           <label

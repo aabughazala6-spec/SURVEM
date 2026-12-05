@@ -182,7 +182,12 @@ async function createObservationImpl(
         changeNote,
         stamp,
       );
-      if (!bumped.ok) return bumped;
+      // Structural atomicity (P-08 m1): throw, don't return — a
+      // returned error value would commit the transaction with the
+      // observation already written. Unreachable in practice (the
+      // dataset was just re-read by the pre-transaction gate in this
+      // same serialized flow).
+      if (!bumped.ok) throw new Error(bumped.errors.join("; "));
       return validated;
     },
   );
@@ -400,7 +405,9 @@ async function setObservationStatus(
         note,
         stamp,
       );
-      if (!bumped.ok) return bumped;
+      // Structural atomicity (P-08 m1): throw, don't return — see
+      // createObservation above.
+      if (!bumped.ok) throw new Error(bumped.errors.join("; "));
       return { ok: true, value: updated };
     },
   );
