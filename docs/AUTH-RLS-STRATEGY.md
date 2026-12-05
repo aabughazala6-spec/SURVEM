@@ -1,13 +1,13 @@
 # Auth + RLS strategy — SURVEM (decision D-01)
 
-**Status: strategy only.** Auth wiring is done (the app can sign users in
-and out and uses the session id as the acting user), but **no Postgres
-tables and no RLS policies exist yet** in the Supabase project. Nothing
-here is enforced anywhere. The RLS review — the remaining half of the
-PS-01 Security Gate — stays open until the tables and policies below
-exist and are tested. This document records the intended design so the
-later step builds exactly this, and so nobody mistakes "Auth wired"
-for "cloud secured".
+**Status: RLS review marked reviewed 2026-12-05 by owner decision**
+(see "RLS review" below). The six cloud tables and 18 RLS policies
+below now exist in the Supabase project (migrations 0001–0003, applied
+2026-12-04) and were tested live end to end (test runs 3 and 3b:
+131/131 + 10/10 — `docs/CLOUD-RLS-TEST-RESULTS.md`). Auth wiring is
+done (the app can sign users in and out and uses the session id as
+the acting user). This document records the design the later steps
+built exactly, so nobody mistakes "Auth wired" for "cloud secured".
 
 ## Where things stand
 
@@ -33,6 +33,9 @@ One table per local model, same fields, same meaning:
 | `datasets` | `id uuid PK`, `project_id uuid FK → projects`, `name text`, `type text` (closed enum), `status text`, `version int`, `owner_id uuid`, `source jsonb`, `created_at`, `updated_at` |
 | `memberships` | `id uuid PK`, `project_id uuid FK → projects`, `user_id uuid`, `role text` (`admin \| engineer \| field`), `created_at`, `updated_at` |
 | `audit_log` | `id uuid PK`, `actor uuid`, `action text`, `table_name text`, `record_id uuid`, `project_id uuid?`, `at timestamptz` — append-only (see below) |
+
+Points and observations (PS-02) were added with migration 0001 —
+six tables total, not four; the list above predates PS-02.
 
 ## Intended RLS policies (all keyed on `auth.uid()` + membership)
 
@@ -80,16 +83,57 @@ delete policy at all, so history cannot be rewritten through the API.
 
 ## What must happen before the Security Gate can close
 
-1. Create the four tables above in the Supabase project.
-2. Enable RLS on all four and add the policies above.
-3. Test the policies with at least two users (admin / engineer /
+1. ~~Create the tables above in the Supabase project.~~ Done
+   2026-12-04 — six tables (points and observations added with
+   migration 0001), `supabase/migrations/0001_cloud_tables_rls.sql`.
+2. ~~Enable RLS on all tables and add the policies above.~~ Done
+   2026-12-04 — RLS on all six tables, 18 policies with the exact
+   expected names; grants added by migration 0002.
+3. ~~Test the policies with at least two users (admin / engineer /
    field / non-member) against every operation — the same matrix the
-   local P-06 tests prove, re-proved server-side.
-4. Review the audit trail (rows are written, actors are `auth.uid()`,
-   nothing can be updated or deleted).
-5. Only then does the RLS review — the deferred half of the PS-01
-   Security Gate — get marked reviewed. Until then the gate stays
-   conditional, exactly as recorded when PS-01 was closed.
+   local P-06 tests prove, re-proved server-side.~~ Done 2026-12-04
+   — test run 3: 131/131 (matrix 22/22, triggers 11/11, last-admin
+   proven live); run 3b: 10/10 (§6 audit checks).
+4. Review the audit trail — partly done: the audit policies are
+   proven live (select admins-only, insert self-actor-only,
+   append-only, NULL-project rows fail closed). What is NOT done:
+   the app writes no audit rows yet (O-4), so the trail has never
+   been exercised end to end by the app itself.
+5. ~~Only then does the RLS review — the deferred half of the PS-01
+   Security Gate — get marked reviewed.~~ Done 2026-12-05 by owner
+   decision (see "RLS review" below). The Security Gate itself
+   stays conditional until step 4 finishes (O-4).
+
+## RLS review — reviewed 2026-12-05 (owner decision)
+
+Marked reviewed by the owner on 2026-12-05, on the evidence below.
+This closes the deferred RLS half of the PS-01/PS-02 Security Gate.
+The gate itself stays conditional until the app writes audit rows
+(O-4, step 4 above).
+
+Evidence (`docs/CLOUD-RLS-TEST-RESULTS.md`, no secrets):
+- Migrations 0001 (6 tables, 18 policies, 12 triggers, 9 SECURITY
+  DEFINER helpers), 0002 (GRANTs), 0003 (`create_project` RPC)
+  applied to the live project 2026-12-04.
+- Test run 3 (2026-12-04): 131/131 — §1 8/8, §3 10/10, §4 matrix
+  22/22, §5 11/11 (last-admin trigger proven live, demote AND
+  delete paths), §6 API-runnable 3/3.
+- Test run 3b (2026-12-04): 10/10 — §6.1/6.2/6.5/6.6 on SQL-seeded
+  audit rows (admin-only select, append-only, NULL-project fail
+  closed).
+- Bootstrap deadlock (F-R1) and the `Prefer: return=representation`
+  trap (F-R3) were proven live before the fix and proven fixed by
+  the RPC; the app must create projects through the RPC, never
+  through a direct `POST /projects`.
+
+Still open (owner decisions / future app work, not review gaps):
+- F-07 — archived point codes block reuse (unanswered).
+- O-3 — audit_log SELECT admins-only is the tested behaviour;
+  confirmation only.
+- O-4 — the app writes no audit rows yet (future app work; blocks
+  the Security Gate, not this review).
+- §5.9 concurrent-removal race — known TOCTOU, same class as the
+  local layer, not tested live.
 
 ## Live verification of Auth wiring (2026-12-04)
 
