@@ -81,6 +81,12 @@ describe("the §6.3 matrix as data", () => {
       createObservation: ["admin", "engineer"],
       archiveObservation: ["admin", "engineer"],
       viewObservation: ["admin", "engineer", "field"],
+      // PS-03 §6.5 extension (decided 2026-12-05): import writes
+      // are admin/engineer only, import reports are readable by any
+      // assigned member. The gate lands in P-04; the full matrix
+      // behavior coverage lands in P-06.
+      importPoints: ["admin", "engineer"],
+      viewImport: ["admin", "engineer", "field"],
     });
   });
 });

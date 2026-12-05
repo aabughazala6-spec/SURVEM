@@ -13,7 +13,7 @@
  * Timestamps are epoch milliseconds, like the rest of the model.
  */
 
-import type { HeightKind } from "./types";
+import type { HeightKind, SurveyPoint } from "./types";
 
 // ---------------------------------------------------------------------------
 // Import format & session status (§4.1, D-13)
@@ -219,4 +219,27 @@ export interface ImportSession {
   /** Epoch milliseconds, set on every change. */
   createdAt: number;
   updatedAt: number;
+}
+
+// ---------------------------------------------------------------------------
+// ImportPreview (§6.3) — the dry-run result
+// ---------------------------------------------------------------------------
+
+/**
+ * The result of `previewImport` (lib/import.ts): the recorded
+ * `preview` session plus the validated point candidates in data-row
+ * order — NOT yet written — plus the human-readable warnings
+ * (ignored columns, re-import notice). The candidates are transient
+ * state held by the caller (the store, §6.4) and passed back to
+ * `commitImport`; the session itself is a proof record, not a
+ * staging area — it never holds the points (D-22 spirit: the file
+ * is not stored, and neither is a 50k-row staging copy).
+ */
+export interface ImportPreview {
+  /** The recorded `preview` session (counters + first 500 errors). */
+  session: ImportSession;
+  /** Validated point candidates — written only by `commitImport`. */
+  points: SurveyPoint[];
+  /** Warnings: ignored columns, re-import notice (§4.1, §4.2). */
+  warnings: string[];
 }

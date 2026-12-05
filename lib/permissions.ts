@@ -40,7 +40,9 @@ export type PermissionOperation =
   | "viewPoint"
   | "createObservation"
   | "archiveObservation"
-  | "viewObservation";
+  | "viewObservation"
+  | "importPoints"
+  | "viewImport";
 
 /**
  * The approved §6.3 matrix (decision D-04, 2026-12-03), as data,
@@ -79,6 +81,8 @@ export const PERMISSION_MATRIX: Record<
   createObservation: ["admin", "engineer"],
   archiveObservation: ["admin", "engineer"],
   viewObservation: ["admin", "engineer", "field"],
+  importPoints: ["admin", "engineer"],
+  viewImport: ["admin", "engineer", "field"],
 };
 
 /**
