@@ -7,6 +7,9 @@
  *
  * jsdom's crypto has no `randomUUID`, which the P-03 data layer uses
  * for new ids — polyfill it from Node's crypto when it is missing.
+ * jsdom also has no `crypto.subtle`, which the P-04 data layer uses
+ * for the file SHA-256 fingerprint — polyfill it from Node's
+ * webcrypto the same way (the browser has it; only jsdom lacks it).
  *
  * After every test the rendered tree is unmounted, the app store is
  * reset, and the app Dexie database is deleted, so tests never leak
@@ -16,7 +19,7 @@
  */
 import "fake-indexeddb/auto";
 
-import { randomUUID } from "node:crypto";
+import { randomUUID, webcrypto } from "node:crypto";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { db } from "../../lib/db";
@@ -26,9 +29,22 @@ const cryptoObj = globalThis.crypto as Crypto | undefined;
 if (cryptoObj === undefined) {
   (globalThis as unknown as { crypto: Crypto }).crypto = {
     randomUUID,
+    subtle: webcrypto.subtle,
   } as Crypto;
-} else if (typeof cryptoObj.randomUUID !== "function") {
-  cryptoObj.randomUUID = randomUUID;
+} else {
+  if (typeof cryptoObj.randomUUID !== "function") {
+    cryptoObj.randomUUID = randomUUID;
+  }
+  if (
+    typeof (cryptoObj as unknown as { subtle?: unknown }).subtle !==
+    "object"
+  ) {
+    // Node's SubtleCrypto differs from the DOM type (Ed25519
+    // overloads), so assign through unknown — the value is what
+    // the data layer calls, not the declared DOM type.
+    (cryptoObj as unknown as { subtle: unknown }).subtle =
+      webcrypto.subtle;
+  }
 }
 
 afterEach(async () => {
@@ -36,11 +52,12 @@ afterEach(async () => {
   useSurvemStore.getState().reset();
   // Wipe the data but keep the database open: db.delete() closes the
   // shared singleton, and the next test would fail with
-  // DatabaseClosedError. Clearing all five tables is enough isolation —
+  // DatabaseClosedError. Clearing all six tables is enough isolation —
   // the store state is reset above and the persisted ids with it.
   await db.projects.clear();
   await db.datasets.clear();
   await db.memberships.clear();
   await db.points.clear();
   await db.observations.clear();
+  await db.imports.clear();
 });

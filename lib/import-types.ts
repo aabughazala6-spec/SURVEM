@@ -243,3 +243,13 @@ export interface ImportPreview {
   /** Warnings: ignored columns, re-import notice (§4.1, §4.2). */
   warnings: string[];
 }
+
+/** The picked file, held in memory only — never persisted. */
+export interface ImportPickedFile {
+  fileName: string;
+  fileSizeBytes: number;
+  bytes: ArrayBuffer;
+  format: ImportFormat;
+  /** The file CRS the user declared in step 1 ("" = not yet chosen). */
+  fileCrs: string;
+}

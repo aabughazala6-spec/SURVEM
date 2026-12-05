@@ -5,8 +5,8 @@
  * The shell for one dataset's working area. It selects the project
  * and then the dataset from the route ids, shows the Dataset Switcher
  * (FR-06), and displays the active dataset's details. The Points
- * table and forms and the Observations section live here (PS-02):
- * Import and Map land in later specs.
+ * table and forms, the Observations section and the Import wizard
+ * live here (PS-02, PS-03): Map lands in a later spec.
  *
  * A dataset id that does not exist, is archived, or belongs to another
  * project fails with a clear error (FR-10, §8 failure cases) — the
@@ -23,6 +23,7 @@ import { useEffect, useState } from "react";
 import CreatePointForm from "../../../../../components/CreatePointForm";
 import DatasetSwitcher from "../../../../../components/DatasetSwitcher";
 import EditPointForm from "../../../../../components/EditPointForm";
+import ImportWizard from "../../../../../components/ImportWizard";
 import ObservationsSection from "../../../../../components/ObservationsSection";
 import PointsTable from "../../../../../components/PointsTable";
 import {
@@ -150,7 +151,7 @@ export default function DatasetWorkspacePage({
         <DatasetSwitcher />
       </div>
 
-      <div className="mt-6">
+      <div className="mt-6" id="points-table">
         <PointsTable
           disabled={
             project.status === "archived" || dataset.status === "archived"
@@ -188,11 +189,19 @@ export default function DatasetWorkspacePage({
         />
       </div>
 
+      <div className="mt-6">
+        <ImportWizard
+          disabled={
+            project.status === "archived" || dataset.status === "archived"
+          }
+        />
+      </div>
+
       <p className="mt-6 text-sm text-neutral-400">
         Every operation here runs against this dataset only
         (dataset-scoped by construction, FR-07). No dataset-scoped
         operation may run from a route without an explicit datasetId
-        (§6.1). Import and Map land in later specs.
+        (§6.1). Map lands in a later spec.
       </p>
     </main>
   );

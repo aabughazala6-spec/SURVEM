@@ -47,7 +47,8 @@ describe("DatasetWorkspacePage (P-05, FR-07)", () => {
     ).toBeDefined();
     await screen.findByRole("region", { name: "Points" });
     await screen.findByRole("region", { name: "Observations" });
-    await screen.findByText(/Import and Map land in later specs/);
+    await screen.findByRole("region", { name: "Import" });
+    await screen.findByText(/Map lands in a later spec/);
     await screen.findByRole("combobox", { name: "Dataset" });
   });
 

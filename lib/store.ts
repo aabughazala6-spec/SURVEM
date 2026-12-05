@@ -58,6 +58,15 @@ import { db, type SurvemDb } from "./db";
 import { getDatasetById, listDatasets } from "./datasets";
 import { LOCAL_USER_ID } from "./local-user";
 import {
+  createImportState,
+  initialImportData,
+  type ImportState,
+} from "./import-store";
+import {
+  createImportReportsState,
+  type ImportReportsStateActions,
+} from "./import-reports-store";
+import {
   createPointsState,
   initialPointsData,
   type PointsState,
@@ -92,7 +101,11 @@ export interface SurvemStateData {
 }
 
 /** Full store state: data plus the actions that change it. */
-export interface SurvemState extends SurvemStateData, PointsState {
+export interface SurvemState
+  extends SurvemStateData,
+    PointsState,
+    ImportState,
+    ImportReportsStateActions {
   /** Load all projects into `projects`. */
   loadProjects: () => Promise<void>;
   /**
@@ -212,7 +225,10 @@ export function createSurvemStore(
       (set, get) => ({
         ...initialData(),
         ...initialPointsData(),
+        ...initialImportData(),
         ...createPointsState(dbInstance, set, get),
+        ...createImportState(dbInstance, set, get),
+        ...createImportReportsState(dbInstance, set, get),
 
         loadProjects: async () => {
           set({ loading: true, error: null });
@@ -262,6 +278,7 @@ export function createSurvemStore(
             error: null,
           });
           get().clearPoints();
+          get().clearImport();
         },
 
         selectDataset: async (datasetId) => {
@@ -298,8 +315,11 @@ export function createSurvemStore(
           set({ activeDatasetId: datasetId, loading: false, error: null });
           // A new dataset means new points: clear the old selection and
           // list, then load the dataset's first page and observations
-          // (PS-02 §6.4, FR-12, AC-04).
+          // (PS-02 §6.4, FR-12, AC-04). The import state goes with it:
+          // a preview of the old dataset must never survive into the
+          // new dataset's context (AC-03).
           get().clearPoints();
+          get().clearImport();
           await get().loadPoints(0, false);
           await get().loadObservations(null);
         },
@@ -411,7 +431,12 @@ export function createSurvemStore(
           // Preserve the acting user: a session switch resets the
           // store, and wiping the actor would undo that switch.
           const { actingUserId } = get();
-          set({ ...initialData(), ...initialPointsData(), actingUserId });
+          set({
+            ...initialData(),
+            ...initialPointsData(),
+            ...initialImportData(),
+            actingUserId,
+          });
         },
       }),
       {
