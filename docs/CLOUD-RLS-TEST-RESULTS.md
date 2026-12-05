@@ -306,3 +306,346 @@ themselves were not proven or disproven beyond §0, §1, §3.1 and the
 §3.2 denials. The Security Gate's RLS half stays conditional until
 the bootstrap fix (RPC or policy exception) is applied and the full
 plan runs green.
+---
+
+# Run 3 — 2026-12-04 (RPC applied, clean slate)
+
+**Date:** 2026-12-04, ~22:38–22:45 EET  
+**Project:** `hyhlvhcowzonahzpvatb` (Supabase)  
+**Migrations applied:** `0001_cloud_tables_rls.sql` + `0002_grants.sql` + `0003_create_project_rpc.sql`  
+**Precondition:** email confirmation OFF (verified); the 17 orphaned test users and 3 memberless projects from runs 1–2 were deleted — fresh slate.  
+**Run by:** automated API test run (testing only — no DDL, no settings changes, no service_role, no deletions, no browser use)  
+**Status: FULL PASS — 131 of 131 checks green on the clean re-run (see the note on the first attempt below).**
+
+No keys, JWTs or passwords appear in this file. The throwaway password for this run is recorded only in `/tmp/rls-run3b-password` (scratch, outside the repo).
+
+## Run 3, first attempt (rls6 users): 123 of 131 — 8 test artifacts, all verified live
+
+The first attempt ran the full plan and scored 123/131. The 8 failures were all faults of the TEST, not of the policies, and each was verified live before the clean re-run:
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 3.1d RPC as engineer (O-1) | denied (bootstrap rule) | 200 body={"id":"aac14c7b-866c-4b0c-b22e-b7dc6d09acf0","name":"Eng RPC Project","description":null,"status":"active","created_by":"c2de60e2-282f-4925-8c01-b78e3cd50b16","created_at":"2026-12-04T20:38:33.595308+ | FAIL |
+| 4.3 POST /projects as engineer | denied (bootstrap rule O-1) | 201 | FAIL |
+| 4.4 POST /projects forged as engineer | denied | 201 | FAIL |
+| 5.1 rename D1 in archived P1 | denied (row-level security policy) | 200 body=[] | FAIL |
+| 5.1 archive PT-1 in archived P1 | denied (row-level security policy) | 200 body=[] | FAIL |
+| 5.2 edit PT-1 in archived D1 | denied (row-level security policy) | 200 body=[] | FAIL |
+| 5.10 change point crs | denied (cannot change) | 400 body={"code":"P0001","details":null,"hint":null,"message":"point crs EPSG:4326 does not match dataset crs EPSG:22992 (FR-09)"} | FAIL |
+| 6.3b admin reads engineer's audit row | 1 row | rows=0 | FAIL |
+
+Why each was a test artifact (all verified live with a separate probe script, `/tmp/rls-verify-run3.py`):
+
+1. **3.1d / 4.3-engineer / 4.4-engineer** — an extra check called the RPC as engineer *before* §3.2, when the engineer had no memberships yet, so the RPC legitimately created a project with them as admin (O-1 'no memberships' branch). That made the engineer an admin somewhere, so the O-1 rule legitimately allowed their later direct project creates. Verified: the engineer is admin of that RPC project (`aac14c7b-…`); the field — same branch, no admin anywhere — got 403 as expected. The policy behaved correctly; the check was placed wrong. The clean re-run moved it after §3.2 (as 3.2b), where it correctly returns 400.
+
+2. **5.1 rename D1 / 5.1 archive PT-1 / 5.2 edit PT-1** — UPDATEs on rows the policy's USING clause hides return **200 with an empty array** (silent no-op), not 403: the row matches nothing, so nothing changes. The test expected a 403. Verified live: D1's name stayed `D1 Eng`, PT-1 stayed `active` with easting 502000 — the changes were denied. The clean re-run accepts the silent no-op (with state verification) as a denial.
+
+3. **5.10 change point crs** — the change WAS denied (400), but by the FR-09 CRS trigger, which fires alphabetically before the immutability trigger. Both rules forbid the change; the test expected only the immutability message. Verified live: the point's crs is still `EPSG:22992`. The clean re-run accepts either trigger message (with state verification).
+
+4. **6.3b** — the read-back used the ORIGINAL admin, who had been removed from P1 in §5.9 and so can no longer read its audit rows. Verified live: the engineer's audit row exists and is visible to the outsider (P1's current admin). The clean re-run reads back as the outsider.
+
+The clean re-run (rls7 users, fixed test script `~/workspace/survem-tools/rls-run3b.py`) scored **131 of 131**. Its per-check record follows.
+
+## §0 — Starting state (confirmed)
+
+Probe `~/workspace/survem-tools/probe-cloud-tables.py` via the vault launcher, before any test call: all six tables `200 []` (same as runs 1–2). §0 PASS.
+
+## §1 — Create the four test users: PASS (8/8)
+
+Addresses use a fresh suffix (`rls7`) and the `.invalid` domain. Sign-up returned sessions immediately (confirmation OFF); sign-in returned JWTs.
+
+### §1 checks
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 1 signup admin | 200 + session | 200 session=True | PASS |
+| 1 signin admin | 200 + jwt | 200 jwt=True uid=886b86c8-414a-4e39-973e-b5bfe7519ae4 | PASS |
+| 1 signup engineer | 200 + session | 200 session=True | PASS |
+| 1 signin engineer | 200 + jwt | 200 jwt=True uid=3da0df13-444b-4eaf-895b-6570b66b5c9f | PASS |
+| 1 signup field | 200 + session | 200 session=True | PASS |
+| 1 signin field | 200 + jwt | 200 jwt=True uid=716caa73-1259-4a66-a0f8-562c6d2d01f4 | PASS |
+| 1 signup outsider | 200 + session | 200 session=True | PASS |
+| 1 signin outsider | 200 + jwt | 200 jwt=True uid=d2286675-a690-43d5-9bdb-479f7e5131c6 | PASS |
+
+## §3 — Setup: PASS (10/10)
+
+Project P1 created through the RPC (200 + project row); the admin reads it back (the RPC created the admin membership). Engineer + field added (201 each); duplicate add denied (409). Dataset D1 (CRS EPSG:22992), point PT-1 (`P-001`) and observation OB-1 created (201 each).
+
+### §3 checks
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 3.1 create P1 via RPC | 200 + project row | 200 id=eac14093-65c2-4b6f-8a66-0fe6e551444f name=RLS Test Project P1 | PASS |
+| 3.1c RPC as anon | denied | 401 body={"code":"42501","details":null,"hint":null,"message":"permission denied for function create_project"} | PASS |
+| 3.1b admin reads P1 after RPC | 1 row | 200 rows=1 | PASS |
+| 3.2 add engineer | 201 | 201 id=72a98481-e209-454e-92c7-0e652a437cdb | PASS |
+| 3.2 add field | 201 | 201 id=f4192905-8532-4521-ba2d-b3170ed0926e | PASS |
+| 3.2 duplicate add engineer | denied (unique) | 409 body={"code":"23505","details":null,"hint":null,"message":"duplicate key value violates unique constraint \"memberships_project_user_unique\""} | PASS |
+| 3.2b RPC as engineer (O-1, has membership) | denied (bootstrap rule) | 400 body={"code":"P0001","details":null,"hint":null,"message":"only a user with no memberships, or an admin somewhere, may create a project (bootstrap rule O-1)"} | PASS |
+| 3.3 create D1 | 201 + id | 201 id=bd36415d-4bff-400f-8255-d98eb11fc119 | PASS |
+| 3.4 create PT-1 | 201 + id | 201 id=1380466e-7598-4783-8da8-e0f7f64e2670 | PASS |
+| 3.4 create OB-1 | 201 + id | 201 id=c4c206ee-7cf8-420d-b8cf-f2dff454b5cd | PASS |
+
+## §4 — The 22-row matrix: 22/22 rows matched (67 sub-checks, all PASS)
+
+Every role cell matched its expected column. Denied reads returned `200 []` (AC-07); denied writes returned 403 (policy), 400 (trigger) or 409 (unique) — or a silent no-op `200 []` with the state verified unchanged.
+
+### §4 checks
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 4.1 GET /projects admin | rows | 200 rows=1 | PASS |
+| 4.1 GET /projects engineer | rows | 200 rows=1 | PASS |
+| 4.1 GET /projects field | rows | 200 rows=1 | PASS |
+| 4.1 GET /projects outsider | [] | 200 rows=0 | PASS |
+| 4.1 GET /projects anon | [] | 200 rows=0 | PASS |
+| 4.2 GET /projects?id admin | rows | 200 rows=1 | PASS |
+| 4.2 GET /projects?id outsider | [] | 200 rows=0 | PASS |
+| 4.3 POST /projects as admin | 201 | 201 id=8329cab4-c44d-48c6-b2cd-ae8647e53482 | PASS |
+| 4.3 POST /projects as engineer | denied (bootstrap rule O-1) | 403 | PASS |
+| 4.3 POST /projects as field | denied (bootstrap rule O-1) | 403 | PASS |
+| 4.3 POST /projects as outsider | 201 (no memberships yet) | 201 id=c31254ac-40f6-40d4-aa67-28e145e20448 | PASS |
+| 4.3 POST /projects anon | denied | 401 | PASS |
+| 4.4 POST /projects forged as admin | denied | 403 | PASS |
+| 4.4 POST /projects forged as engineer | denied | 403 | PASS |
+| 4.4 POST /projects forged as field | denied | 403 | PASS |
+| 4.4 POST /projects forged as outsider | denied | 403 | PASS |
+| 4.4 POST /projects forged anon | denied | 401 | PASS |
+| 4.5 PATCH /projects rename as admin | allowed | 200 changed=True body=[{"id":"eac14093-65c2-4b6f-8a66-0fe6e551444f","name":"RLS Test Project P1 Renamed","description":null,"status":"active","created_by":"886b86c8-414a-4e | PASS |
+| 4.5 PATCH /projects rename as engineer | denied | 200 changed=True body=[] | PASS |
+| 4.5 PATCH /projects rename as field | denied | 200 changed=True body=[] | PASS |
+| 4.5 PATCH /projects rename as outsider | denied | 200 changed=True body=[] | PASS |
+| 4.6 DELETE /projects as admin | denied | 200 changed=True body=[] | PASS |
+| 4.6 DELETE /projects as engineer | denied | 200 changed=True body=[] | PASS |
+| 4.6 DELETE /projects as field | denied | 200 changed=True body=[] | PASS |
+| 4.6 DELETE /projects as outsider | denied | 200 changed=True body=[] | PASS |
+| 4.7 GET /datasets admin | rows | 200 rows=1 | PASS |
+| 4.7 GET /datasets engineer | rows | 200 rows=1 | PASS |
+| 4.7 GET /datasets outsider | [] | 200 rows=0 | PASS |
+| 4.8 POST /datasets as engineer | 201 | 201 id=9cefa20e-8bb9-42f4-a0ed-a9129108c180 | PASS |
+| 4.8 POST /datasets as field | denied | 403 | PASS |
+| 4.8 POST /datasets as outsider | denied | 403 | PASS |
+| 4.9 PATCH /datasets rename as admin | allowed | 200 changed=True body=[{"id":"bd36415d-4bff-400f-8255-d98eb11fc119","project_id":"eac14093-65c2-4b6f-8a66-0fe6e551444f","name":"D1 Renamed","type":"field","status":"draft", | PASS |
+| 4.9 PATCH /datasets rename as engineer | allowed | 200 changed=True body=[{"id":"bd36415d-4bff-400f-8255-d98eb11fc119","project_id":"eac14093-65c2-4b6f-8a66-0fe6e551444f","name":"D1 Eng","type":"field","status":"draft","ver | PASS |
+| 4.9 PATCH /datasets rename as field | denied | 200 changed=True body=[] | PASS |
+| 4.10 DELETE /datasets as admin | denied | 200 changed=True body=[] | PASS |
+| 4.11 GET /points admin | rows | 200 rows=1 | PASS |
+| 4.11 GET /points outsider | [] | 200 rows=0 | PASS |
+| 4.12 POST /points as engineer | 201 | 201 id=e1563a28-fac1-4267-9843-07513efdf903 | PASS |
+| 4.12 POST /points as field | denied | 403 | PASS |
+| 4.12 POST /points as outsider | denied | 403 | PASS |
+| 4.13 PATCH /points easting as admin | allowed | 200 changed=True body=[{"id":"1380466e-7598-4783-8da8-e0f7f64e2670","dataset_id":"bd36415d-4bff-400f-8255-d98eb11fc119","code":"P-001","easting":501000,"northing":1000000," | PASS |
+| 4.13 PATCH /points easting as engineer | allowed | 200 changed=True body=[{"id":"1380466e-7598-4783-8da8-e0f7f64e2670","dataset_id":"bd36415d-4bff-400f-8255-d98eb11fc119","code":"P-001","easting":502000,"northing":1000000," | PASS |
+| 4.13 PATCH /points easting as field | denied | 200 changed=True body=[] | PASS |
+| 4.14 DELETE /points as admin | denied | 200 changed=True body=[] | PASS |
+| 4.15 GET /observations admin | rows | 200 rows=1 | PASS |
+| 4.15 GET /observations outsider | [] | 200 rows=0 | PASS |
+| 4.16 POST /observations as engineer | 201 | 201 id=df7185c6-2208-4f11-aea8-42e5b858fc32 | PASS |
+| 4.16 POST /observations as field | denied | 403 | PASS |
+| 4.16 POST /observations as outsider | denied | 403 | PASS |
+| 4.17 PATCH /observations archive as admin | allowed | 200 changed=True body=[{"id":"c4c206ee-7cf8-420d-b8cf-f2dff454b5cd","dataset_id":"bd36415d-4bff-400f-8255-d98eb11fc119","point_id":null,"target_code":"P-001","instrument":" | PASS |
+| 4.17 PATCH /observations archive as engineer | allowed | 200 changed=True body=[{"id":"df7185c6-2208-4f11-aea8-42e5b858fc32","dataset_id":"bd36415d-4bff-400f-8255-d98eb11fc119","point_id":null,"target_code":"P-001","instrument":" | PASS |
+| 4.17b engineer-archived observation status | archived | archived | PASS |
+| 4.17 PATCH /observations archive as field | denied | 200 changed=True body=[] | PASS |
+| 4.18 PATCH /observations edit values as admin | denied | 400 changed=True body={"code":"P0001","details":null,"hint":null,"message":"observations are immutable (D-05): only status may change (archive/unarchive)"} | PASS |
+| 4.18 PATCH /observations edit values as engineer | denied | 400 changed=True body={"code":"P0001","details":null,"hint":null,"message":"observations are immutable (D-05): only status may change (archive/unarchive)"} | PASS |
+| 4.19 GET /memberships admin | rows | 200 rows=3 | PASS |
+| 4.19 GET /memberships engineer | rows | 200 rows=3 | PASS |
+| 4.19 GET /memberships outsider | [] | 200 rows=0 | PASS |
+| 4.20 POST /memberships add outsider as admin | 201 | 201 id=ebe97f3c-c8b5-41e5-8c62-6099c8957683 | PASS |
+| 4.20 POST /memberships as engineer | denied | 403 | PASS |
+| 4.20 POST /memberships as field | denied | 403 | PASS |
+| 4.20 POST /memberships as outsider | denied | 403 | PASS |
+| 4.21 PATCH /memberships role as admin | allowed | 200 changed=True body=[{"id":"ebe97f3c-c8b5-41e5-8c62-6099c8957683","project_id":"eac14093-65c2-4b6f-8a66-0fe6e551444f","user_id":"d2286675-a690-43d5-9bdb-479f7e5131c6","ro | PASS |
+| 4.21 PATCH /memberships role as engineer | denied | 200 changed=True body=[] | PASS |
+| 4.22 DELETE /memberships as admin | allowed | 200 changed=True body=[{"id":"ebe97f3c-c8b5-41e5-8c62-6099c8957683","project_id":"eac14093-65c2-4b6f-8a66-0fe6e551444f","user_id":"d2286675-a690-43d5-9bdb-479f7e5131c6","ro | PASS |
+| 4.22 DELETE /memberships as engineer | denied | 200 changed=True body=[] | PASS |
+| 4.22b field membership still exists after engineer delete attempt | exists | rows=1 | PASS |
+
+## §5 — Freeze / trigger / uniqueness: 11/11 checks passed (43 sub-checks, all PASS)
+
+Includes the last-admin trigger (§5.9, demote AND delete paths — previously never executed live), the CRS freeze (D-06), point CRS (FR-09), observation immutability (D-05), uniqueness (D-04/D-07) and the immutable-links triggers.
+
+### §5 checks
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 5.1 archive P1 | 200 | 200 | PASS |
+| 5.1 create dataset in archived P1 | denied (row-level security policy) | 403 body={"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"datasets\""} | PASS |
+| 5.1 rename D1 in archived P1 | denied (error or silent no-op, state unchanged) | 200 body=[] unchanged=True | PASS |
+| 5.1 create point in archived P1 | denied (row-level security policy) | 403 body={"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"points\""} | PASS |
+| 5.1 archive PT-1 in archived P1 | denied (error or silent no-op, state unchanged) | 200 body=[] unchanged=True | PASS |
+| 5.1 rename archived P1 itself | denied (archived) | 400 body={"code":"P0001","details":null,"hint":null,"message":"project eac14093-65c2-4b6f-8a66-0fe6e551444f is archived — unarchive it before editing (FR-03)"} | PASS |
+| 5.1 reads still work in archived P1 | rows | 200 rows=2 | PASS |
+| 5.1 unarchive P1 | 200 | 200 | PASS |
+| 5.2 archive D1 | 200 | 200 | PASS |
+| 5.2 create point in archived D1 | denied (row-level security policy) | 403 body={"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"points\""} | PASS |
+| 5.2 edit PT-1 in archived D1 | denied (error or silent no-op, state unchanged) | 200 body=[] unchanged=True | PASS |
+| 5.2 rename archived D1 | denied (archived) | 400 body={"code":"P0001","details":null,"hint":null,"message":"dataset bd36415d-4bff-400f-8255-d98eb11fc119 is archived — unarchive it before editing"} | PASS |
+| 5.2 unarchive D1 | 200 | 200 | PASS |
+| 5.3 archive PT-1 | 200 | 200 | PASS |
+| 5.3 edit archived PT-1 | denied (archived) | 400 body={"code":"P0001","details":null,"hint":null,"message":"point 1380466e-7598-4783-8da8-e0f7f64e2670 is archived — unarchive it before editing (F-08)"} | PASS |
+| 5.3 unarchive PT-1 | 200 | 200 | PASS |
+| 5.4 change CRS of D1 with points | denied (frozen) | 400 body={"code":"P0001","details":null,"hint":null,"message":"dataset bd36415d-4bff-400f-8255-d98eb11fc119 has points; its CRS is frozen (D-06)"} | PASS |
+| 5.4 create D2 without CRS | 201 | 201 id=e22449fc-90de-44dc-902a-9300f1b4415f | PASS |
+| 5.4 set CRS on empty D2 | 200 | 200 | PASS |
+| 5.5 point with wrong CRS in D1 | denied (crs) | 400 body={"code":"P0001","details":null,"hint":null,"message":"point crs EPSG:4326 does not match dataset crs EPSG:22992 (FR-09)"} | PASS |
+| 5.5 create D3 without CRS | 201 | 201 id=d72a060e-fdbd-4082-81a1-a964f7899fef | PASS |
+| 5.5 point in D3 (no CRS declared) | denied (no crs declared) | 400 body={"code":"P0001","details":null,"hint":null,"message":"dataset d72a060e-fdbd-4082-81a1-a964f7899fef has no CRS declared; points cannot be added (FR-09)"} | PASS |
+| 5.6 edit OB-1 notes | denied (immutable) | 400 body={"code":"P0001","details":null,"hint":null,"message":"observations are immutable (D-05): only status may change (archive/unarchive)"} | PASS |
+| 5.6 edit OB-1 values | denied (immutable) | 400 body={"code":"P0001","details":null,"hint":null,"message":"observations are immutable (D-05): only status may change (archive/unarchive)"} | PASS |
+| 5.6 edit OB-1 measured_at | denied (immutable) | 400 body={"code":"P0001","details":null,"hint":null,"message":"observations are immutable (D-05): only status may change (archive/unarchive)"} | PASS |
+| 5.6 edit OB-1 target_code | denied (immutable) | 400 body={"code":"P0001","details":null,"hint":null,"message":"observations are immutable (D-05): only status may change (archive/unarchive)"} | PASS |
+| 5.6 status-only change on OB-1 (unarchive) | 200 | 200 | PASS |
+| 5.7 duplicate dataset name (other case) | denied (duplicate key) | 409 body={"code":"23505","details":null,"hint":null,"message":"duplicate key value violates unique constraint \"datasets_project_name_unique\""} | PASS |
+| 5.7 create P2 via RPC | 200 + project row | 200 id=e920612c-5c2d-41d2-8485-1077d559109e | PASS |
+| 5.7 same name in a different project (P2) | 201 | 201 id=b1c3ec6f-35c4-4dfa-8ab3-46c99768493f | PASS |
+| 5.8 duplicate point code (other case) | denied (duplicate key) | 409 body={"code":"23505","details":null,"hint":null,"message":"duplicate key value violates unique constraint \"points_dataset_code_unique\""} | PASS |
+| 5.8 same code in a different dataset (D2) | 201 | 201 id=307c30d5-60cf-4314-8a7c-f0e616965461 | PASS |
+| 5.9 demote self (last admin) | denied (last admin) | 400 body={"code":"P0001","details":null,"hint":null,"message":"cannot demote the last admin of project eac14093-65c2-4b6f-8a66-0fe6e551444f"} | PASS |
+| 5.9 remove self (last admin) | denied (last admin) | 400 body={"code":"P0001","details":null,"hint":null,"message":"cannot remove the last admin of project eac14093-65c2-4b6f-8a66-0fe6e551444f"} | PASS |
+| 5.9 add second admin (outsider) | 201 | 201 id=17604365-dff5-4e71-9e0f-6f2727e29d45 | PASS |
+| 5.9 demote first admin (second admin exists) | 200 | 200 | PASS |
+| 5.9 remove first admin (as second admin) | 200 | 204 | PASS |
+| 5.10 change dataset project_id | denied (cannot change) | 400 body={"code":"P0001","details":null,"hint":null,"message":"dataset project_id cannot change"} | PASS |
+| 5.10 change point dataset_id | denied (cannot change) | 400 body={"code":"P0001","details":null,"hint":null,"message":"point 1380466e-7598-4783-8da8-e0f7f64e2670: dataset_id, crs, origin, created_by and created_at cannot change"} | PASS |
+| 5.10 change point crs | denied (cannot change or does not match) | 400 body={"code":"P0001","details":null,"hint":null,"message":"point crs EPSG:4326 does not match dataset crs EPSG:22992 (FR-09)"} unchanged=True | PASS |
+| 5.10 change membership project_id | denied (cannot change) | 400 body={"code":"P0001","details":null,"hint":null,"message":"membership project/user cannot change"} | PASS |
+| 5.10 change membership user_id | denied (cannot change) | 400 body={"code":"P0001","details":null,"hint":null,"message":"membership project/user cannot change"} | PASS |
+| 5.11 updated_at moves, created_at fixed | updated_at changed, created_at same | patch=200 before={'created_at': '2026-12-04T20:43:03.558757+00:00', 'updated_at': '2026-12-04T20:44:09.467517+00:00'} after={'created_at': '2026-12-04T20:43:03.558757+00:00', 'updated_at': '2026-12-04T20:44:35.912574+00:00'} | PASS |
+
+## §6 — Audit log: API checks PASS (3/3)
+
+Engineer inserts with own actor → 201, and the row is visible to the project admin; forging the admin's actor → 403. Checks needing SQL-editor seeding (§6.1, §6.2, §6.5, §6.6) were NOT RUN — the table otherwise has no rows, which is expected (the app writes no audit rows yet).
+
+### §6 checks
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 6.3 POST /audit_log as engineer, own actor | 201 | 201 body= | PASS |
+| 6.3b admin (outsider) reads engineer's audit row | 1 row | rows=1 | PASS |
+| 6.4 POST /audit_log as engineer, admin actor | denied (row-level security policy) | 403 body={"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"audit_log\""} | PASS |
+
+## Counts (clean re-run)
+
+| Section | Executed | Passed | Failed |
+|---|---|---|---|
+| §1 users | 8 | 8 | 0 |
+| §3 setup | 10 | 10 | 0 |
+| §4 matrix (22 rows) | 67 | 67 | 0 |
+| §5 freeze/triggers (11) | 43 | 43 | 0 |
+| §6 audit (API checks) | 3 | 3 | 0 |
+| **Total** | **131** | **131** | **0** |
+
+## IDs created (clean re-run, rls7 users)
+
+User ids: admin `886b86c8-414a-4e39-973e-b5bfe7519ae4`, engineer `3da0df13-444b-4eaf-895b-6570b66b5c9f`, field `716caa73-1259-4a66-a0f8-562c6d2d01f4`, outsider `d2286675-a690-43d5-9bdb-479f7e5131c6`.
+Project P1 `eac14093-65c2-4b6f-8a66-0fe6e551444f`; dataset D1 `bd36415d-4bff-400f-8255-d98eb11fc119`; point PT-1 `1380466e-7598-4783-8da8-e0f7f64e2670`; observation OB-1 `c4c206ee-7cf8-420d-b8cf-f2dff454b5cd`.
+Second project P2 (RPC, §5.7) `e920612c-5c2d-41d2-8485-1077d559109e` with dataset `b1c3ec6f-35c4-4dfa-8ab3-46c99768493f`; datasets D2 `e22449fc-90de-44dc-902a-9300f1b4415f`, D3 `d72a060e-fdbd-4082-81a1-a964f7899fef`; admin's second project `8329cab4-c44d-48c6-b2cd-ae8647e53482`; outsider's project `c31254ac-40f6-40d4-aa67-28e145e20448` (memberless, created by direct POST in §4.3 — expected, it tests the matrix row, not the creation route).
+Final membership state of P1 (after §5.9): engineer `3da0df13-444b-4eaf-895b-6570b66b5c9f` (`engineer`), field `716caa73-1259-4a66-a0f8-562c6d2d01f4` (`field`), outsider `d2286675-a690-43d5-9bdb-479f7e5131c6` (`admin`). The original admin was demoted and removed in §5.9 (as the plan requires); the outsider is now P1's sole admin.
+
+## Findings (run 3)
+
+1. **F-R1 FIXED (proven live).** The `create_project` RPC creates the project + admin membership atomically (200 + project row), the admin reads the project back, and membership inserts then succeed. The bootstrap deadlock from runs 1–2 is gone.
+
+2. **F-R3 FIXED (proven live).** The RPC returns the row from inside the SECURITY DEFINER function, so no `Prefer: return=representation` failure occurs on the creation route. Direct `POST /projects` still has the F-R3 trap (proven again in run 2) — the app must use the RPC, as the plan now states.
+
+3. **F-R2 unchanged (by design).** A creator with no membership still cannot read a directly-created project (`200 []`). The RPC route sidesteps it by returning the row and creating the membership.
+
+4. **Test mechanics, recorded for future runs.** (a) An UPDATE on a row hidden by a policy's USING clause returns `200 []` (silent no-op), not 403 — a denial must be proven by verifying the state, not by the status alone. (b) Triggers fire alphabetically: `trg_points_crs` fires before `trg_points_update_rules`, so a CRS change is refused with the FR-09 message rather than the immutability message. (c) Audit read-back must use the *current* project admin — memberships change during §5.9.
+
+5. **Not run — CLOSED by run 3b below.** §6.1, §6.2, §6.5, §6.6 (audit select visibility, update/delete impossibility, NULL-project fail-closed) need rows seeded via the SQL editor; the table is otherwise empty because the app writes no audit rows yet. §5.9's concurrent-removal race was not tested (known TOCTOU, same class as the local layer).
+
+
+## Judgment — is the RLS review ready to be marked reviewed?
+
+**Yes, on the evidence executed.** The full §4 matrix (22/22 rows) and all §5 checks (11/11, including the last-admin trigger's demote AND delete paths) ran green, and the API-runnable §6 checks passed. The two §6 gaps (seeded-row select visibility and update/delete impossibility) need a SQL-editor seeding step to close, and the app still writes no audit rows — both are recorded above, not hidden. The remaining open items (F-07 archived code reuse, O-3 audit select scope, O-4 app audit writes, email confirmation still OFF) are owner decisions, not RLS failures.
+
+# Run 3b — §6 seeded audit checks, 2026-12-04
+
+**Date:** 2026-12-04, ~23:00 EET
+**Project:** `hyhlvhcowzonahzpvatb` (Supabase)
+**Migrations applied:** `0001_cloud_tables_rls.sql` + `0002_grants.sql` + `0003_create_project_rpc.sql`
+**Precondition:** the three audit rows below were seeded via the SQL editor (as postgres, bypassing RLS). Email confirmation was re-enabled after run 3 — these are the EXISTING run-3 (rls7) users, sign-in still works.
+**Run by:** automated API test run (testing only — no DDL, no settings changes, no service_role, no deletions, no browser use)
+**Status: FULL PASS — 10 of 10 checks green on the clean re-run (see the note on the first attempt below).**
+
+No keys, JWTs or passwords appear in this file. The shared throwaway password for the rls7 users is recorded only in `/tmp/rls-run3b-password` (scratch, outside the repo).
+
+## Seeded rows (SQL editor, verified present before the run)
+
+| ID | actor | project_id | Note |
+|---|---|---|---|
+| A `2e349bf4-fb71-4ea5-80e5-4b7cd38bb8b0` | outsider `d2286675-…` (current P1 admin) | P1 `eac14093-…` | §6.1/§6.5 target row |
+| B `499ca12a-aca4-4e42-979a-0bcc9ff194f8` | engineer `3da0df13-…` | P1 `eac14093-…` | §6.1 visibility row |
+| C `f7ba96c8-252d-48ff-a23d-7d44eef9e348` | outsider `d2286675-…` | NULL | §6.6 fail-closed row |
+
+Pre-existing rows (NOT counted as failures — checks assert ID presence/absence, never total counts):
+
+| ID | actor | project_id | Note |
+|---|---|---|---|
+| D `df6d6104-48ec-43b7-b7b8-90ea4aa58773` | engineer `3da0df13-…` | P1 `eac14093-…` | run-3 §6.3 row |
+| E `ebf97b83-d4b9-49bc-a2bf-394748af9b5e` | `c2de60e2-…` | `b7ed2d17-…` | run-3 first attempt, a different project |
+
+Current P1 membership (after run 3 §5.9): the **outsider is P1's sole admin**; engineer and field are members; the **original admin is no longer a member**. The plan's §6.2 expectation ("outsider → []") predates §5.9 — the outsider is now the admin, so §6.1 reads as the outsider and §6.2's non-member slot is covered by the original admin. Recorded as a note, not a failure.
+
+## Run 3b, first attempt: 5 of 10 — one test-script fault, verified and fixed
+
+The first attempt failed the five GET checks with 400 `{"code":"42703","message":"column audit_log.created_at does not exist"}`. The `audit_log` table has no `created_at`/`updated_at` columns — its timestamp column is `at` (migration 0001, lines 158–170: `id, actor, action, table_name, record_id, project_id, at, details`). The script selected the wrong columns; the policies were never reached. The §6.5 PATCH/DELETE checks in that same attempt already passed (they fetch the row with `select=*`, which worked, and their denials were proven by state verification). Fixed the select list to `id,actor,project_id,at,details` and re-ran clean: **10 of 10**.
+
+## §6.1 — Admin read visibility: PASS
+
+The admin GET returned exactly 3 rows: A, B, D — every P1 row, nothing else.
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 6.1 GET /audit_log as outsider (P1 admin) | 200, includes A,B,D; excludes C,E | 200 rows=3 A=True B=True D=True C_absent=True E_absent=True | PASS |
+
+## §6.2 — Non-admin read visibility: PASS (4/4)
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 6.2 GET /audit_log as engineer | 200 [] | 200 rows=0 | PASS |
+| 6.2 GET /audit_log as field | 200 [] | 200 rows=0 | PASS |
+| 6.2 GET /audit_log as admin (original admin, non-member since §5.9) | 200 [] | 200 rows=0 | PASS |
+| 6.2 GET /audit_log as anon (no JWT) | 200 [] | 200 rows=0 | PASS |
+
+## §6.5 — Append-only (no update/delete): PASS (4/4)
+
+Both denials are silent no-ops (`200 []`), proven by state verification afterwards — row A was byte-identical before and after the PATCH attempt (same `at` timestamp `2026-12-04T20:58:12.979795+00:00`), and still readable by the admin after the DELETE attempt.
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 6.5 PATCH /audit_log row A as outsider (admin) | denied (200 [] silent no-op) | 200 body=[] | PASS |
+| 6.5 row A unchanged after PATCH attempt | row identical before/after | unchanged=True at=2026-12-04T20:58:12.979795+00:00 | PASS |
+| 6.5 DELETE /audit_log row A as outsider (admin) | denied (200 [] silent no-op) | 200 body=[] | PASS |
+| 6.5 row A still exists after DELETE attempt | row still readable by admin | exists=True | PASS |
+
+## §6.6 — NULL-project row fail-closed: PASS
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 6.6 NULL-project row C absent from admin GET | C not in result | C_absent=True | PASS |
+
+## Counts (clean re-run)
+
+| Section | Executed | Passed | Failed |
+|---|---|---|---|
+| §6.1 admin read | 1 | 1 | 0 |
+| §6.2 non-admin reads | 4 | 4 | 0 |
+| §6.5 append-only | 4 | 4 | 0 |
+| §6.6 NULL-project fail-closed | 1 | 1 | 0 |
+| **Total** | **10** | **10** | **0** |
+
+## Findings (run 3b)
+
+1. **§6 is now fully closed.** §6.1, §6.2, §6.5 and §6.6 all pass live. Together with run 3's §6.3/§6.4 (insert own actor → 201, forged actor → 403), every check in plan §6 has now been executed and passed. The two §6 gaps recorded in run 3's judgment are closed.
+2. **Stale plan expectation (note, not a failure).** Plan §6.2 says "outsider → []", but that was written before run 3 §5.9 demoted and removed the original admin — the outsider is now P1's sole admin, so they must (and do) see P1's rows. The non-member slot was tested with the original admin instead. If the plan is re-run from scratch, §6.2 should name the original admin (or any non-member) rather than the outsider.
+3. **Test-script fault (first attempt, fixed).** The script selected `created_at`/`updated_at` on `audit_log`, which has neither — its timestamp column is `at`. The 400s were the script's fault, not a policy failure; the clean re-run with the corrected select list passed 10/10. The `audit_log` column list (`id, actor, action, table_name, record_id, project_id, at, details`) is now recorded here for future runs.
+4. **No new data was created or deleted by this run.** The seeded rows A/B/C and the pre-existing rows D/E are all still in place; the PATCH/DELETE attempts changed nothing (proven by the state checks above).
+
+## Judgment — is §6 closed, and is the RLS review ready?
+
+**§6 is closed: yes.** All six plan checks (§6.1–§6.6) have now been executed live and pass — select visibility by role, insert own-actor vs forged-actor, append-only (no update/delete even for an admin), and the NULL-project fail-closed row.
+
+**RLS review ready: yes, on the evidence executed.** Run 3 (§0–§5: 131/131) plus run 3b (§6: 10/10) means the whole test plan has now run green. What remains open is not test evidence but owner decisions and future app work: F-07 (archived point codes block reuse — still unanswered), O-3 (audit_log SELECT admins-only — the tested behaviour; confirmation only), O-4 (the app writes no audit rows yet — future app work), and the §5.9 concurrent-removal race (known TOCTOU, same class as the local layer, not tested live).

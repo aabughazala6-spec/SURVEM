@@ -192,7 +192,12 @@ policies now, insert rows directly in the SQL editor (as postgres,
 bypassing RLS) with `actor` = the admin's uid, then:
 
 1. `GET /audit_log` as admin → rows visible.
-2. `GET /audit_log` as engineer, field, outsider → `[]`.
+2. `GET /audit_log` as engineer, field, and any non-member → `[]`.
+   (Note 2026-12-04: the plan first said "outsider" here, but run 3
+   §5.9 made the outsider P1's admin — an admin MUST see the rows.
+   Run 3b tested the non-member slot with the original admin, who
+   holds no P1 membership after §5.9. On a fresh re-run, name the
+   non-member, not the outsider.)
 3. `POST /audit_log` as engineer with `actor` = engineer's own uid →
    201 (any authenticated user may write their own rows).
 4. `POST /audit_log` as engineer with `actor` = admin's uid → denied
