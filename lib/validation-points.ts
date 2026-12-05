@@ -15,6 +15,7 @@ import {
   POINT_STATUSES,
   type CrsFamily,
   type Observation,
+  type ObservationMethod,
   type SurveyPoint,
 } from "./types";
 import {
@@ -58,6 +59,60 @@ const SIGMA_MAX_METRES = 100;
 
 /** Point code rule (D-07): 1–64 chars after trimming. */
 const POINT_CODE_MAX_LENGTH = 64;
+
+// ---------------------------------------------------------------------------
+// Observation `values` schemas — SURVEM-PS-03 §4.6 (closes PS-02 D-10).
+// ---------------------------------------------------------------------------
+//
+// Typed per-method schemas for the generic `values` map. They are a
+// PS-03-level interpretation — the Baseline pack does not define them —
+// and they are enforced in `validateObservation` below, so they apply
+// to manual entry (the PS-02 form) and to any later observation
+// import alike. The tabular import in PS-03 creates points only
+// (D-17); these schemas do not touch it.
+//
+// Rules, per method:
+// - total-station: hzAngle + vAngle + slopeDist required; the two
+//   heights optional.
+// - gnss: any subset (including empty) of the five keys.
+// - level: backsight + foresight required; instrumentHeight optional.
+// - manual / other: free-form by design — any key matching
+//   /^[a-zA-Z][a-zA-Z0-9_]*$/ (a letter first, then letters, digits,
+//   underscores). Nothing else is required.
+// - Empty `values` stays allowed for every method (PS-02 rule,
+//   §4.6 intro): the required-keys check below only runs on a
+//   non-empty map.
+
+export const OBSERVATION_VALUE_SCHEMAS: Record<
+  ObservationMethod,
+  { allowed: readonly string[]; required: readonly string[] }
+> = {
+  "total-station": {
+    allowed: [
+      "hzAngle",
+      "vAngle",
+      "slopeDist",
+      "instrumentHeight",
+      "targetHeight",
+    ],
+    required: ["hzAngle", "vAngle", "slopeDist"],
+  },
+  gnss: {
+    allowed: ["satellites", "hdop", "vdop", "pdop", "rms"],
+    required: [],
+  },
+  level: {
+    allowed: ["backsight", "foresight", "instrumentHeight"],
+    required: ["backsight", "foresight"],
+  },
+  // Free-form methods have no closed key list: the pattern below is
+  // the whole rule, so `allowed` / `required` stay empty by design.
+  manual: { allowed: [], required: [] },
+  other: { allowed: [], required: [] },
+};
+
+/** Free-form `values` key shape for `manual` / `other` (§4.6). */
+const FREE_FORM_VALUE_KEY_PATTERN = /^[a-zA-Z][a-zA-Z0-9_]*$/;
 
 function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
@@ -309,6 +364,43 @@ export function validateObservation(
         errors.push(
           `values.${name} must be a finite number (no NaN/Infinity)`,
         );
+      }
+    }
+    // PS-03 §4.6 (closes D-10): per-method schemas. Empty `values`
+    // stays allowed for every method (PS-02 rule) — the required-keys
+    // check only runs on a non-empty map. An unknown method is already
+    // reported above, so no schema applies to it.
+    const entries = Object.entries(input.values);
+    if (
+      entries.length > 0 &&
+      typeof input.method === "string" &&
+      (OBSERVATION_METHODS as readonly string[]).includes(input.method)
+    ) {
+      const method = input.method as ObservationMethod;
+      if (method === "manual" || method === "other") {
+        for (const [name] of entries) {
+          if (!FREE_FORM_VALUE_KEY_PATTERN.test(name)) {
+            errors.push(
+              `values key "${name}" is not a valid free-form key for method "${method}" (must match /^[a-zA-Z][a-zA-Z0-9_]*$/, §4.6)`,
+            );
+          }
+        }
+      } else {
+        const schema = OBSERVATION_VALUE_SCHEMAS[method];
+        for (const [name] of entries) {
+          if (!schema.allowed.includes(name)) {
+            errors.push(
+              `values.${name} is not allowed for method "${method}" (allowed: ${schema.allowed.join(", ")}, §4.6)`,
+            );
+          }
+        }
+        for (const requiredKey of schema.required) {
+          if (!(requiredKey in input.values)) {
+            errors.push(
+              `values.${requiredKey} is required for method "${method}" (§4.6)`,
+            );
+          }
+        }
       }
     }
   }

@@ -179,7 +179,7 @@ describe("listPoints/listObservations dataset-scoped queries (P-08 F-01)", () =>
         targetCode: `P-${d}-${i}`,
         instrument: "total-station",
         method: "total-station",
-        values: { ha: 100 + i },
+        values: { hzAngle: 100 + i, vAngle: 88.1, slopeDist: 45.67 },
         measuredAt: stamp + d * 500 + i,
         notes: undefined,
         status: "active",

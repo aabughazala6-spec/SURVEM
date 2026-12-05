@@ -76,7 +76,7 @@ function observationRows(
     targetCode: `${prefix}-${i}`,
     instrument: "total-station",
     method: "total-station",
-    values: { ha: 100 + i },
+    values: { hzAngle: 100 + i, vAngle: 88.1, slopeDist: 45.67 },
     measuredAt: stamp + i,
     notes: undefined,
     status:

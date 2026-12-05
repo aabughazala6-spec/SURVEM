@@ -272,7 +272,7 @@ describe("SurvemStore points slice (PS-02 P-05)", () => {
       targetCode: "P-001",
       instrument: "TS-014",
       method: "total-station",
-      values: { hzAngle: 10 },
+      values: { hzAngle: 10, vAngle: 88.1, slopeDist: 100 },
       measuredAt: 1_700_000_000_000,
       pointId: point.id,
     });

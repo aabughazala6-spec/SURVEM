@@ -284,7 +284,7 @@ describe("Points UI (PS-02 P-05)", () => {
       within(section).getByLabelText(
         "Values (name=value pairs, comma-separated)",
       ),
-      { target: { value: "hzAngle=10, vAngle=20" } },
+      { target: { value: "hzAngle=10, vAngle=20, slopeDist=100" } },
     );
     fireEvent.click(
       within(section).getByRole("button", { name: "Add observation" }),
