@@ -2,7 +2,10 @@
  * Performance benchmark — SURVEM-PS-01 P-07 (AC-09) + SURVEM-PS-02
  * P-07 (AC-09 literal, closes PS-01 finding F-05).
  *
- * Run with `npm run bench` (vite-node; NOT part of `npm test`).
+ * Run with `npm run bench` (vite-node; NOT part of `npm test`) —
+ * it runs this script and then `scripts/benchmark-import.ts`
+ * (the PS-03 import section); `npm run bench:import` runs only
+ * the import section. Shared harness in `scripts/bench-common.ts`.
  *
  * What is measured, honestly: two sections.
  *
@@ -26,9 +29,9 @@
  */
 import "fake-indexeddb/auto";
 
+import { ACTOR, POINT_CRS, RUNS, SIZES, median, timed } from "./bench-common";
 import { listDatasets } from "../lib/datasets";
 import { SurvemDb } from "../lib/db";
-import { LOCAL_USER_ID } from "../lib/local-user";
 import { createPoint, listPoints } from "../lib/points";
 import { listProjects } from "../lib/projects";
 import {
@@ -36,42 +39,13 @@ import {
   createSurvemStore,
 } from "../lib/store";
 import type {
-  CrsDescriptor,
   Dataset,
   Project,
   ProjectMembership,
   SurveyPoint,
 } from "../lib/types";
 
-// The CRS the seeded point dataset declares: Egypt 1907 / Red Belt
-// (EPSG:22992), the Baseline's Egypt datum. The towgs84 string is the
-// documented Baseline value, recorded only — never used for
-// conversion in PS-02.
-const POINT_CRS: CrsDescriptor = {
-  id: "EPSG:22992",
-  name: "Egypt 1907 / Red Belt",
-  family: "egypt-1907",
-  towgs84: "+towgs84=-130.5,-105.3,145.6,0,0,0,0",
-};
-
-// The store always acts as the local user, so the benchmark seeds
-// memberships for that same id — otherwise every store call would
-// fail fast as a non-member and the timings would measure nothing.
-const ACTOR = LOCAL_USER_ID;
 const PROJECT_COUNT = 10;
-const SIZES = [1000, 5000, 10000, 50000];
-const RUNS = 3;
-
-function median(values: number[]): number {
-  const sorted = [...values].sort((a, b) => a - b);
-  return sorted[Math.floor(sorted.length / 2)];
-}
-
-async function timed<T>(fn: () => Promise<T>): Promise<{ value: T; ms: number }> {
-  const start = performance.now();
-  const value = await fn();
-  return { value, ms: performance.now() - start };
-}
 
 async function seed(db: SurvemDb, totalDatasets: number): Promise<string> {
   const perProject = totalDatasets / PROJECT_COUNT;
