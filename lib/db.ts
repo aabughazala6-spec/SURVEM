@@ -44,17 +44,27 @@
  *   same 5k-row range took ~14 s with `.filter()`, ~0.1 s without
  *   it) — the status is part of the key instead. Additive only:
  *   every v3 index stays.
+ * - Schema v5 (PS-03 P-03, spec §6.2): adds the `imports` table —
+ *   primary key `id` (UUID), indexes on `datasetId`, `status`,
+ *   `createdAt`, plus the compound `[datasetId+createdAt]` (a
+ *   dataset's session history in creation order, for the import
+ *   report in the workspace). Additive only: every v4 table and
+ *   index stays exactly as declared. No upgrade function: a new
+ *   empty table moves no data — Dexie creates it and builds its
+ *   indexes from nothing.
  *
- * The v1, v2 and v3 declarations are kept: Dexie runs upgrades in
- * sequence (v1→v2→v3→v4), so a database created at any earlier version
- * reaches v4 in place. The v2 upgrade function seeds one admin
+ * The v1, v2, v3 and v4 declarations are kept: Dexie runs upgrades
+ * in sequence (v1→v2→v3→v4→v5), so a database created at any earlier
+ * version reaches v5 in place. The v2 upgrade function seeds one admin
  * membership per pre-existing project from its `createdBy` (F-02,
  * owner decision 2026-12-04), so a database created before P-06 never
  * orphans its projects. The v2→v3 step needs no upgrade function: the
  * two new tables are empty, and no existing data is moved, changed
  * or deleted by the upgrade. The v3→v4 step needs no upgrade function
  * either: adding an index moves no data — Dexie builds the new index
- * from the existing rows.
+ * from the existing rows. The v4→v5 step needs no upgrade function
+ * either: the `imports` table is new and empty, so there is nothing
+ * to migrate.
  *
  * Name/code uniqueness (D-04 / D-07) is NOT enforced by a unique DB
  * index: the rules compare case-insensitively on trimmed values,
@@ -68,6 +78,7 @@
  */
 
 import Dexie, { type Table } from "dexie";
+import type { ImportSession } from "./import-types";
 import type {
   Dataset,
   Observation,
@@ -82,6 +93,7 @@ export class SurvemDb extends Dexie {
   memberships!: Table<ProjectMembership, string>;
   points!: Table<SurveyPoint, string>;
   observations!: Table<Observation, string>;
+  imports!: Table<ImportSession, string>;
 
   constructor(name = "survem") {
     super(name);
@@ -157,6 +169,21 @@ export class SurvemDb extends Dexie {
         "id, datasetId, code, status, createdAt, [datasetId+code], [datasetId+status], [datasetId+createdAt], [datasetId+status+createdAt]",
       observations:
         "id, datasetId, pointId, targetCode, status, createdAt, [datasetId+pointId], [datasetId+targetCode], [datasetId+createdAt], [datasetId+status+createdAt]",
+    });
+    // Schema v5 (PS-03 P-03, spec §6.2): additive only — the new
+    // `imports` table (PS-03 §4.1). Every v4 table and index stays
+    // exactly as declared. No upgrade function: a new empty table
+    // moves no data.
+    this.version(5).stores({
+      projects: "id, status, createdAt",
+      datasets: "id, projectId, status, [projectId+name], createdAt",
+      memberships:
+        "id, projectId, userId, [projectId+userId], [userId+projectId], createdAt",
+      points:
+        "id, datasetId, code, status, createdAt, [datasetId+code], [datasetId+status], [datasetId+createdAt], [datasetId+status+createdAt]",
+      observations:
+        "id, datasetId, pointId, targetCode, status, createdAt, [datasetId+pointId], [datasetId+targetCode], [datasetId+createdAt], [datasetId+status+createdAt]",
+      imports: "id, datasetId, status, createdAt, [datasetId+createdAt]",
     });
   }
 }
