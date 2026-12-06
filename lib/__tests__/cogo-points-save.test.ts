@@ -142,7 +142,7 @@ describe("saveCogoPoint gates", () => {
     expect(saved.ok).toBe(false);
     if (saved.ok) return;
     expect(saved.errors).toEqual([
-      "permission denied: createPoint requires admin or engineer",
+      "permission denied: saveCogoPoint requires admin or engineer",
     ]);
     expect(await pointCount(db, project.id, dataset.id)).toBe(6);
   });

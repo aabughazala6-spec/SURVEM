@@ -7,11 +7,10 @@
  * ONE Dexie transaction that also bumps the dataset version by
  * exactly 1 (D-35).
  *
- * Gates (§6.5, D-31): save is admin/engineer (the `createPoint`
- * matrix row — identical role set; P-05 adds the named
- * `saveCogoPoint` row). A non-member gets exactly the dataset
- * not-found error (AC-07). An archived dataset/project freezes
- * saves (F-03/F-08).
+ * Gates (§6.5, D-31): save is admin/engineer (the named
+ * `saveCogoPoint` matrix row, added in P-05). A non-member gets
+ * exactly the dataset not-found error (AC-07). An archived
+ * dataset/project freezes saves (F-03/F-08).
  *
  * M1 lesson (PS-03 P-08): the membership/role and freeze re-checks
  * run INSIDE the save transaction (`openDatasetForWrite` +
@@ -259,7 +258,7 @@ async function saveCogoPointImpl(
     projectId,
     datasetId,
     actor,
-    "createPoint",
+    "saveCogoPoint",
     dbInstance,
   );
   if (!scope.ok) return scope;
@@ -361,13 +360,13 @@ async function saveCogoPointImpl(
           errors: [datasetNotFoundError(projectId, datasetId)],
         };
       }
-      if (!canPerform("createPoint", role)) {
+      if (!canPerform("saveCogoPoint", role)) {
         return {
           ok: false,
           errors: [
             permissionDeniedError(
-              "createPoint",
-              PERMISSION_MATRIX.createPoint,
+              "saveCogoPoint",
+              PERMISSION_MATRIX.saveCogoPoint,
             ),
           ],
         };

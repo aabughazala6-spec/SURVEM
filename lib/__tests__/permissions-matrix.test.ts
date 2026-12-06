@@ -87,6 +87,11 @@ describe("the §6.3 matrix as data", () => {
       // behavior coverage lands in P-06.
       importPoints: ["admin", "engineer"],
       viewImport: ["admin", "engineer", "field"],
+      // PS-04 §6.5 extension (decided 2026-12-06): running COGO is
+      // any assigned member (a run writes nothing); saving a derived
+      // point is a write, admin/engineer only.
+      runCogo: ["admin", "engineer", "field"],
+      saveCogoPoint: ["admin", "engineer"],
     });
   });
 });

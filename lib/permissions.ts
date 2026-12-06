@@ -1,6 +1,8 @@
 /**
  * Permission policy — SURVEM-PS-01 §6.3 (P-06), extended by
- * SURVEM-PS-02 §6.5 (P-06) with the point/observation rows.
+ * SURVEM-PS-02 §6.5 (P-06) with the point/observation rows,
+ * SURVEM-PS-03 §6.5 (P-06) with the import rows, and SURVEM-PS-04
+ * §6.5 (P-05) with the COGO rows.
  *
  * This module is PURE: it knows the approved §6.3 matrix and the
  * §6.5 extension, the acting-user placeholder and the safe error
@@ -42,7 +44,9 @@ export type PermissionOperation =
   | "archiveObservation"
   | "viewObservation"
   | "importPoints"
-  | "viewImport";
+  | "viewImport"
+  | "runCogo"
+  | "saveCogoPoint";
 
 /**
  * The approved §6.3 matrix (decision D-04, 2026-12-03), as data,
@@ -83,6 +87,12 @@ export const PERMISSION_MATRIX: Record<
   viewObservation: ["admin", "engineer", "field"],
   importPoints: ["admin", "engineer"],
   viewImport: ["admin", "engineer", "field"],
+  // PS-04 §6.5 extension (decided 2026-12-06): running COGO is
+  // any assigned member (a run writes nothing); saving a derived
+  // point is a write, admin/engineer only — same role sets as
+  // viewPoint / createPoint, now named after the operations.
+  runCogo: ["admin", "engineer", "field"],
+  saveCogoPoint: ["admin", "engineer"],
 };
 
 /**

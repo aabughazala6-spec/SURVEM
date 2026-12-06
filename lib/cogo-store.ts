@@ -13,10 +13,8 @@
  * set `cogoError` and leave the panel out of its "working" state
  * (PS-01 P-07 lesson). The slice enforces no roles itself (P-05's
  * job): it passes the acting user explicitly, loads the role for
- * display gating only (`canSaveCogo`), and surfaces data-layer
- * errors inline. The save gate reuses the `createPoint` matrix row
- * (identical role set to §6.5; P-05 adds the named `runCogo` /
- * `saveCogoPoint` rows).
+ * display gating only (`canSaveCogo`, on the named `saveCogoPoint`
+ * row), and surfaces data-layer errors inline.
  */
 
 import type { StoreApi } from "zustand";
@@ -108,12 +106,11 @@ export function initialCogoData(): CogoStateData {
 /**
  * True when the acting user may save a derived point (Admin/Engineer,
  * §6.5). Display gating only — the data layer is the real guard.
- * Reuses the `createPoint` row: identical role set until P-05 adds
- * the named `saveCogoPoint` row.
+ * Uses the named `saveCogoPoint` row (P-05).
  */
 export function canSaveCogo(role: ProjectRole | null): boolean {
   if (role === null) return false;
-  return canPerform("createPoint", role);
+  return canPerform("saveCogoPoint", role);
 }
 
 /** True when the function's result carries a coordinate to save (§4.4). */

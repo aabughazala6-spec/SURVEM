@@ -9,11 +9,11 @@
  * lineage string (§4.4), in ONE Dexie transaction that also bumps
  * the dataset version by exactly 1 (D-35).
  *
- * Gates (§6.5, D-31): run is any assigned member (the `viewPoint`
- * matrix row — identical role set; P-05 adds the named `runCogo`
- * row). A non-member gets exactly the dataset not-found error
- * (AC-07). An archived dataset/project does NOT block runs — the
- * freeze gates writes, not reads (FR-12, §5.1 invariant 4).
+ * Gates (§6.5, D-31): run is any assigned member (the named
+ * `runCogo` matrix row, added in P-05). A non-member gets exactly
+ * the dataset not-found error (AC-07). An archived dataset/project
+ * does NOT block runs — the freeze gates writes, not reads (FR-12,
+ * §5.1 invariant 4).
  *
  * CRS (D-30): the dataset must declare a projected CRS; a
  * geographic CRS (EPSG:4326) or no CRS is rejected with the spec's
@@ -261,7 +261,7 @@ async function runCogoImpl(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "runCogo",
     dbInstance,
   );
   if (!scope.ok) return scope;
