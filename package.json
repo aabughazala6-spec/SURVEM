@@ -26,8 +26,9 @@
   "name": "survem",
   "private": true,
   "scripts": {
-    "bench": "vite-node scripts/benchmark.ts && vite-node scripts/benchmark-import.ts",
+    "bench": "vite-node scripts/benchmark.ts && vite-node scripts/benchmark-import.ts && vite-node scripts/benchmark-cogo.ts",
     "bench:import": "vite-node scripts/benchmark-import.ts",
+    "bench:cogo": "vite-node scripts/benchmark-cogo.ts",
     "test:e2e": "playwright test",
     "build": "next build",
     "dev": "next dev",
