@@ -12,7 +12,14 @@
 
 import Dexie, { type Table } from "dexie";
 import type { SurvemDb } from "./db";
-import { datasetNotFoundError } from "./permissions";
+import { getMembershipRole, type AccessCheck } from "./memberships";
+import {
+  PERMISSION_MATRIX,
+  canPerform,
+  datasetNotFoundError,
+  permissionDeniedError,
+  type PermissionOperation,
+} from "./permissions";
 import { requireProjectNotArchived } from "./projects";
 import type { Dataset } from "./types";
 import type { ValidationResult } from "./validation";
@@ -165,12 +172,60 @@ export async function listDatasetRecords<T extends DatasetScopedRecord>(
 }
 
 /**
+ * Membership + role re-check INSIDE a write transaction (PS-04 P-07
+ * M2): the actor may have been removed from the project, or demoted
+ * to a role the matrix does not allow for the operation, after the
+ * pre-transaction gate (`requireDatasetRole`) passed — and the write
+ * must not land. Call it at the START of the transaction, before any
+ * `add`/`put`, so returning the error value is safe (nothing has
+ * been written yet; the transaction commits with no changes). The
+ * error wording is identical to the pre-transaction gate, so a
+ * non-member still gets exactly the dataset not-found error (AC-07)
+ * and a wrong-role member the permission-denied error naming the
+ * operation. Uses the RAW `getMembershipRole` + `canPerform` — NOT
+ * the `withStorageErrors`-wrapped `requireProjectRole`: a storage
+ * throw inside the transaction must propagate and abort it, not be
+ * converted into a returned error value that would commit. The
+ * caller must put `dbInstance.memberships` in the transaction
+ * scope — a table read inside a Dexie transaction must be in scope.
+ * Same technique as saveCogoPoint / commitImport (PS-03 P-08 M1).
+ */
+export async function requireMembershipInTransaction(
+  dbInstance: SurvemDb,
+  projectId: string,
+  datasetId: string,
+  actor: string,
+  operation: PermissionOperation,
+): Promise<AccessCheck> {
+  const role = await getMembershipRole(projectId, actor, dbInstance);
+  if (role === null) {
+    return {
+      ok: false,
+      errors: [datasetNotFoundError(projectId, datasetId)],
+    };
+  }
+  if (!canPerform(operation, role)) {
+    return {
+      ok: false,
+      errors: [
+        permissionDeniedError(operation, PERMISSION_MATRIX[operation]),
+      ],
+    };
+  }
+  return { ok: true, role };
+}
+
+/**
  * In-transaction dataset re-read with the CRS and freeze checks
  * (FR-09 / D-06, F-03 / F-08). Call at the START of a point-write
  * transaction: the returned dataset is the authoritative record,
  * and the CRS equality is checked against it — a CRS change
  * concurrent with the write cannot slip past the pre-transaction
- * check. `expectedCrs` is the CRS id the write requires.
+ * check. `expectedCrs` is the CRS id the write requires; when it is
+ * omitted, no CRS check runs — observation writes pass none,
+ * because observations carry no CRS and their pre-transaction path
+ * has no CRS gate either (a CRS-less dataset must keep accepting
+ * observations).
  *
  * The archived checks live HERE, not only in the pre-transaction
  * `requireDatasetWritable` gate (PS-03 §5.1.6, P-08 M1): the dataset
@@ -184,7 +239,7 @@ export async function openDatasetForWrite(
   dbInstance: SurvemDb,
   projectId: string,
   datasetId: string,
-  expectedCrs: string,
+  expectedCrs?: string,
   recordNoun: "points" | "observations" = "points",
 ): Promise<ValidationResult<Dataset>> {
   const dataset = await dbInstance.datasets.get(datasetId);
@@ -214,21 +269,25 @@ export async function openDatasetForWrite(
       ],
     };
   }
-  if (dataset.crs === undefined) {
-    return {
-      ok: false,
-      errors: [
-        `dataset ${datasetId} has no declared CRS — declare it before adding points (FR-09)`,
-      ],
-    };
-  }
-  if (dataset.crs.id !== expectedCrs) {
-    return {
-      ok: false,
-      errors: [
-        `point crs ${expectedCrs} does not match the Dataset CRS ${dataset.crs.id} (FR-09)`,
-      ],
-    };
+  // CRS checks run only when the caller requires a CRS: point
+  // writes always pass one; observation writes pass none.
+  if (expectedCrs !== undefined) {
+    if (dataset.crs === undefined) {
+      return {
+        ok: false,
+        errors: [
+          `dataset ${datasetId} has no declared CRS — declare it before adding points (FR-09)`,
+        ],
+      };
+    }
+    if (dataset.crs.id !== expectedCrs) {
+      return {
+        ok: false,
+        errors: [
+          `point crs ${expectedCrs} does not match the Dataset CRS ${dataset.crs.id} (FR-09)`,
+        ],
+      };
+    }
   }
   return { ok: true, value: dataset };
 }

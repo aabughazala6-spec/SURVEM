@@ -189,12 +189,41 @@ function extractSaveCoordinate(
 }
 
 /**
+ * A point reference as encoded in `derivedFrom` (§4.4): a stored
+ * code as-is; a transient source (§4.2) as
+ * `transient:<easting>;<northing>` with 3 decimals — the semicolon
+ * separates the coordinates because the comma separates codes.
+ * The transient is recorded at display precision on purpose: the
+ * lineage names the source, the full-precision coordinate lives on
+ * the saved point itself.
+ */
+function formatPointRef(ref: unknown): string {
+  if (typeof ref === "string") return ref;
+  if (
+    typeof ref === "object" &&
+    ref !== null &&
+    (ref as Record<string, unknown>).transient === true &&
+    typeof (ref as Record<string, unknown>).easting === "number" &&
+    typeof (ref as Record<string, unknown>).northing === "number"
+  ) {
+    const easting = (ref as Record<string, unknown>).easting as number;
+    const northing = (ref as Record<string, unknown>).northing as number;
+    return `transient:${easting.toFixed(3)};${northing.toFixed(3)}`;
+  }
+  return String(ref);
+}
+
+/**
  * The `derivedFrom` lineage string (§4.4): `cogo:<function>:
- * <sourceCodes>:<inputs>`, azimuths to 4 decimals and distances to
- * 3 (§5.4). `distanceDistance` adds `sol=<index>` — the spec's
- * examples cover only forward/bearingBearing/offset, so the `sol`
- * field is a PS-04 interpretation that makes the saved solution
- * reproducible from the string alone.
+ * <sourceCodes>:<inputs>:v=<datasetVersion>`, azimuths to 4 decimals
+ * and distances to 3 (§5.4). `distanceDistance` adds `sol=<index>`
+ * — the spec's examples cover only forward/bearingBearing/offset,
+ * so the `sol` field is a PS-04 interpretation that makes the saved
+ * solution reproducible from the string alone. `v=` (P-07 m4) is
+ * the dataset version AT COMPUTE TIME (the result's
+ * `datasetVersion`): recompute-from-lineage must run against the
+ * dataset state the result was computed on, so the version travels
+ * with the lineage.
  */
 function buildDerivedFrom(
   result: CogoResult,
@@ -205,34 +234,36 @@ function buildDerivedFrom(
     formatAzimuth(numericInput(inputs[name], name)).toFixed(4);
   const dist = (name: string): string =>
     formatDistance(numericInput(inputs[name], name)).toFixed(3);
+  const version = `v=${result.datasetVersion}`;
   switch (result.function) {
     case "forward":
       return encodeDerivedFrom(
         "forward",
-        [String(inputs.from)],
-        [`az=${az("azimuth")}`, `dist=${dist("distance")}`],
+        [formatPointRef(inputs.from)],
+        [`az=${az("azimuth")}`, `dist=${dist("distance")}`, version],
       );
     case "bearingBearing":
       return encodeDerivedFrom(
         "bearingBearing",
-        [String(inputs.from), String(inputs.to)],
-        [`az1=${az("azimuth1")}`, `az2=${az("azimuth2")}`],
+        [formatPointRef(inputs.from), formatPointRef(inputs.to)],
+        [`az1=${az("azimuth1")}`, `az2=${az("azimuth2")}`, version],
       );
     case "distanceDistance":
       return encodeDerivedFrom(
         "distanceDistance",
-        [String(inputs.from), String(inputs.to)],
+        [formatPointRef(inputs.from), formatPointRef(inputs.to)],
         [
           `r1=${dist("radius1")}`,
           `r2=${dist("radius2")}`,
           `sol=${solutionIndex ?? 0}`,
+          version,
         ],
       );
     case "offset":
       return encodeDerivedFrom(
         "offset",
-        [String(inputs.from)],
-        [`az=${az("azimuth")}`, `dist=${dist("distance")}`],
+        [formatPointRef(inputs.from)],
+        [`az=${az("azimuth")}`, `dist=${dist("distance")}`, version],
       );
     default:
       // Unreachable: extractSaveCoordinate rejects the other

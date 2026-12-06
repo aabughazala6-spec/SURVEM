@@ -9,8 +9,8 @@
  * into the shape `runCogo` takes.
  */
 
-import type { CogoRequest } from "./cogo-points";
-import type { CogoFunction } from "./cogo-types";
+import type { CogoRequest, PointRef } from "./cogo-points";
+import type { CogoFunction, CogoPoint } from "./cogo-types";
 
 /** One input field of the COGO form (vertices are a list, not a field). */
 export type CogoInputField =
@@ -78,16 +78,24 @@ function parseAzimuthField(raw: string): number | string {
   return Number.isFinite(numeric) ? numeric : trimmed;
 }
 
-/** Build the data-layer request from the form, or fail early. */
+/**
+ * Build the data-layer request from the form, or fail early.
+ * `transientFrom` (§4.2 chaining) replaces the `from` code for
+ * every function that has a `from` slot — all except `polygon`,
+ * whose vertices are codes only. The transient is a coordinate, not
+ * a code: the data layer uses it directly, with no lookup.
+ */
 export function buildCogoRequest(
   fn: CogoFunction,
   inputs: CogoInputs,
+  transientFrom?: CogoPoint | null,
 ): { ok: true; value: CogoRequest } | { ok: false; errors: string[] } {
+  const from: PointRef = transientFrom ?? inputs.from;
   switch (fn) {
     case "inverse":
       return {
         ok: true,
-        value: { function: "inverse", from: inputs.from, to: inputs.to },
+        value: { function: "inverse", from, to: inputs.to },
       };
     case "forward": {
       if (inputs.azimuth.trim().length === 0) {
@@ -99,7 +107,7 @@ export function buildCogoRequest(
         ok: true,
         value: {
           function: "forward",
-          from: inputs.from,
+          from,
           azimuth: parseAzimuthField(inputs.azimuth),
           distance: distance.value,
         },
@@ -111,7 +119,7 @@ export function buildCogoRequest(
         value: {
           function: "angle",
           at: inputs.at,
-          from: inputs.from,
+          from,
           to: inputs.to,
         },
       };
@@ -126,7 +134,7 @@ export function buildCogoRequest(
         ok: true,
         value: {
           function: "bearingBearing",
-          from: inputs.from,
+          from,
           azimuth1: parseAzimuthField(inputs.azimuth1),
           to: inputs.to,
           azimuth2: parseAzimuthField(inputs.azimuth2),
@@ -142,7 +150,7 @@ export function buildCogoRequest(
         ok: true,
         value: {
           function: "distanceDistance",
-          from: inputs.from,
+          from,
           radius1: radius1.value,
           to: inputs.to,
           radius2: radius2.value,
@@ -159,7 +167,7 @@ export function buildCogoRequest(
         ok: true,
         value: {
           function: "offset",
-          from: inputs.from,
+          from,
           azimuth: parseAzimuthField(inputs.azimuth),
           distance: distance.value,
         },

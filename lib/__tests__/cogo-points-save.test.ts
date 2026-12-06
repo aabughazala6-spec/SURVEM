@@ -61,7 +61,7 @@ describe("saveCogoPoint happy path", () => {
     expect(saved.value.point.crs).toBe("EPSG:22992");
     expect(saved.value.point.status).toBe("active");
     expect(saved.value.point.derivedFrom).toBe(
-      "cogo:forward:P1:az=45.0000:dist=100.000",
+      `cogo:forward:P1:az=45.0000:dist=100.000:v=${result.datasetVersion}`,
     );
     expect(saved.value.datasetVersion).toBe(before + 1);
     expect(await datasetVersion(db, project.id, dataset.id)).toBe(before + 1);
@@ -97,7 +97,7 @@ describe("saveCogoPoint happy path", () => {
     expect(saved.value.point.easting).toBeCloseTo(500003, 3);
     expect(saved.value.point.northing).toBeCloseTo(999996, 3);
     expect(saved.value.point.derivedFrom).toBe(
-      "cogo:distanceDistance:P1,P6:r1=5.000:r2=5.000:sol=1",
+      `cogo:distanceDistance:P1,P6:r1=5.000:r2=5.000:sol=1:v=${result.value.datasetVersion}`,
     );
   });
 
@@ -123,9 +123,10 @@ describe("saveCogoPoint happy path", () => {
     if (!saved.ok) return;
     expect(saved.value.point.description).toBe("offset from P1");
     expect(saved.value.point.derivedFrom).toBe(
-      "cogo:offset:P1:az=90.0000:dist=-5.000",
+      `cogo:offset:P1:az=90.0000:dist=-5.000:v=${result.value.datasetVersion}`,
     );
   });
+
 });
 
 describe("saveCogoPoint gates", () => {

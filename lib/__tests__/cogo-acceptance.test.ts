@@ -71,10 +71,12 @@ afterEach(async () => {
 /** Recompute a coordinate from a `derivedFrom` lineage string. */
 function recomputeFromDerivedFrom(
   derivedFrom: string | undefined,
-): { easting: number; northing: number } | null {
+): { easting: number; northing: number; version: number } | null {
   if (derivedFrom === undefined) return null;
   const forwardMatch =
-    /^cogo:forward:([^:]+):az=(-?[\d.]+):dist=(-?[\d.]+)$/.exec(derivedFrom);
+    /^cogo:forward:([^:]+):az=(-?[\d.]+):dist=(-?[\d.]+):v=(\d+)$/.exec(
+      derivedFrom,
+    );
   if (forwardMatch !== null) {
     const azimuth = Number(forwardMatch[2]);
     const distance = Number(forwardMatch[3]);
@@ -86,6 +88,9 @@ function recomputeFromDerivedFrom(
     return {
       easting: from.easting + distance * Math.sin(rad),
       northing: from.northing + distance * Math.cos(rad),
+      // The version the lineage was computed on (P-07 m4): a
+      // recompute must run against that dataset state.
+      version: Number(forwardMatch[4]),
     };
   }
   return null;
@@ -126,7 +131,7 @@ describe("COGO acceptance (P-06, §8)", () => {
     if (!saved.ok) return;
     expect(saved.value.point.origin).toBe("derived");
     expect(saved.value.point.derivedFrom).toBe(
-      "cogo:forward:P1:az=45.0000:dist=100.000",
+      `cogo:forward:P1:az=45.0000:dist=100.000:v=${result.datasetVersion}`,
     );
     expect(saved.value.datasetVersion).toBe(before + 1);
 
@@ -142,6 +147,11 @@ describe("COGO acceptance (P-06, §8)", () => {
     if (recomputed === null) return;
     expect(recomputed.easting).toBeCloseTo(saved.value.point.easting, 3);
     expect(recomputed.northing).toBeCloseTo(saved.value.point.northing, 3);
+    // The lineage carries the dataset version the result was
+    // computed on (P-07 m4) — the recompute runs against that
+    // version, not the bumped version after the save.
+    expect(recomputed.version).toBe(result.datasetVersion);
+    expect(recomputed.version).toBe(before);
   });
 
   it("AC-04: a distanceDistance derivedFrom with sol= recomputes to the saved solution", async () => {
@@ -171,18 +181,20 @@ describe("COGO acceptance (P-06, §8)", () => {
     expect(saved.ok).toBe(true);
     if (!saved.ok) return;
     expect(saved.value.point.derivedFrom).toBe(
-      "cogo:distanceDistance:P1,P6:r1=5.000:r2=5.000:sol=1",
+      `cogo:distanceDistance:P1,P6:r1=5.000:r2=5.000:sol=1:v=${result.value.datasetVersion}`,
     );
 
     // Parse the lineage and re-run: the two 5 m circles 6 m apart
     // give (500003, 1000004) and (500003, 999996); sol=1 is the
     // southern one — the saved point.
     const match =
-      /^cogo:distanceDistance:([^,]+),([^:]+):r1=(-?[\d.]+):r2=(-?[\d.]+):sol=(\d+)$/.exec(
+      /^cogo:distanceDistance:([^,]+),([^:]+):r1=(-?[\d.]+):r2=(-?[\d.]+):sol=(\d+):v=(\d+)$/.exec(
         saved.value.point.derivedFrom ?? "",
       );
     expect(match).not.toBeNull();
     if (match === null) return;
+    // v= is the dataset version at compute time (P-07 m4).
+    expect(Number(match[6])).toBe(result.value.datasetVersion);
     const rerun = await runCogo(
       project.id,
       dataset.id,

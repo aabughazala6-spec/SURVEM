@@ -30,8 +30,8 @@ import {
   offset,
   polygon,
 } from "./cogo";
-import { normalizeAzimuth, parseDms } from "./cogo-angles";
-import { CogoError, type CogoResult } from "./cogo-types";
+import { normalizeAzimuth, parseDms, assertFinite } from "./cogo-angles";
+import { CogoError, type CogoPoint, type CogoResult } from "./cogo-types";
 import { db, type SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
 import { resolveActingUserId } from "./permissions";
@@ -44,41 +44,49 @@ import type { ValidationResult } from "./validation";
 export const COGO_PROJECTED_CRS_ERROR = "COGO requires a projected CRS";
 
 /**
+ * A point input: a stored point's code, or a transient coordinate
+ * (§4.2 — chaining: a computed coordinate feeds another function
+ * without being saved). A transient coordinate is NOT a point: it
+ * never appears in the table and is never stored.
+ */
+export type PointRef = string | CogoPoint;
+
+/**
  * A COGO request: one function plus its inputs. Point inputs are
- * codes resolved against the dataset; azimuths are decimal degrees
- * or a strict DMS string (§4.3 — parsed by `parseDms`); distances
- * and radii are metres.
+ * codes resolved against the dataset, or transient coordinates
+ * (§4.2); azimuths are decimal degrees or a strict DMS string
+ * (§4.3 — parsed by `parseDms`); distances and radii are metres.
  */
 export type CogoRequest =
-  | { function: "inverse"; from: string; to: string }
+  | { function: "inverse"; from: PointRef; to: PointRef }
   | {
       function: "forward";
-      from: string;
+      from: PointRef;
       azimuth: number | string;
       distance: number;
     }
-  | { function: "angle"; at: string; from: string; to: string }
+  | { function: "angle"; at: PointRef; from: PointRef; to: PointRef }
   | {
       function: "bearingBearing";
-      from: string;
+      from: PointRef;
       azimuth1: number | string;
-      to: string;
+      to: PointRef;
       azimuth2: number | string;
     }
   | {
       function: "distanceDistance";
-      from: string;
+      from: PointRef;
       radius1: number;
-      to: string;
+      to: PointRef;
       radius2: number;
     }
   | {
       function: "offset";
-      from: string;
+      from: PointRef;
       azimuth: number | string;
       distance: number;
     }
-  | { function: "polygon"; vertices: string[] };
+  | { function: "polygon"; vertices: PointRef[] };
 
 // ---------------------------------------------------------------------------
 // Shared guards (also used by lib/cogo-save.ts)
@@ -137,6 +145,45 @@ async function resolvePointCode(
   return { ok: true, value: matches[0] };
 }
 
+/**
+ * Resolve a point reference to a coordinate: a code resolves
+ * against the dataset's active points; a transient coordinate
+ * (§4.2) is used directly after a finiteness check — it names no
+ * stored point, so there is nothing to look up. A transient
+ * coordinate is 2D: any elevation on the object is ignored (the
+ * pure functions treat a missing elevation as "2D only", D-32).
+ */
+async function resolvePointRef(
+  dbInstance: SurvemDb,
+  datasetId: string,
+  ref: PointRef,
+): Promise<{ ok: true; value: CogoPoint } | { ok: false; errors: string[] }> {
+  if (typeof ref === "string") {
+    return resolvePointCode(dbInstance, datasetId, ref);
+  }
+  try {
+    assertFinite(ref.easting, "transient easting");
+    assertFinite(ref.northing, "transient northing");
+  } catch (caught) {
+    if (caught instanceof CogoError) {
+      return { ok: false, errors: [caught.message] };
+    }
+    throw caught;
+  }
+  return {
+    ok: true,
+    value: { easting: ref.easting, northing: ref.northing },
+  };
+}
+
+/** A point reference as recorded in the result context (§4.1). */
+function formatPointRef(
+  ref: PointRef,
+): string | { easting: number; northing: number; transient: true } {
+  if (typeof ref === "string") return ref;
+  return { easting: ref.easting, northing: ref.northing, transient: true };
+}
+
 /** An azimuth input as entered: a number, or a DMS string (§4.3). */
 function resolveAzimuth(value: number | string): number {
   if (typeof value === "string") {
@@ -153,37 +200,44 @@ function resolveAzimuth(value: number | string): number {
 function requestInputs(request: CogoRequest): Record<string, unknown> {
   switch (request.function) {
     case "inverse":
-      return { from: request.from, to: request.to };
+      return {
+        from: formatPointRef(request.from),
+        to: formatPointRef(request.to),
+      };
     case "forward":
       return {
-        from: request.from,
+        from: formatPointRef(request.from),
         azimuth: request.azimuth,
         distance: request.distance,
       };
     case "angle":
-      return { at: request.at, from: request.from, to: request.to };
+      return {
+        at: formatPointRef(request.at),
+        from: formatPointRef(request.from),
+        to: formatPointRef(request.to),
+      };
     case "bearingBearing":
       return {
-        from: request.from,
+        from: formatPointRef(request.from),
         azimuth1: request.azimuth1,
-        to: request.to,
+        to: formatPointRef(request.to),
         azimuth2: request.azimuth2,
       };
     case "distanceDistance":
       return {
-        from: request.from,
+        from: formatPointRef(request.from),
         radius1: request.radius1,
-        to: request.to,
+        to: formatPointRef(request.to),
         radius2: request.radius2,
       };
     case "offset":
       return {
-        from: request.from,
+        from: formatPointRef(request.from),
         azimuth: request.azimuth,
         distance: request.distance,
       };
     case "polygon":
-      return { vertices: [...request.vertices] };
+      return { vertices: request.vertices.map(formatPointRef) };
   }
 }
 
@@ -197,8 +251,8 @@ async function computeRequest(
   datasetId: string,
   request: CogoRequest,
 ): Promise<unknown> {
-  const resolve = async (code: string): Promise<SurveyPoint> => {
-    const resolved = await resolvePointCode(dbInstance, datasetId, code);
+  const resolve = async (ref: PointRef): Promise<CogoPoint> => {
+    const resolved = await resolvePointRef(dbInstance, datasetId, ref);
     if (!resolved.ok) throw new CogoError("invalid-input", resolved.errors[0]);
     return resolved.value;
   };
@@ -238,9 +292,9 @@ async function computeRequest(
       return offset(from, resolveAzimuth(request.azimuth), request.distance);
     }
     case "polygon": {
-      const vertices: SurveyPoint[] = [];
-      for (const code of request.vertices) {
-        vertices.push(await resolve(code));
+      const vertices: CogoPoint[] = [];
+      for (const ref of request.vertices) {
+        vertices.push(await resolve(ref));
       }
       return polygon(vertices);
     }

@@ -338,28 +338,124 @@ export function polygon(vertices: CogoPointInput[]): PolygonOutput {
   if (ring.length > 1 && pointsEqual(ring[0], ring[ring.length - 1])) {
     ring.pop();
   }
-  const distinct = new Set(ring.map((p) => `${p.easting},${p.northing}`));
-  if (distinct.size < 3) {
+  // Fewer than 3 distinct vertices → throw (§5.3). Only the
+  // verdict matters (≥ 3 distinct or not), so stop as soon as 3
+  // distinct points are found — on a real ring that is O(1).
+  // Numeric keys, not stringified coordinates: building 50k
+  // `${easting},${northing}` strings cost more than the whole
+  // self-intersection check (P-07 M1 bench work).
+  const seenE = new Map<number, Set<number>>();
+  let distinctCount = 0;
+  for (const p of ring) {
+    let northings = seenE.get(p.easting);
+    if (northings === undefined) {
+      northings = new Set<number>();
+      seenE.set(p.easting, northings);
+    }
+    if (!northings.has(p.northing)) {
+      northings.add(p.northing);
+      distinctCount += 1;
+      if (distinctCount >= 3) break;
+    }
+  }
+  if (distinctCount < 3) {
     throw new CogoError(
       "polygon-too-few-vertices",
       "polygon needs at least 3 distinct vertices",
     );
   }
   const n = ring.length;
-  // Self-intersection: every edge against every non-adjacent edge (§5.3).
+  // Self-intersection (§5.3, bounding-box pre-filter — P-07 M1 fix):
+  // a plain pairwise loop is O(n²) just to ENUMERATE the pairs
+  // (~1.25B iterations at 50k vertices), so the pre-filter is a
+  // uniform grid indexed by edge bounding box: each edge is
+  // bucketed into every cell its box overlaps (cell size = the
+  // largest box extent, so each box spans at most 2×2 cells), and
+  // only pairs sharing a cell reach the exact segment test. Two
+  // segments that intersect share their intersection point, which
+  // lies in both boxes and therefore in a shared cell — so the
+  // verdict is identical to testing every non-adjacent pair.
+  // A pair may be tested up to 4× (shared cells) — harmless, the
+  // test is pure and the first hit throws. Worst case is still
+  // O(n²) when all boxes overlap (e.g. a star-shaped ring), but a
+  // convex ring is near-linear.
+  const boxMinE: number[] = new Array(n);
+  const boxMaxE: number[] = new Array(n);
+  const boxMinN: number[] = new Array(n);
+  const boxMaxN: number[] = new Array(n);
+  let maxExtent = 0;
   for (let i = 0; i < n; i++) {
     const a1 = ring[i];
     const a2 = ring[(i + 1) % n];
-    for (let j = i + 2; j < n; j++) {
-      // Skip the pair that shares the closing vertex (edge 0 vs edge n−1).
-      if (i === 0 && j === n - 1) continue;
-      if (
-        segmentsIntersect(a1, a2, ring[j], ring[(j + 1) % n])
-      ) {
-        throw new CogoError(
-          "self-intersecting-polygon",
-          "self-intersecting polygon",
-        );
+    boxMinE[i] = Math.min(a1.easting, a2.easting) - EPS;
+    boxMaxE[i] = Math.max(a1.easting, a2.easting) + EPS;
+    boxMinN[i] = Math.min(a1.northing, a2.northing) - EPS;
+    boxMaxN[i] = Math.max(a1.northing, a2.northing) + EPS;
+    const w = boxMaxE[i] - boxMinE[i];
+    const h = boxMaxN[i] - boxMinN[i];
+    if (w > maxExtent) maxExtent = w;
+    if (h > maxExtent) maxExtent = h;
+  }
+  const cell = maxExtent > 0 ? maxExtent : 1;
+  // One flat Map with a numeric composite key (cx · 2³² + cy):
+  // a nested Map or string keys cost ~10 ms more here, and the
+  // pair tests are cheap. The key is a deterministic function of
+  // the cell, so two edges in the same cell ALWAYS share a key —
+  // no pair is ever missed. Distinct cells CAN collide into one
+  // key (double precision beyond 2⁵³ rounds adjacent keys
+  // together); that only adds extra pair tests — the verdict is
+  // unchanged because the exact test is pure and adjacency is
+  // skipped by index, not by key. One consequence of collisions:
+  // one edge whose box spans two colliding cells is inserted
+  // twice into the same bucket, so the pair loop must skip
+  // i === j (an edge "intersects" itself). Worst case stays O(n²).
+  const cells = new Map<number, number[]>();
+  for (let i = 0; i < n; i++) {
+    const cx0 = Math.floor(boxMinE[i] / cell);
+    const cx1 = Math.floor(boxMaxE[i] / cell);
+    const cy0 = Math.floor(boxMinN[i] / cell);
+    const cy1 = Math.floor(boxMaxN[i] / cell);
+    for (let cx = cx0; cx <= cx1; cx++) {
+      for (let cy = cy0; cy <= cy1; cy++) {
+        const key = cx * 4294967296 + cy;
+        const bucket = cells.get(key);
+        if (bucket === undefined) cells.set(key, [i]);
+        else bucket.push(i);
+      }
+    }
+  }
+  // Array.from first: this codebase's tsconfig has no `target`
+  // (so ES5) and no `downlevelIteration`, and tsc rejects
+  // `for...of` — and spread — directly over a Map iterator
+  // (TS2802). One array of bucket references — no per-edge cost.
+  for (const bucket of Array.from(cells.values())) {
+    // Edges are inserted in ascending order, so i < j here.
+    for (let a = 0; a < bucket.length; a++) {
+      for (let b = a + 1; b < bucket.length; b++) {
+        const i = bucket[a];
+        const j = bucket[b];
+        // Same edge twice: its box spans two cells whose keys
+        // collide into one bucket (see the key note above) — an
+        // edge trivially "intersects" itself, so skip it.
+        if (i === j) continue;
+        // Adjacent edges share a vertex (and edge 0 shares the
+        // closing vertex with edge n−1) — the exact test would
+        // report them as touching, so they are never tested.
+        if (j === i + 1) continue;
+        if (i === 0 && j === n - 1) continue;
+        if (
+          segmentsIntersect(
+            ring[i],
+            ring[(i + 1) % n],
+            ring[j],
+            ring[(j + 1) % n],
+          )
+        ) {
+          throw new CogoError(
+            "self-intersecting-polygon",
+            "self-intersecting polygon",
+          );
+        }
       }
     }
   }

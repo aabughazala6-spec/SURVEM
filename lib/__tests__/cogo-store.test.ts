@@ -311,7 +311,11 @@ describe("COGO store — save (P-04, §4.4)", () => {
     expect(saved).not.toBeNull();
     expect(saved?.code).toBe("C-01");
     expect(saved?.origin).toBe("derived");
-    expect(saved?.derivedFrom).toBe("cogo:forward:P1:az=45.0000:dist=100.000");
+    // v= is the dataset version at COMPUTE time (P-07 m4) — the
+    // result's version, not the bumped version after the save.
+    expect(saved?.derivedFrom).toBe(
+      `cogo:forward:P1:az=45.0000:dist=100.000:v=${store.getState().cogoResult?.datasetVersion}`,
+    );
     expect(saved?.description).toBe("Derived from forward from P1");
     expect(saved?.easting).toBeCloseTo(500070.710678, 6);
     expect(store.getState().cogoError).toBeNull();

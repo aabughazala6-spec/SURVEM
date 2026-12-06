@@ -14,7 +14,7 @@
 
 "use client";
 
-import type { CogoFunction } from "../lib/cogo-types";
+import type { CogoFunction, CogoPoint } from "../lib/cogo-types";
 import type { CogoInputField, CogoInputs } from "../lib/cogo-request";
 
 /** Azimuth hint shown under every azimuth field (§4.3, D-26). */
@@ -52,6 +52,41 @@ function PointCodeField({
         onChange={(event) => onChange(event.target.value)}
         className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
       />
+    </div>
+  );
+}
+
+/**
+ * The From slot when a transient coordinate is set (§4.2 chaining):
+ * read-only — the coordinate came from the last result, not from a
+ * stored point — with a clear button that restores the code field.
+ */
+function TransientFromField({
+  point,
+  disabled,
+  onClear,
+}: {
+  point: CogoPoint;
+  disabled: boolean;
+  onClear: () => void;
+}) {
+  return (
+    <div>
+      <p className="mb-1 block text-sm font-medium text-neutral-300">
+        From point — transient coordinate (§4.2)
+      </p>
+      <p className="text-sm">
+        E {point.easting.toFixed(3)}, N {point.northing.toFixed(3)} m —
+        computed, not saved as a point
+      </p>
+      <button
+        type="button"
+        className="mt-1 text-sm text-sky-400 underline disabled:opacity-50"
+        disabled={disabled}
+        onClick={onClear}
+      >
+        Clear — use a point code instead
+      </button>
     </div>
   );
 }
@@ -134,6 +169,8 @@ export default function CogoInputs({
   inputs,
   pointCodes,
   disabled,
+  transientFrom,
+  onClearTransientFrom,
   onInput,
   onVertex,
   onAddVertex,
@@ -145,11 +182,34 @@ export default function CogoInputs({
   pointCodes: string[];
   /** True while a run or save is in flight. */
   disabled: boolean;
+  /** Transient From coordinate (§4.2) — replaces the From code field while set. */
+  transientFrom: CogoPoint | null;
+  onClearTransientFrom: () => void;
   onInput: (field: CogoInputField, value: string) => void;
   onVertex: (index: number, value: string) => void;
   onAddVertex: () => void;
   onRemoveVertex: (index: number) => void;
 }) {
+  // The From slot is either a point code or a transient coordinate
+  // (§4.2) — never both. Polygon has no From slot, so the transient
+  // never renders there.
+  const fromField =
+    transientFrom !== null ? (
+      <TransientFromField
+        point={transientFrom}
+        disabled={disabled}
+        onClear={onClearTransientFrom}
+      />
+    ) : (
+      <PointCodeField
+        id="cogo-from"
+        label="From point"
+        value={inputs.from}
+        disabled={disabled}
+        onChange={(value) => onInput("from", value)}
+      />
+    );
+
   return (
     <div className="mt-4 space-y-3">
       {/* Shared suggestion list for every point-code field. */}
@@ -163,15 +223,7 @@ export default function CogoInputs({
         fn === "forward" ||
         fn === "bearingBearing" ||
         fn === "distanceDistance" ||
-        fn === "offset") && (
-        <PointCodeField
-          id="cogo-from"
-          label="From point"
-          value={inputs.from}
-          disabled={disabled}
-          onChange={(value) => onInput("from", value)}
-        />
-      )}
+        fn === "offset") && fromField}
 
       {fn === "angle" && (
         <>
@@ -182,13 +234,7 @@ export default function CogoInputs({
             disabled={disabled}
             onChange={(value) => onInput("at", value)}
           />
-          <PointCodeField
-            id="cogo-from"
-            label="From point"
-            value={inputs.from}
-            disabled={disabled}
-            onChange={(value) => onInput("from", value)}
-          />
+          {fromField}
         </>
       )}
 

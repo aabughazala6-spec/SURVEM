@@ -25,8 +25,13 @@ import {
   type CogoInputField,
   type CogoInputs,
 } from "./cogo-request";
+import {
+  cogoResultSavable,
+  extractChainableCoordinate,
+  suggestCogoDescription,
+} from "./cogo-result";
 import { saveCogoPoint } from "./cogo-save";
-import type { CogoFunction, CogoResult } from "./cogo-types";
+import type { CogoFunction, CogoPoint, CogoResult } from "./cogo-types";
 import type { SurvemDb } from "./db";
 import { getMembershipRole } from "./memberships";
 import { canPerform } from "./permissions";
@@ -54,6 +59,16 @@ export interface CogoStateData {
   cogoSaveDescription: string;
   /** Selected distance–distance solution to save (0-based). */
   cogoSolutionIndex: number;
+  /**
+   * Transient "From" coordinate (§4.2 chaining): the coordinate of
+   * the last result, set by "use as input", used as the `from` of
+   * the next run instead of a point code. Not a point — never
+   * stored, never listed. Survives function switches (chaining
+   * means taking one function's result into ANOTHER function);
+   * cleared by typing a From code, by the clear button, by a new
+   * transient, or by a dataset/project switch (clearCogo).
+   */
+  cogoTransientFrom: CogoPoint | null;
   /** The point saved from the last result, or null. */
   cogoSavedPoint: SurveyPoint | null;
 }
@@ -73,6 +88,14 @@ export interface CogoStateActions {
   loadCogoRole: () => Promise<void>;
   /** Pick a distance–distance solution to save (0-based). */
   setCogoSolutionIndex: (index: number) => void;
+  /**
+   * Use the last result's coordinate as the transient From for the
+   * next run (§4.2 chaining). No-op when the result has no
+   * coordinate (inverse / angle).
+   */
+  useLastResultAsFrom: () => void;
+  /** Clear the transient From (the From field becomes a code field again). */
+  clearCogoTransientFrom: () => void;
   /** Edit the derived point code (clears the saved confirmation). */
   setCogoSaveCode: (code: string) => void;
   /** Edit the derived point description. */
@@ -99,6 +122,7 @@ export function initialCogoData(): CogoStateData {
     cogoSaveCode: "",
     cogoSaveDescription: "",
     cogoSolutionIndex: 0,
+    cogoTransientFrom: null,
     cogoSavedPoint: null,
   };
 }
@@ -111,37 +135,6 @@ export function initialCogoData(): CogoStateData {
 export function canSaveCogo(role: ProjectRole | null): boolean {
   if (role === null) return false;
   return canPerform("saveCogoPoint", role);
-}
-
-/** True when the function's result carries a coordinate to save (§4.4). */
-export function cogoResultSavable(result: CogoResult): boolean {
-  return (
-    result.function === "forward" ||
-    result.function === "bearingBearing" ||
-    result.function === "distanceDistance" ||
-    result.function === "offset"
-  );
-}
-
-/**
- * The UI-suggested description for a derived point (§4.4): the
- * function and its source codes, in the UI's language. The user can
- * edit it; the data layer passes it through only when supplied.
- */
-export function suggestCogoDescription(result: CogoResult): string {
-  const inputs = result.inputs;
-  switch (result.function) {
-    case "forward":
-      return `Derived from forward from ${String(inputs.from)}`;
-    case "bearingBearing":
-      return `Derived from bearingBearing from ${String(inputs.from)} and ${String(inputs.to)}`;
-    case "distanceDistance":
-      return `Derived from distanceDistance from ${String(inputs.from)} and ${String(inputs.to)}`;
-    case "offset":
-      return `Derived from offset from ${String(inputs.from)}`;
-    default:
-      return "";
-  }
 }
 
 export function createCogoState(
@@ -180,21 +173,37 @@ export function createCogoState(
 
   /** Build the data-layer request from the current form. */
   function buildRequest() {
-    const { cogoFunction: fn, cogoInputs: inputs } = get();
-    return buildCogoRequest(fn, inputs);
+    const {
+      cogoFunction: fn,
+      cogoInputs: inputs,
+      cogoTransientFrom,
+    } = get();
+    return buildCogoRequest(fn, inputs, cogoTransientFrom);
   }
 
   return {
     ...initialCogoData(),
 
     setCogoFunction: (fn) => {
-      resetCogoState({ cogoFunction: fn });
+      // The transient SURVIVES a function switch: chaining means
+      // taking one function's result into ANOTHER function
+      // (forward → inverse is the canonical chain). It is cleared
+      // by typing a From code, by the clear button, by a new
+      // transient, or by a dataset/project switch (clearCogo) —
+      // not by switching functions or by running.
+      resetCogoState({
+        cogoFunction: fn,
+        cogoTransientFrom: get().cogoTransientFrom,
+      });
     },
 
     setCogoInput: (field, value) => {
       const { cogoInputs } = get();
       set({
         cogoInputs: { ...cogoInputs, [field]: value },
+        // Typing a From code replaces the transient: the field is
+        // either a code or a transient, never both.
+        ...(field === "from" ? { cogoTransientFrom: null } : {}),
         // The inputs changed: the shown result no longer matches them.
         cogoResult: null,
         cogoSavedPoint: null,
@@ -253,6 +262,28 @@ export function createCogoState(
 
     setCogoSolutionIndex: (index) => {
       set({ cogoSolutionIndex: index, cogoError: null });
+    },
+
+    useLastResultAsFrom: () => {
+      const { cogoResult, cogoSolutionIndex, cogoInputs } = get();
+      if (cogoResult === null) return;
+      const coordinate = extractChainableCoordinate(
+        cogoResult,
+        cogoSolutionIndex,
+      );
+      if (coordinate === null) return;
+      set({
+        cogoTransientFrom: coordinate,
+        // The From field is EITHER a code OR a transient — the
+        // typed code is replaced, so clearing the transient later
+        // leaves an empty field instead of a stale code.
+        cogoInputs: { ...cogoInputs, from: "" },
+        cogoError: null,
+      });
+    },
+
+    clearCogoTransientFrom: () => {
+      set({ cogoTransientFrom: null });
     },
 
     setCogoSaveCode: (code) => {

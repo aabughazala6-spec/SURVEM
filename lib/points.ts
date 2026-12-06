@@ -33,6 +33,7 @@ import {
   listDatasetRecords,
   openDatasetForWrite,
   requireDatasetWritable,
+  requireMembershipInTransaction,
   type ListOptions,
 } from "./dataset-write";
 import { db, type SurvemDb } from "./db";
@@ -165,8 +166,11 @@ async function createPointImpl(
     dbInstance.points,
     dbInstance.datasets,
     // `projects` is in scope because `openDatasetForWrite` re-reads
-    // it for the in-transaction freeze check (PS-03 §5.1.6, P-08 M1):
-    // a table read inside a Dexie transaction must be in scope.
+    // it for the in-transaction freeze check (PS-03 §5.1.6, P-08 M1),
+    // and `memberships` for the in-transaction membership re-check
+    // (PS-04 P-07 M2): a table read inside a Dexie transaction must
+    // be in scope.
+    dbInstance.memberships,
     dbInstance.projects,
     async () => {
       const dataset = await openDatasetForWrite(
@@ -176,6 +180,17 @@ async function createPointImpl(
         candidate.crs,
       );
       if (!dataset.ok) return dataset;
+      // Membership + role re-check inside the transaction (PS-04
+      // P-07 M2): the actor may have been removed or demoted after
+      // the pre-transaction gate. Same wording as the gate.
+      const membership = await requireMembershipInTransaction(
+        dbInstance,
+        projectId,
+        datasetId,
+        actor,
+        "createPoint",
+      );
+      if (!membership.ok) return membership;
       const clashCodes = await findCodeClashes(
         dbInstance,
         datasetId,
@@ -401,7 +416,11 @@ async function updatePointImpl(
     dbInstance.points,
     dbInstance.datasets,
     // `projects` is in scope because `openDatasetForWrite` re-reads
-    // it for the in-transaction freeze check (PS-03 §5.1.6, P-08 M1).
+    // it for the in-transaction freeze check (PS-03 §5.1.6, P-08 M1),
+    // and `memberships` for the in-transaction membership re-check
+    // (PS-04 P-07 M2): a table read inside a Dexie transaction must
+    // be in scope.
+    dbInstance.memberships,
     dbInstance.projects,
     async () => {
       const dataset = await openDatasetForWrite(
@@ -411,6 +430,17 @@ async function updatePointImpl(
         candidate.crs,
       );
       if (!dataset.ok) return dataset;
+      // Membership + role re-check inside the transaction (PS-04
+      // P-07 M2): the actor may have been removed or demoted after
+      // the pre-transaction gate. Same wording as the gate.
+      const membership = await requireMembershipInTransaction(
+        dbInstance,
+        projectId,
+        datasetId,
+        actor,
+        "updatePoint",
+      );
+      if (!membership.ok) return membership;
       const clashCodes = await findCodeClashes(
         dbInstance,
         datasetId,

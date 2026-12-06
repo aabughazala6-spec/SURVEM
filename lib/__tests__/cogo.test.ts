@@ -352,6 +352,41 @@ describe("polygon (§5.2, AC-06, D-34)", () => {
     );
   });
 
+  it("tiny convex square at UTM coordinates does not false-positive (P-07 M1)", () => {
+    // 0.1 m sides at (500000, 1000000): the grid key
+    // cx · 2³² + cy exceeds 2⁵³ here, so neighbouring cells
+    // collide into one bucket and an edge is inserted twice —
+    // polygon() must still report the convex square, not a
+    // self-intersection (the i === j skip in lib/cogo.ts).
+    // Area tolerance is loose on purpose: shoelace at UTM
+    // magnitude cancels ~5e11 terms down to 0.01, so the
+    // double-precision error is ~5e-5 m² (pre-existing
+    // behaviour, not a P-07 finding).
+    const r = polygon([
+      { easting: 500_000, northing: 1_000_000 },
+      { easting: 500_000.1, northing: 1_000_000 },
+      { easting: 500_000.1, northing: 1_000_000.1 },
+      { easting: 500_000, northing: 1_000_000.1 },
+    ]);
+    expect(r.area).toBeCloseTo(0.01, 3);
+    expect(r.perimeter).toBeCloseTo(0.4, 9);
+  });
+
+  it("tiny bow-tie at UTM coordinates still throws (P-07 M1)", () => {
+    // Same scale as the test above: key collisions must not
+    // hide a real self-intersection.
+    expectCogoError(
+      () =>
+        polygon([
+          { easting: 500_000, northing: 1_000_000 },
+          { easting: 500_000.1, northing: 1_000_000.1 },
+          { easting: 500_000.1, northing: 1_000_000 },
+          { easting: 500_000, northing: 1_000_000.1 },
+        ]),
+      "self-intersecting-polygon",
+    );
+  });
+
   it("a concave but simple polygon works", () => {
     // L-shape: 10×10 square missing the top-right 5×5 quadrant.
     const r = polygon([

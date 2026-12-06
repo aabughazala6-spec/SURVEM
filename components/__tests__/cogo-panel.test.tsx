@@ -321,6 +321,62 @@ describe("COGO panel — run and display (P-04, §5.4)", () => {
     await runCogo();
     await screen.findByText("Result — inverse");
   });
+
+  it("chains a forward result into inverse via 'use as input' (§4.2, P-07 m3)", async () => {
+    const { project, dataset } = await seedWorkspace();
+    await selectWorkspace(project.id, dataset.id);
+    render(
+      <DatasetWorkspacePage
+        params={{ projectId: project.id, datasetId: dataset.id }}
+      />,
+    );
+    await waitForWorkspaceReady();
+
+    fireEvent.change(screen.getByLabelText("COGO function"), {
+      target: { value: "forward" },
+    });
+    setField("From point", "P1");
+    setField("Azimuth (°)", "45");
+    setField("Distance (m)", "100");
+    await runCogo();
+    await screen.findByText("Result — forward");
+    await screen.findByText(/Easting: 500070\.711 m/);
+
+    // The chain button appears (forward produces a coordinate);
+    // inverse shows none.
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: /Use this coordinate as the From point/,
+      }),
+    );
+    // The From field is now the transient coordinate, read-only.
+    await screen.findByText(/From point — transient coordinate/);
+    await screen.findByText(/E 500070\.711, N 1000070\.711 m/);
+    expect(screen.queryByLabelText("From point")).toBeNull();
+
+    // Switching function keeps the transient: the chain crosses
+    // functions (forward → inverse).
+    fireEvent.change(screen.getByLabelText("COGO function"), {
+      target: { value: "inverse" },
+    });
+    await screen.findByText(/From point — transient coordinate/);
+    setField("To point", "P2");
+    await runCogo();
+    await screen.findByText("Result — inverse");
+    const expectedDistance = Math.hypot(
+      500_003 - (500_000 + 100 * Math.SQRT1_2),
+      1_000_004 - (1_000_000 + 100 * Math.SQRT1_2),
+    ).toFixed(3);
+    await screen.findByText(
+      new RegExp(`Horizontal distance: ${expectedDistance} m`),
+    );
+    // No chain button on an inverse result (no coordinate).
+    expect(
+      screen.queryByRole("button", {
+        name: /Use this coordinate as the From point/,
+      }),
+    ).toBeNull();
+  });
 });
 
 describe("COGO panel — gates (P-04, §6.5)", () => {

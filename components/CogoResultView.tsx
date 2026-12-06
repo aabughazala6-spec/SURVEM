@@ -257,6 +257,8 @@ export default function CogoResultView({
   onSave,
   saving,
   savedPoint,
+  chainable,
+  onUseAsFrom,
 }: {
   result: CogoResult;
   fullPrecision: boolean;
@@ -276,6 +278,10 @@ export default function CogoResultView({
   onSave: () => void;
   saving: boolean;
   savedPoint: SurveyPoint | null;
+  /** True when the result carries a coordinate to chain (§4.2). */
+  chainable: boolean;
+  /** Feed the result's coordinate into the next run as From. */
+  onUseAsFrom: () => void;
 }) {
   return (
     <div className="mt-4 rounded border border-neutral-700 p-3">
@@ -291,6 +297,16 @@ export default function CogoResultView({
         solutionIndex={solutionIndex}
         onSolutionChange={onSolutionChange}
       />
+      {chainable && (
+        <button
+          type="button"
+          className="mt-3 rounded border border-neutral-600 px-3 py-1 text-sm disabled:opacity-50"
+          onClick={onUseAsFrom}
+        >
+          Use this coordinate as the From point for the next
+          calculation (§4.2)
+        </button>
+      )}
       <p className="mt-2 text-sm text-neutral-400">
         Displayed values are rounded (distances 3, azimuths 4, areas 3,
         coordinates 3 decimals — §5.4); stored values keep full

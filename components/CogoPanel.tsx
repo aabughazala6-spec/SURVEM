@@ -22,7 +22,11 @@
 
 import { useEffect, useState } from "react";
 import { COGO_FUNCTIONS, type CogoFunction } from "../lib/cogo-types";
-import { canSaveCogo, cogoResultSavable } from "../lib/cogo-store";
+import {
+  cogoResultSavable,
+  extractChainableCoordinate,
+} from "../lib/cogo-result";
+import { canSaveCogo } from "../lib/cogo-store";
 import { selectActiveDataset, useSurvemStore } from "../lib/store";
 import CogoInputs from "./CogoInputs";
 import CogoResultView from "./CogoResultView";
@@ -68,6 +72,7 @@ export default function CogoPanel({
   const cogoSaveCode = useSurvemStore((s) => s.cogoSaveCode);
   const cogoSaveDescription = useSurvemStore((s) => s.cogoSaveDescription);
   const cogoSolutionIndex = useSurvemStore((s) => s.cogoSolutionIndex);
+  const cogoTransientFrom = useSurvemStore((s) => s.cogoTransientFrom);
   const cogoSavedPoint = useSurvemStore((s) => s.cogoSavedPoint);
   const setCogoFunction = useSurvemStore((s) => s.setCogoFunction);
   const setCogoInput = useSurvemStore((s) => s.setCogoInput);
@@ -76,6 +81,10 @@ export default function CogoPanel({
   const removeCogoVertex = useSurvemStore((s) => s.removeCogoVertex);
   const loadCogoRole = useSurvemStore((s) => s.loadCogoRole);
   const setCogoSolutionIndex = useSurvemStore((s) => s.setCogoSolutionIndex);
+  const useLastResultAsFrom = useSurvemStore((s) => s.useLastResultAsFrom);
+  const clearCogoTransientFrom = useSurvemStore(
+    (s) => s.clearCogoTransientFrom,
+  );
   const setCogoSaveCode = useSurvemStore((s) => s.setCogoSaveCode);
   const setCogoSaveDescription = useSurvemStore(
     (s) => s.setCogoSaveDescription,
@@ -99,6 +108,9 @@ export default function CogoPanel({
   }, [cogoResult]);
 
   const maySave = canSaveCogo(cogoRole);
+  const chainable =
+    cogoResult !== null &&
+    extractChainableCoordinate(cogoResult, cogoSolutionIndex) !== null;
   const datasetHasNoCrs = dataset !== null && dataset.crs === undefined;
   const datasetCrsGeographic =
     dataset !== null && dataset.crs?.family === "wgs84-geographic";
@@ -183,6 +195,8 @@ export default function CogoPanel({
         inputs={cogoInputs}
         pointCodes={pointCodes}
         disabled={cogoWorking}
+        transientFrom={cogoTransientFrom}
+        onClearTransientFrom={clearCogoTransientFrom}
         onInput={setCogoInput}
         onVertex={setCogoVertex}
         onAddVertex={addCogoVertex}
@@ -215,6 +229,8 @@ export default function CogoPanel({
           onSave={() => void saveCogoResult()}
           saving={cogoWorking}
           savedPoint={cogoSavedPoint}
+          chainable={chainable}
+          onUseAsFrom={useLastResultAsFrom}
         />
       )}
     </section>
