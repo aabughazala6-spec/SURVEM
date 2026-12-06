@@ -58,6 +58,11 @@ import { db, type SurvemDb } from "./db";
 import { getDatasetById, listDatasets } from "./datasets";
 import { LOCAL_USER_ID } from "./local-user";
 import {
+  createCogoState,
+  initialCogoData,
+  type CogoState,
+} from "./cogo-store";
+import {
   createImportCrsState,
   type ImportCrsStateActions,
 } from "./import-crs-store";
@@ -115,7 +120,8 @@ export interface SurvemState
     ImportState,
     ImportCrsStateActions,
     ImportFileStateActions,
-    ImportReportsStateActions {
+    ImportReportsStateActions,
+    CogoState {
   /** Load all projects into `projects`. */
   loadProjects: () => Promise<void>;
   /**
@@ -236,11 +242,13 @@ export function createSurvemStore(
         ...initialData(),
         ...initialPointsData(),
         ...initialImportData(),
+        ...initialCogoData(),
         ...createPointsState(dbInstance, set, get),
         ...createImportState(dbInstance, set, get),
         ...createImportCrsState(dbInstance, set, get),
         ...createImportFileState(set, get),
         ...createImportReportsState(dbInstance, set, get),
+        ...createCogoState(dbInstance, set, get),
 
         loadProjects: async () => {
           set({ loading: true, error: null });
@@ -291,6 +299,7 @@ export function createSurvemStore(
           });
           get().clearPoints();
           get().clearImport();
+          get().clearCogo();
         },
 
         selectDataset: async (datasetId) => {
@@ -332,6 +341,7 @@ export function createSurvemStore(
           // new dataset's context (AC-03).
           get().clearPoints();
           get().clearImport();
+          get().clearCogo();
           await get().loadPoints(0, false);
           await get().loadObservations(null);
         },
@@ -367,6 +377,7 @@ export function createSurvemStore(
           });
           if (activeDatasetId !== null && !stillSelectable) {
             get().clearPoints();
+            get().clearCogo();
           }
         },
 
@@ -447,6 +458,7 @@ export function createSurvemStore(
             ...initialData(),
             ...initialPointsData(),
             ...initialImportData(),
+            ...initialCogoData(),
             actingUserId,
           });
         },

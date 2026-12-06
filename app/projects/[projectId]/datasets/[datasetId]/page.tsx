@@ -5,8 +5,9 @@
  * The shell for one dataset's working area. It selects the project
  * and then the dataset from the route ids, shows the Dataset Switcher
  * (FR-06), and displays the active dataset's details. The Points
- * table and forms, the Observations section and the Import wizard
- * live here (PS-02, PS-03): Map lands in a later spec.
+ * table and forms, the Observations section, the Import wizard and
+ * the COGO panel live here (PS-02, PS-03, PS-04): Map lands in a
+ * later spec.
  *
  * A dataset id that does not exist, is archived, or belongs to another
  * project fails with a clear error (FR-10, §8 failure cases) — the
@@ -20,6 +21,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import CogoPanel from "../../../../../components/CogoPanel";
 import CreatePointForm from "../../../../../components/CreatePointForm";
 import DatasetSwitcher from "../../../../../components/DatasetSwitcher";
 import EditPointForm from "../../../../../components/EditPointForm";
@@ -59,6 +61,21 @@ export default function DatasetWorkspacePage({
     let cancelled = false;
     async function load() {
       const store = useSurvemStore.getState();
+      // The store may already hold this exact context (in-app
+      // navigation): re-selecting would clear the transient COGO /
+      // import state under the user's fingers — the re-select is
+      // async, so input typed before it lands gets wiped. Skip the
+      // load when the context is already present; a fresh load (no
+      // dataset record yet) still runs the full chain below, and the
+      // panel only mounts after it. The data layer stays the guard
+      // for writes on a dataset archived meanwhile (F-03/F-08).
+      if (
+        store.activeProjectId === projectId &&
+        store.activeDatasetId === datasetId &&
+        selectActiveDataset(store) !== null
+      ) {
+        return;
+      }
       await store.loadProjects();
       if (cancelled) {
         return;
@@ -191,6 +208,14 @@ export default function DatasetWorkspacePage({
 
       <div className="mt-6">
         <ImportWizard
+          disabled={
+            project.status === "archived" || dataset.status === "archived"
+          }
+        />
+      </div>
+
+      <div className="mt-6">
+        <CogoPanel
           disabled={
             project.status === "archived" || dataset.status === "archived"
           }
