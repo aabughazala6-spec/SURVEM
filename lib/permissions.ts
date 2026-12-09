@@ -1,8 +1,9 @@
 /**
  * Permission policy — SURVEM-PS-01 §6.3 (P-06), extended by
  * SURVEM-PS-02 §6.5 (P-06) with the point/observation rows,
- * SURVEM-PS-03 §6.5 (P-06) with the import rows, and SURVEM-PS-04
- * §6.5 (P-05) with the COGO rows.
+ * SURVEM-PS-03 §6.5 (P-06) with the import rows, SURVEM-PS-04
+ * §6.5 (P-05) with the COGO rows, and SURVEM-PS-05 §6.5 (P-05)
+ * with the traverse rows.
  *
  * This module is PURE: it knows the approved §6.3 matrix and the
  * §6.5 extension, the acting-user placeholder and the safe error
@@ -46,7 +47,11 @@ export type PermissionOperation =
   | "importPoints"
   | "viewImport"
   | "runCogo"
-  | "saveCogoPoint";
+  | "saveCogoPoint"
+  | "computeTraverse"
+  | "saveTraverseRun"
+  | "applyTraverse"
+  | "viewTraverseRun";
 
 /**
  * The approved §6.3 matrix (decision D-04, 2026-12-03), as data,
@@ -93,6 +98,19 @@ export const PERMISSION_MATRIX: Record<
   // viewPoint / createPoint, now named after the operations.
   runCogo: ["admin", "engineer", "field"],
   saveCogoPoint: ["admin", "engineer"],
+  // PS-05 §6.5 extension (decided 2026-12-06): evaluating a
+  // traverse and reading its stored runs is any assigned member
+  // (a run writes nothing — D-48); saving a run and applying
+  // adjusted points are writes, admin/engineer only. The row
+  // names are the §6.5 operation names themselves
+  // (`computeTraverse`, `saveTraverseRun`, `applyTraverse`); the
+  // run-record reads follow the viewX pattern of viewPoint /
+  // viewObservation / viewImport, since §6.5 names no separate
+  // list/get operation.
+  computeTraverse: ["admin", "engineer", "field"],
+  saveTraverseRun: ["admin", "engineer"],
+  applyTraverse: ["admin", "engineer"],
+  viewTraverseRun: ["admin", "engineer", "field"],
 };
 
 /**

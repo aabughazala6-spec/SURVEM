@@ -10,13 +10,13 @@
  * Dexie transaction that also bumps the dataset version by exactly 1
  * and flips the run to `applied` (D-47).
  *
- * Gates (§6.5, D-48 — P-05 will add named rows; P-03 REUSES the
- * existing rows, exactly as PS-04 P-03 did): compute is any assigned
- * member (`viewPoint`); save and apply are admin/engineer
- * (`createPoint`). A non-member gets exactly the dataset not-found
- * error (AC-07). An archived dataset/project freezes saves and
- * applies (F-03/F-08) but NOT evaluation — the freeze gates writes,
- * not reads (§5.1 invariant 4).
+ * Gates (§6.5, D-48 — the named traverse rows, added in P-05):
+ * compute is any assigned member (`computeTraverse`); save and
+ * apply are admin/engineer (`saveTraverseRun` / `applyTraverse`).
+ * A non-member gets exactly the dataset not-found error (AC-07).
+ * An archived dataset/project freezes saves and applies (F-03/F-08)
+ * but NOT evaluation — the freeze gates writes, not reads (§5.1
+ * invariant 4).
  *
  * CRS (D-30, §5.3): the dataset must declare a projected CRS; a
  * geographic CRS (EPSG:4326) or no CRS is rejected with the spec's
@@ -150,14 +150,14 @@ async function computeTraverseImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<ComputedTraverseRun>> {
   const actor = resolveActingUserId(actingUserId);
-  // Evaluation is a read: any assigned member (D-48 — `viewPoint`
-  // row reused until P-05 adds the named traverse rows). Archived
-  // datasets stay computable — the freeze gates writes, not reads.
+  // Evaluation is a read: any assigned member (D-48 —
+  // `computeTraverse` row, P-05). Archived datasets stay
+  // computable — the freeze gates writes, not reads.
   const scope = await requireDatasetRole(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "computeTraverse",
     dbInstance,
   );
   if (!scope.ok) return scope;
@@ -343,12 +343,12 @@ async function saveTraverseRunImpl(
 ): Promise<ValidationResult<TraverseRun>> {
   const actor = resolveActingUserId(actingUserId);
   // Saving a run is a write: admin/engineer only (D-48 —
-  // `createPoint` row reused until P-05 adds the named rows).
+  // `saveTraverseRun` row, P-05).
   const scope = await requireDatasetRole(
     projectId,
     datasetId,
     actor,
-    "createPoint",
+    "saveTraverseRun",
     dbInstance,
   );
   if (!scope.ok) return scope;
@@ -419,7 +419,7 @@ async function saveTraverseRunImpl(
         projectId,
         datasetId,
         actor,
-        "createPoint",
+        "saveTraverseRun",
       );
       if (!membership.ok) return membership;
       // Run-name uniqueness within the dataset (D-04 pattern,

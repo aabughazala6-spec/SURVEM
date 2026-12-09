@@ -264,7 +264,7 @@ describe("applyTraverse — gates and freeze (D-48, F-08/FR-03)", () => {
     expect(field.ok).toBe(false);
     if (!field.ok) {
       expect(field.errors).toContain(
-        "permission denied: createPoint requires admin or engineer",
+        "permission denied: applyTraverse requires admin or engineer",
       );
     }
     const outsider = await applyTraverse(
@@ -385,7 +385,7 @@ describe("applyTraverse — in-transaction re-checks (PS-04 P-07 M2)", () => {
     expect(applied.ok).toBe(false);
     if (!applied.ok) {
       expect(applied.errors).toContain(
-        "permission denied: createPoint requires admin or engineer",
+        "permission denied: applyTraverse requires admin or engineer",
       );
     }
     expect(await pointCount(db, project.id, dataset.id)).toBe(4);

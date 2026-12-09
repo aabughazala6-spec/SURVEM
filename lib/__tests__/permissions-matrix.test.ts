@@ -92,6 +92,14 @@ describe("the §6.3 matrix as data", () => {
       // point is a write, admin/engineer only.
       runCogo: ["admin", "engineer", "field"],
       saveCogoPoint: ["admin", "engineer"],
+      // PS-05 §6.5 extension (decided 2026-12-06): evaluating a
+      // traverse and reading its stored runs is any assigned
+      // member; saving a run and applying adjusted points are
+      // writes, admin/engineer only.
+      computeTraverse: ["admin", "engineer", "field"],
+      saveTraverseRun: ["admin", "engineer"],
+      applyTraverse: ["admin", "engineer"],
+      viewTraverseRun: ["admin", "engineer", "field"],
     });
   });
 });

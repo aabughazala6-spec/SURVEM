@@ -139,10 +139,14 @@ export function initialTraverseData(): TraverseStateData {
 /**
  * True when the acting user may save a run or apply adjusted points
  * (Admin/Engineer, §6.5). Display gating only — the data layer is
- * the real guard. Uses the `createPoint` row reused in P-03; P-05
- * adds the named traverse rows and this switches to them.
+ * the real guard. Both named write rows (`saveTraverseRun`,
+ * `applyTraverse`, P-05) must allow the role: the two rows carry
+ * the same role set today, and checking both keeps the gate honest
+ * if a later spec ever splits them.
  */
 export function canWriteTraverse(role: ProjectRole | null): boolean {
   if (role === null) return false;
-  return canPerform("createPoint", role);
+  return (
+    canPerform("saveTraverseRun", role) && canPerform("applyTraverse", role)
+  );
 }

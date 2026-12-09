@@ -163,7 +163,7 @@ describe("saveTraverseRun (D-44/D-47, AC-04)", () => {
     expect(fieldSave.ok).toBe(false);
     if (!fieldSave.ok) {
       expect(fieldSave.errors).toContain(
-        "permission denied: createPoint requires admin or engineer",
+        "permission denied: saveTraverseRun requires admin or engineer",
       );
     }
     const outsiderSave = await saveTraverseRun(

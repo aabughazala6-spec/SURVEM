@@ -11,7 +11,9 @@
  *
  * It also holds the run-record reads (`listTraverseRuns` /
  * `getTraverseRun`) for the workspace panel (P-04, AC-04) — the
- * runs module hit the 500-line rule, so the reads live here.
+ * runs module hit the 500-line rule, so the reads live here. The
+ * reads are gated on the `viewTraverseRun` row (P-05): any assigned
+ * member may read a run record, exactly like `viewImport`.
  */
 
 import Dexie from "dexie";
@@ -65,12 +67,12 @@ async function applyTraverseImpl(
 ): Promise<ValidationResult<ApplyTraverseResult>> {
   const actor = resolveActingUserId(actingUserId);
   // Applying writes points: admin/engineer only (D-48 —
-  // `createPoint` row reused until P-05 adds the named rows).
+  // `applyTraverse` row, P-05).
   const scope = await requireDatasetRole(
     projectId,
     datasetId,
     actor,
-    "createPoint",
+    "applyTraverse",
     dbInstance,
   );
   if (!scope.ok) return scope;
@@ -194,7 +196,7 @@ async function applyTraverseImpl(
         projectId,
         datasetId,
         actor,
-        "createPoint",
+        "applyTraverse",
       );
       if (!membership.ok) return membership;
       // Re-read the run inside the transaction: a concurrent apply
@@ -290,7 +292,7 @@ async function listTraverseRunsImpl(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "viewTraverseRun",
     dbInstance,
   );
   if (!scope.ok) return scope;
@@ -325,7 +327,7 @@ async function getTraverseRunImpl(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "viewTraverseRun",
     dbInstance,
   );
   if (!scope.ok) return scope;
