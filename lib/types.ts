@@ -209,8 +209,8 @@ export interface CrsDescriptor {
 export const HEIGHT_KINDS = ["orthometric", "ellipsoidal", "unknown"] as const;
 export type HeightKind = (typeof HEIGHT_KINDS)[number];
 
-/** How the point entered the Dataset. `derived` is reserved for COGO results. */
-export const POINT_ORIGINS = ["manual", "imported", "derived"] as const;
+/** How the point entered the Dataset. `derived` is reserved for COGO results; `adjusted` for traverse-adjusted points (PS-05 D-45). */
+export const POINT_ORIGINS = ["manual", "imported", "derived", "adjusted"] as const;
 export type PointOrigin = (typeof POINT_ORIGINS)[number];
 
 /**
