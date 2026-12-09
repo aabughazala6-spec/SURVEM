@@ -22,6 +22,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import { listObservations } from "../../lib/observations";
 import { listPoints } from "../../lib/points";
+import { useSurvemStore } from "../../lib/store";
 import {
   TEST_CRS,
   makeDataset,
@@ -117,6 +118,14 @@ describe("Save failure is visible in the points UI (§8)", () => {
     await makePoint(db, project.id, dataset.id, "P-001");
     await renderWorkspace(project.id, dataset.id);
     await screen.findByText("P-001");
+    // The points table appears after loadPoints, but the page is
+    // still loading observations — and the table's Select button
+    // stays disabled while `loading` is true. Wait for the page to
+    // settle before clicking, or the click lands on a disabled
+    // button and silently does nothing.
+    await waitFor(() =>
+      expect(useSurvemStore.getState().loading).toBe(false),
+    );
 
     // Select the point so the observation form is scoped to it and
     // the target code is pre-filled.

@@ -153,6 +153,14 @@ describe("Points UI (PS-02 P-05)", () => {
     await makePoint(db, project.id, dataset.id, "P-001");
     await renderWorkspace(project.id, dataset.id);
     await screen.findByText("P-001");
+    // The points table appears after loadPoints, but the page is
+    // still loading observations — and the table's write buttons
+    // stay disabled while `loading` is true. Wait for the page to
+    // settle before clicking, or the click lands on a disabled
+    // button and silently does nothing.
+    await waitFor(() =>
+      expect(useSurvemStore.getState().loading).toBe(false),
+    );
 
     fireEvent.click(
       screen.getByRole("button", { name: "Edit point P-001" }),
@@ -212,6 +220,12 @@ describe("Points UI (PS-02 P-05)", () => {
     await makePoint(db, project.id, dataset.id, "P-001");
     await renderWorkspace(project.id, dataset.id);
     await screen.findByText("P-001");
+    // See the edit-form test above: wait for the page to settle
+    // (observations still loading) before clicking a button the
+    // table disables while `loading` is true.
+    await waitFor(() =>
+      expect(useSurvemStore.getState().loading).toBe(false),
+    );
 
     fireEvent.click(
       screen.getByRole("button", { name: "Archive point P-001" }),

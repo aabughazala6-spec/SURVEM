@@ -28,6 +28,7 @@ import EditPointForm from "../../../../../components/EditPointForm";
 import ImportWizard from "../../../../../components/ImportWizard";
 import ObservationsSection from "../../../../../components/ObservationsSection";
 import PointsTable from "../../../../../components/PointsTable";
+import TraversePanel from "../../../../../components/TraversePanel";
 import {
   selectActiveDataset,
   selectActiveProject,
@@ -221,6 +222,15 @@ export default function DatasetWorkspacePage({
           }
         />
       </div>
+
+      <div className="mt-6">
+        <TraversePanel
+          disabled={
+            project.status === "archived" || dataset.status === "archived"
+          }
+        />
+      </div>
+
 
       <p className="mt-6 text-sm text-neutral-400">
         Every operation here runs against this dataset only

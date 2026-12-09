@@ -84,6 +84,11 @@ import {
   initialPointsData,
   type PointsState,
 } from "./points-store";
+import {
+  createTraverseState,
+  initialTraverseData,
+  type TraverseState,
+} from "./traverse-store";
 import { getProjectById, listProjects } from "./projects";
 import type { Dataset, Project } from "./types";
 
@@ -121,7 +126,8 @@ export interface SurvemState
     ImportCrsStateActions,
     ImportFileStateActions,
     ImportReportsStateActions,
-    CogoState {
+    CogoState,
+    TraverseState {
   /** Load all projects into `projects`. */
   loadProjects: () => Promise<void>;
   /**
@@ -243,12 +249,14 @@ export function createSurvemStore(
         ...initialPointsData(),
         ...initialImportData(),
         ...initialCogoData(),
+        ...initialTraverseData(),
         ...createPointsState(dbInstance, set, get),
         ...createImportState(dbInstance, set, get),
         ...createImportCrsState(dbInstance, set, get),
         ...createImportFileState(set, get),
         ...createImportReportsState(dbInstance, set, get),
         ...createCogoState(dbInstance, set, get),
+        ...createTraverseState(dbInstance, set, get),
 
         loadProjects: async () => {
           set({ loading: true, error: null });
@@ -300,6 +308,7 @@ export function createSurvemStore(
           get().clearPoints();
           get().clearImport();
           get().clearCogo();
+          get().clearTraverse();
         },
 
         selectDataset: async (datasetId) => {
@@ -342,6 +351,7 @@ export function createSurvemStore(
           get().clearPoints();
           get().clearImport();
           get().clearCogo();
+          get().clearTraverse();
           await get().loadPoints(0, false);
           await get().loadObservations(null);
         },
@@ -378,6 +388,7 @@ export function createSurvemStore(
           if (activeDatasetId !== null && !stillSelectable) {
             get().clearPoints();
             get().clearCogo();
+            get().clearTraverse();
           }
         },
 
@@ -459,6 +470,7 @@ export function createSurvemStore(
             ...initialPointsData(),
             ...initialImportData(),
             ...initialCogoData(),
+            ...initialTraverseData(),
             actingUserId,
           });
         },
