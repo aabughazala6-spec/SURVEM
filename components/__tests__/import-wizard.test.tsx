@@ -12,9 +12,11 @@
  * disables the entry point.
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import { getDatasetById } from "../../lib/datasets";
@@ -117,9 +119,11 @@ describe("ImportWizard (PS-03 P-05)", () => {
   it("runs the full flow on the page: confirm writes points, bumps the version by 1, and the points show in the table", async () => {
     const { project, dataset } = await seedWorkspace();
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await screen.findByRole("heading", { name: "Field A" });
     fireEvent.click(
@@ -265,9 +269,11 @@ describe("ImportWizard (PS-03 P-05)", () => {
   it("offers the CRS adoption on a CRS-less dataset, without a version bump (§4.7)", async () => {
     const { project, dataset } = await seedWorkspace(false);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await screen.findByRole("heading", { name: "Field A" });
     fireEvent.click(
@@ -361,9 +367,11 @@ describe("ImportWizard (PS-03 P-05)", () => {
     const { project, dataset } = await seedWorkspace();
     useSurvemStore.getState().setActingUserId(OUTSIDER_ID);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Could not open this dataset",

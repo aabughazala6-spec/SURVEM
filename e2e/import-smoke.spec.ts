@@ -204,7 +204,9 @@ test("1,000-row import stays responsive in the browser (AC-09)", async ({
   ).toBeVisible();
   // The table pages 100/page (§6.4): the last row is on page 10.
   for (let p = 0; p < 9; p += 1) {
-    await page.getByRole("button", { name: "Next" }).click();
+    // exact: Next 15's dev-tools button ("Open Next.js Dev Tools")
+    // also matches the substring name "Next".
+    await page.getByRole("button", { name: "Next", exact: true }).click();
   }
   await expect(
     page.getByRole("cell", { name: "K-001000", exact: true }),

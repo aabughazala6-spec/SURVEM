@@ -11,9 +11,11 @@
  * archived dataset still exporting (D-71).
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { archiveDataset } from "../../lib/datasets";
 import { db } from "../../lib/db";
@@ -112,9 +114,11 @@ describe("Export panel — preview, generate, download (P-04, §6.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
 
@@ -164,9 +168,11 @@ describe("Export panel — preview, generate, download (P-04, §6.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
 
@@ -193,9 +199,11 @@ describe("Export panel — preview, generate, download (P-04, §6.4)", () => {
     });
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
 
@@ -270,9 +278,11 @@ describe("Export panel — gates (P-04, D-71/D-72)", () => {
     expect(archived.ok).toBe(true);
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
 

@@ -6,9 +6,11 @@
  * editing (FR-03); editing the name updates the overview.
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import {
@@ -37,7 +39,7 @@ describe("ProjectOverviewPage (P-05, FR-10)", () => {
     const project = await makeProject(db, "Cairo Metro");
     await makeDataset(db, project.id, "Field A", "field");
     await makeDataset(db, project.id, "Design B", "design");
-    render(<ProjectOverviewPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><ProjectOverviewPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
 
     expect(
       await screen.findByRole("heading", { name: "Cairo Metro" }),
@@ -50,7 +52,7 @@ describe("ProjectOverviewPage (P-05, FR-10)", () => {
   });
 
   it("shows a clear error for a missing project (FR-10)", async () => {
-    render(<ProjectOverviewPage params={{ projectId: UNKNOWN_ID }} />);
+    render(<Suspense fallback={null}><ProjectOverviewPage params={resolvedParams({ projectId: UNKNOWN_ID })} /></Suspense>);
 
     expect((await screen.findByRole("alert")).textContent).toContain(
       "Could not open this project",
@@ -60,7 +62,7 @@ describe("ProjectOverviewPage (P-05, FR-10)", () => {
 
   it("archiving disables editing (FR-03)", async () => {
     const project = await makeProject(db, "Cairo Metro");
-    render(<ProjectOverviewPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><ProjectOverviewPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
     await screen.findByRole("heading", { name: "Cairo Metro" });
 
     fireEvent.click(
@@ -75,7 +77,7 @@ describe("ProjectOverviewPage (P-05, FR-10)", () => {
 
   it("editing the name updates the overview", async () => {
     const project = await makeProject(db, "Cairo Metro");
-    render(<ProjectOverviewPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><ProjectOverviewPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
     await screen.findByRole("heading", { name: "Cairo Metro" });
 
     fireEvent.change(screen.getByLabelText("Project name"), {

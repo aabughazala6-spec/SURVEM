@@ -14,9 +14,11 @@
  * counts all points, as the data layer does).
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { CRS_CATALOG, crsLabel } from "../../lib/crs";
 import { db } from "../../lib/db";
@@ -122,7 +124,7 @@ describe("CRS field in the registry edit (D-06)", () => {
   it("declares a CRS on an empty dataset without bumping the version", async () => {
     const project = await makeProject(db, "Cairo Metro");
     await makeDataset(db, project.id, "Field A", "field");
-    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><DatasetRegistryPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
     await screen.findByText("Field A");
 
     const row = rowFor("Field A");
@@ -147,7 +149,7 @@ describe("CRS field in the registry edit (D-06)", () => {
       TEST_CRS,
     );
     await makePoint(db, project.id, dataset.id, "P-001");
-    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><DatasetRegistryPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
     await screen.findByText("Field A");
 
     const row = rowFor("Field A");
@@ -171,7 +173,7 @@ describe("CRS field in the registry edit (D-06)", () => {
     // project/dataset (the local user in these tests).
     const archived = await archivePoint(project.id, dataset.id, point.id, db);
     expect(archived.ok).toBe(true);
-    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><DatasetRegistryPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
     await screen.findByText("Field A");
 
     const row = rowFor("Field A");
@@ -192,7 +194,7 @@ describe("CRS field in the registry edit (D-06)", () => {
     );
     await makePoint(db, project.id, dataset.id, "P-001");
     const versionBefore = (await datasetsOf(project.id))[0].version;
-    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><DatasetRegistryPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
     await screen.findByText("Field A");
 
     const row = rowFor("Field A");

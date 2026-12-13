@@ -12,9 +12,11 @@
  * evaluates, and saving is frozen (§3.2 journey).
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { archiveDataset } from "../../lib/datasets";
 import { db } from "../../lib/db";
@@ -186,9 +188,11 @@ describe("QA panel — archived dataset journey (P-07 m7)", () => {
     await store.loadProjects();
     await store.selectProject(project.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     // Workspace opens on the archived dataset (no error page).
     await screen.findByText(/Status: archived/);

@@ -8,9 +8,11 @@
  * editing a dataset name updates the row.
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import { makeDataset, makeProject } from "../../lib/__tests__/db-helpers";
@@ -34,7 +36,7 @@ vi.mock("next/link", () => ({
 describe("DatasetRegistryPage (P-05, FR-10)", () => {
   it("shows the empty state for a project with no datasets", async () => {
     const project = await makeProject(db, "Cairo Metro");
-    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><DatasetRegistryPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
 
     await screen.findByText(/has no datasets yet/);
     // The creator form is still there, inviting the first dataset.
@@ -45,7 +47,7 @@ describe("DatasetRegistryPage (P-05, FR-10)", () => {
     const project = await makeProject(db, "Cairo Metro");
     await makeDataset(db, project.id, "Field A", "field");
     await makeDataset(db, project.id, "Design B", "design");
-    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><DatasetRegistryPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
 
     await screen.findByText("Field A");
     const row = screen.getByText("Field A").closest("li");
@@ -58,7 +60,7 @@ describe("DatasetRegistryPage (P-05, FR-10)", () => {
 
   it("creating a dataset adds it to the list", async () => {
     const project = await makeProject(db, "Cairo Metro");
-    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><DatasetRegistryPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
     await screen.findByText(/has no datasets yet/);
 
     fireEvent.change(screen.getByLabelText("Dataset name"), {
@@ -83,7 +85,7 @@ describe("DatasetRegistryPage (P-05, FR-10)", () => {
   it("archiving keeps the row, marked archived (FR-08)", async () => {
     const project = await makeProject(db, "Cairo Metro");
     await makeDataset(db, project.id, "Field A", "field");
-    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><DatasetRegistryPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
     await screen.findByText("Field A");
 
     const row = screen.getByText("Field A").closest("li");
@@ -101,7 +103,7 @@ describe("DatasetRegistryPage (P-05, FR-10)", () => {
   it("editing a dataset name updates the row", async () => {
     const project = await makeProject(db, "Cairo Metro");
     await makeDataset(db, project.id, "Field A", "field");
-    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><DatasetRegistryPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
     await screen.findByText("Field A");
 
     const row = screen.getByText("Field A").closest("li");
@@ -124,7 +126,7 @@ describe("DatasetRegistryPage (P-05, FR-10)", () => {
     await makeDataset(db, project.id, "Field A", "field");
     const archived = await archiveProject(project.id, db);
     expect(archived.ok).toBe(true);
-    render(<DatasetRegistryPage params={{ projectId: project.id }} />);
+    render(<Suspense fallback={null}><DatasetRegistryPage params={resolvedParams({ projectId: project.id })} /></Suspense>);
     await screen.findByText("Field A");
 
     // The creator form is disabled (no jest-dom matchers are

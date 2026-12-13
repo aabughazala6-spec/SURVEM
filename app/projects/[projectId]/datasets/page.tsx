@@ -17,7 +17,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState, type FormEvent } from "react";
+import { use, useEffect, useState, type FormEvent } from "react";
 import CreateDatasetForm from "../../../../components/CreateDatasetForm";
 import DatasetSwitcher from "../../../../components/DatasetSwitcher";
 import {
@@ -347,9 +347,10 @@ function DatasetRow({
 export default function DatasetRegistryPage({
   params,
 }: {
-  params: { projectId: string };
+  // Next 15: route params arrive as a Promise; unwrap with React use().
+  params: Promise<{ projectId: string }>;
 }) {
-  const projectId = params.projectId;
+  const { projectId } = use(params);
   const project = useSurvemStore((s) => selectActiveProject(s));
   const error = useSurvemStore((s) => s.error);
   const loading = useSurvemStore((s) => s.loading);

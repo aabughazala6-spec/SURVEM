@@ -9,9 +9,11 @@
  * and no save, and degenerate inputs surface by name.
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import { addMember } from "../../lib/memberships";
@@ -128,9 +130,11 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
 
@@ -157,9 +161,11 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     fillSquareForm({ azimuth: true });
@@ -173,9 +179,11 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     fillSquareForm();
@@ -194,9 +202,11 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     fillSquareForm();
@@ -252,9 +262,11 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     fillSquareForm();
@@ -303,9 +315,11 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     setField("Leg 1 raw circle reading (°) — optional", "270");
@@ -326,18 +340,22 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     const { unmount } = render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     setField("Start point", "S1");
     setField("Backsight point code", "S2");
     unmount();
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     expect(
@@ -353,9 +371,11 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     fillSquareForm();

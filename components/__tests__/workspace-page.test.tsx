@@ -9,9 +9,11 @@
  * project fails with a clear error (FR-10).
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import { useSurvemStore } from "../../lib/store";
@@ -37,9 +39,11 @@ describe("DatasetWorkspacePage (P-05, FR-07)", () => {
     const project = await makeProject(db, "Cairo Metro");
     const first = await makeDataset(db, project.id, "Field A", "field");
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: first.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: first.id })}
+        />
+      </Suspense>,
     );
 
     expect(
@@ -57,9 +61,11 @@ describe("DatasetWorkspacePage (P-05, FR-07)", () => {
     const first = await makeDataset(db, project.id, "Field A", "field");
     const second = await makeDataset(db, project.id, "Design B", "design");
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: first.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: first.id })}
+        />
+      </Suspense>,
     );
     await screen.findByRole("heading", { name: "Field A" });
     await screen.findByRole("option", { name: /Design B/ });
@@ -76,9 +82,11 @@ describe("DatasetWorkspacePage (P-05, FR-07)", () => {
     const projectB = await makeProject(db, "Project B");
     const foreign = await makeDataset(db, projectB.id, "Foreign", "field");
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: projectA.id, datasetId: foreign.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: projectA.id, datasetId: foreign.id })}
+        />
+      </Suspense>,
     );
 
     expect((await screen.findByRole("alert")).textContent).toContain(

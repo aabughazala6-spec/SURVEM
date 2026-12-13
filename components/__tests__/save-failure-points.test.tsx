@@ -15,9 +15,11 @@
  * project is created by that same id.
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import { listObservations } from "../../lib/observations";
@@ -47,7 +49,9 @@ vi.mock("next/link", () => ({
 
 async function renderWorkspace(projectId: string, datasetId: string) {
   render(
-    <DatasetWorkspacePage params={{ projectId, datasetId }} />,
+    <Suspense fallback={null}>
+      <DatasetWorkspacePage params={resolvedParams({ projectId, datasetId })} />
+    </Suspense>,
   );
   await screen.findByRole("heading", { name: /./ });
 }

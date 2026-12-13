@@ -21,7 +21,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { use, useEffect, useState } from "react";
 import CogoPanel from "../../../../../components/CogoPanel";
 import CreatePointForm from "../../../../../components/CreatePointForm";
 import DatasetSwitcher from "../../../../../components/DatasetSwitcher";
@@ -42,10 +42,10 @@ import type { SurveyPoint } from "../../../../../lib/types";
 export default function DatasetWorkspacePage({
   params,
 }: {
-  params: { projectId: string; datasetId: string };
+  // Next 15: route params arrive as a Promise; unwrap with React use().
+  params: Promise<{ projectId: string; datasetId: string }>;
 }) {
-  const projectId = params.projectId;
-  const datasetId = params.datasetId;
+  const { projectId, datasetId } = use(params);
   const project = useSurvemStore((s) => selectActiveProject(s));
   const dataset = useSurvemStore((s) => selectActiveDataset(s));
   const loading = useSurvemStore((s) => s.loading);

@@ -14,9 +14,11 @@
  * (P-08 F-02).
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { archiveProject } from "../../lib/projects";
 import { db } from "../../lib/db";
@@ -48,7 +50,9 @@ vi.mock("next/link", () => ({
 
 async function renderWorkspace(projectId: string, datasetId: string) {
   render(
-    <DatasetWorkspacePage params={{ projectId, datasetId }} />,
+    <Suspense fallback={null}>
+      <DatasetWorkspacePage params={resolvedParams({ projectId, datasetId })} />
+    </Suspense>,
   );
   await screen.findByRole("heading", { name: /./ });
 }

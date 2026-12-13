@@ -30,7 +30,7 @@ if (cryptoObj === undefined) {
   (globalThis as unknown as { crypto: Crypto }).crypto = {
     randomUUID,
     subtle: webcrypto.subtle,
-  } as Crypto;
+  } as unknown as Crypto;
 } else {
   if (typeof cryptoObj.randomUUID !== "function") {
     cryptoObj.randomUUID = randomUUID;
@@ -65,3 +65,21 @@ afterEach(async () => {
   await db.qaIssues.clear();
   await db.exports.clear();
 });
+
+/**
+ * Next 15 route params: pages receive `params` as a Promise and
+ * unwrap it with React `use()`. A plain Promise.resolve(...) makes
+ * the page suspend, and the retry never flushes inside Testing
+ * Library's sync act scope. Next itself hands client pages an
+ * already-fulfilled thenable carrying React's status/value fields,
+ * so tests pass the same shape: `use()` unwraps it synchronously.
+ */
+export function resolvedParams<T>(value: T): Promise<T> {
+  const promise = Promise.resolve(value) as Promise<T> & {
+    status: string;
+    value: T;
+  };
+  promise.status = "fulfilled";
+  promise.value = value;
+  return promise;
+}

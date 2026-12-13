@@ -1,24 +1,33 @@
 import { defineConfig } from "vitest/config";
 
+// Vitest 5 / Vite 8: `environmentMatchGlobs` and the esbuild JSX
+// option are gone. Environments split via projects instead. The oxc
+// transformer honors tsconfig's `jsx: preserve` (which Next.js
+// needs), so the automatic JSX runtime is requested explicitly
+// here — without it, component tests fail to parse JSX.
 export default defineConfig({
-  // The app code uses the automatic JSX runtime (like Next.js); without
-  // this, esbuild would transform JSX to React.createElement calls and
-  // every component test would fail with "React is not defined".
-  esbuild: {
-    jsx: "automatic",
+  oxc: {
+    jsx: { runtime: "automatic" },
   },
   test: {
-    include: [
-      "lib/**/*.test.ts",
-      "app/**/*.test.tsx",
-      "components/**/*.test.tsx",
-    ],
-    environment: "node",
-    // Component tests render React in jsdom; the data-layer tests keep
-    // running in node (they use fake-indexeddb, not a DOM).
-    environmentMatchGlobs: [
-      ["app/**/*.test.tsx", "jsdom"],
-      ["components/**/*.test.tsx", "jsdom"],
+    projects: [
+      {
+        test: {
+          name: "node",
+          // Data-layer tests run in node (they use fake-indexeddb,
+          // not a DOM).
+          include: ["lib/**/*.test.ts"],
+          environment: "node",
+        },
+      },
+      {
+        test: {
+          name: "jsdom",
+          // Component tests render React in jsdom.
+          include: ["app/**/*.test.tsx", "components/**/*.test.tsx"],
+          environment: "jsdom",
+        },
+      },
     ],
   },
 });

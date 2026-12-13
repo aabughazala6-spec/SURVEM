@@ -10,9 +10,11 @@
  * save, invalid parameters surface by name.
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { archiveDataset } from "../../lib/datasets";
 import { db } from "../../lib/db";
@@ -95,9 +97,11 @@ describe("QA panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     await evaluate();
@@ -125,9 +129,11 @@ describe("QA panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     fireEvent.click(screen.getByLabelText("Accuracy verdict"));
@@ -142,9 +148,11 @@ describe("QA panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     fireEvent.change(screen.getByLabelText("Proximity radius (m)"), {
@@ -159,9 +167,11 @@ describe("QA panel — evaluate and display (P-04, §5.4)", () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     await evaluate();
@@ -228,9 +238,11 @@ describe("QA panel — gates (P-04, §6.5)", () => {
     await selectWorkspace(project.id, dataset.id);
     useSurvemStore.getState().setActingUserId(FIELD_ID);
     render(
-      <DatasetWorkspacePage
-        params={{ projectId: project.id, datasetId: dataset.id }}
-      />,
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: dataset.id })}
+        />
+      </Suspense>,
     );
     await waitForWorkspaceReady();
     await screen.findByText(/You can evaluate QA\/QC and read saved runs/);

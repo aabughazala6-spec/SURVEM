@@ -11,9 +11,11 @@
  * button; cancelling it must leave the issue status unmoved.
  */
 import "./ui-setup";
+import { resolvedParams } from "./ui-setup";
 
 import { fireEvent, render, screen } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
+import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import { useSurvemStore } from "../../lib/store";
@@ -77,9 +79,11 @@ async function renderWorkspace(projectId: string, datasetId: string) {
   await store.selectProject(projectId);
   await store.selectDataset(datasetId);
   render(
-    <DatasetWorkspacePage
-      params={{ projectId, datasetId }}
-    />,
+    <Suspense fallback={null}>
+      <DatasetWorkspacePage
+        params={resolvedParams({ projectId, datasetId })}
+      />
+    </Suspense>,
   );
   await screen.findByText("A1");
   await screen.findByText("No saved QA runs yet.");
