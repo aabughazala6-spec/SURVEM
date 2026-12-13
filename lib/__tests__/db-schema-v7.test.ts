@@ -104,9 +104,9 @@ function exampleIssue(overrides: Partial<QaIssue> = {}): QaIssue {
 }
 
 describe("Dexie schema v7 (qaRuns + qaIssues tables)", () => {
-  it("declares schema version 7 with qaRuns and qaIssues tables", async () => {
+  it("declares the current schema version with qaRuns and qaIssues tables", async () => {
     await testDb.open();
-    expect(testDb.verno).toBe(7);
+    expect(testDb.verno).toBe(8);
     expect(testDb.qaRuns).toBeDefined();
     expect(testDb.qaIssues).toBeDefined();
     await testDb.qaRuns.add(exampleRun());
@@ -123,7 +123,7 @@ describe("Dexie schema v7 (qaRuns + qaIssues tables)", () => {
     expect(storedIssue?.severity).toBe("error");
   });
 
-  it("upgrades a v6 database to v7 and preserves the existing rows", async () => {
+  it("upgrades a v6 database and preserves the existing rows", async () => {
     counter += 1;
     const dbName = `test-v6-v7-${counter}`;
     const stamp = Date.now();
@@ -164,7 +164,7 @@ describe("Dexie schema v7 (qaRuns + qaIssues tables)", () => {
     const upgraded = new SurvemDb(dbName);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(7);
+      expect(upgraded.verno).toBe(8);
       const dataset = await upgraded.datasets.get(
         "00000000-0000-4000-8000-000000000021",
       );
