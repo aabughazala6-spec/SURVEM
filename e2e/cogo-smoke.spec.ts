@@ -99,8 +99,10 @@ test("COGO panel works end to end in the browser (AC-01/AC-02/AC-04)", async ({
   await expect(
     page.getByRole("heading", { name: "COGO", exact: true }),
   ).toBeVisible();
-  await page.getByLabel("From point").fill("P1");
-  await page.getByLabel("To point").fill("P2");
+  // Exact match: the Traverse panel's "Leg N from/to point" labels
+  // (PS-05 P-04) also contain "From point" / "To point".
+  await page.getByLabel("From point", { exact: true }).fill("P1");
+  await page.getByLabel("To point", { exact: true }).fill("P2");
   await page.getByRole("button", { name: "Run COGO" }).click();
   await expect(
     page.getByRole("heading", { name: "Result — inverse" }),
@@ -114,9 +116,10 @@ test("COGO panel works end to end in the browser (AC-01/AC-02/AC-04)", async ({
 
   // Forward from P1, 100 m at 45° — then save as a derived point.
   await page.getByLabel("COGO function").selectOption("forward");
-  await page.getByLabel("From point").fill("P1");
+  await page.getByLabel("From point", { exact: true }).fill("P1");
   await page.getByLabel("Azimuth (°)").fill("45");
-  await page.getByLabel("Distance (m)").fill("100");
+  // Exact match: traverse leg labels contain "distance (m)".
+  await page.getByLabel("Distance (m)", { exact: true }).fill("100");
   await page.getByRole("button", { name: "Run COGO" }).click();
   await expect(
     page.getByRole("heading", { name: "Result — forward" }),

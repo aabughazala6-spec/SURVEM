@@ -248,6 +248,57 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     );
   });
 
+  it("cancelling during apply-code entry writes nothing (§8)", async () => {
+    const { project, dataset } = await seedWorkspace();
+    await selectWorkspace(project.id, dataset.id);
+    render(
+      <DatasetWorkspacePage
+        params={{ projectId: project.id, datasetId: dataset.id }}
+      />,
+    );
+    await waitForWorkspaceReady();
+    fillSquareForm();
+    await evaluate();
+    await screen.findByText("Result — traverse (closed)");
+
+    setField("Run name", "TR-01");
+    const versionBefore = useSurvemStore.getState().datasets[0].version;
+    fireEvent.click(screen.getByRole("button", { name: "Save run" }));
+    await screen.findByText("Saved as TR-01");
+    await screen.findByText(/TR-01 — traverse \(closed\) • computed/);
+
+    // Open the apply form, edit a code, then cancel: no adjusted
+    // points, no version bump, the run stays computed.
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    setField("Code for station S2", "S2-CHANGED");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(screen.queryByLabelText("Code for station S2")).toBeNull();
+    expect(
+      useSurvemStore.getState().points.map((p) => p.code),
+    ).not.toContain("S2-CHANGED");
+    expect(
+      useSurvemStore.getState().points.map((p) => p.code),
+    ).not.toContain("S2-ADJ");
+    expect(useSurvemStore.getState().datasets[0].version).toBe(
+      versionBefore,
+    );
+    await screen.findByText(/TR-01 — traverse \(closed\) • computed/);
+
+    // Cancelling did not consume the run: applying now works.
+    fireEvent.click(await screen.findByRole("button", { name: "Apply" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: "Apply adjusted points" }),
+    );
+    await screen.findByText(
+      /Applied 3 adjusted points: S2-ADJ, S3-ADJ, S4-ADJ — dataset v\d+/,
+    );
+    await waitFor(() => {
+      expect(useSurvemStore.getState().datasets[0].version).toBe(
+        versionBefore + 1,
+      );
+    });
+  });
+
   it("converts a raw circle reading into the interior angle (D-40)", async () => {
     const { project, dataset } = await seedWorkspace();
     await selectWorkspace(project.id, dataset.id);
