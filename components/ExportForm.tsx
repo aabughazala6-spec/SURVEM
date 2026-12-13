@@ -41,6 +41,8 @@ export default function ExportForm({
   traverseRuns,
   qaRuns,
   sourceRunsLoaded,
+  sourceRunsHasMore,
+  onLoadMoreSourceRuns,
   disabled,
   onFormat,
   onKind,
@@ -55,6 +57,9 @@ export default function ExportForm({
   traverseRuns: ExportSourceRunOption[];
   qaRuns: ExportSourceRunOption[];
   sourceRunsLoaded: boolean;
+  /** Older source runs exist beyond the loaded page (P-07 m6). */
+  sourceRunsHasMore: boolean;
+  onLoadMoreSourceRuns: () => void;
   disabled: boolean;
   onFormat: (format: ExportFormat) => void;
   onKind: (kind: ExportKind) => void;
@@ -176,6 +181,16 @@ export default function ExportForm({
             <p className="mt-1 text-xs text-neutral-500">
               Loading source runs…
             </p>
+          )}
+          {sourceRunsHasMore && (
+            <button
+              type="button"
+              className="mt-2 block rounded border border-neutral-600 px-3 py-1 text-sm text-neutral-300 disabled:opacity-50"
+              disabled={disabled}
+              onClick={onLoadMoreSourceRuns}
+            >
+              Show older source runs
+            </button>
           )}
         </div>
       )}

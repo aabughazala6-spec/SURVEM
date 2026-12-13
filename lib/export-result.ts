@@ -60,8 +60,16 @@ export function formatExportParameters(
     EXPORT_KIND_LABELS[parameters.kind],
     EXPORT_FORMAT_LABELS[parameters.format],
   ];
-  if (parameters.includeArchived) parts.push("archived included");
-  if (parameters.runId !== undefined) {
+  // Only choices that affected the content are named (P-07 m7):
+  // archived inclusion applies to points/observations only, and
+  // a null runId is "every run", not a source run.
+  if (
+    parameters.includeArchived &&
+    (parameters.kind === "points" || parameters.kind === "observations")
+  ) {
+    parts.push("archived included");
+  }
+  if (parameters.runId !== undefined && parameters.runId !== null) {
     parts.push(`source run ${parameters.runId}`);
   }
   if (parameters.format === "dxf") {
@@ -88,21 +96,20 @@ export function exportRecordSummary(record: ExportRecord): string {
 /**
  * Download the generated file in the browser (D-76): a Blob of
  * the exact recorded bytes under the deterministic file name.
- * The object URL is revoked after the click so no blob leaks.
+ * Revocation is deferred (P-07 m8): revoking synchronously after
+ * the click is fine in Chromium but historically flaky in
+ * Safari, which may not have started reading the blob yet.
  */
 export function triggerExportDownload(generated: GeneratedExport): void {
   const blob = new Blob([generated.bytes as BlobPart], {
     type: EXPORT_MIME_TYPES[generated.record.format],
   });
   const url = URL.createObjectURL(blob);
-  try {
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = generated.record.fileName;
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-  } finally {
-    URL.revokeObjectURL(url);
-  }
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = generated.record.fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

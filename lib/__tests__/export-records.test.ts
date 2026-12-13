@@ -29,6 +29,7 @@ import {
   params,
   seedExportDataset,
   withWriteInterference,
+  generatedText,
 } from "./export-runs-helpers";
 import {
   ADMIN_ID,
@@ -248,7 +249,7 @@ describe("export isolation (AC-03)", () => {
     );
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.value.content).not.toContain("B-ONLY");
+    expect(generatedText(result.value)).not.toContain("B-ONLY");
     expect(result.value.record.recordCount).toBe(2);
     const otherRecords = await listExportRecords(
       project.id,

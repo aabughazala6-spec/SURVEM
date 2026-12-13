@@ -18,6 +18,7 @@ import {
   DEFAULT_EXPORT_PARAMETERS,
   type ExportParameters,
 } from "../export-types";
+import type { GeneratedExport } from "../export-runs";
 import type { CreatePointInput } from "../points";
 import { makePoint } from "./db-helpers";
 import {
@@ -41,6 +42,11 @@ export function datasetNotFound(projectId: string, datasetId: string): string {
  */
 export const GENERATE_DENIED =
   "permission denied: exportDataset requires admin or engineer";
+
+/** Decode a generated export's bytes (P-07 m9: no content copy). */
+export function generatedText(generated: GeneratedExport): string {
+  return new TextDecoder().decode(generated.bytes);
+}
 
 /** Export parameters with defaults + overrides. */
 export function params(

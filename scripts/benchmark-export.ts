@@ -256,7 +256,8 @@ async function assertGenerated(
   total: number,
   generated: GeneratedExport,
 ): Promise<void> {
-  const { record, content, bytes } = generated;
+  const { record, bytes } = generated;
+  const content = new TextDecoder().decode(bytes);
   const fail = (detail: string): never => {
     throw new Error(`${label}: ${detail}`);
   };

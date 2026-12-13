@@ -14,14 +14,17 @@ import {
   dxfEscape,
   hasControlChars,
   hasInvalidXmlChars,
+  hasLoneSurrogate,
+  isFormulaLikeText,
   isValidTimestamp,
 } from "./export-format";
 import {
+  contentBoundTextCells,
+  normalizeExportParameters,
   selectExportRecords,
   selectionArchivedCount,
   selectionRecordCount,
   parameterProblems,
-  validateExportParameters as _unused,
   type ExportSelection,
 } from "./export-shared";
 import {
@@ -166,10 +169,46 @@ function hasNonFiniteNumber(value: unknown): boolean {
   return false;
 }
 
-function representabilityProblems(
+function textProblems(
+  snapshot: ExportSnapshot,
   selection: ExportSelection,
   parameters: ExportParameters,
 ): ExportProblem[] {
+  const problems: ExportProblem[] = [];
+  // The dataset name rides in the KML Document (P-07 m1): control
+  // characters there would make the whole file invalid XML, so
+  // they refuse by name exactly like point text (D-75).
+  if (
+    parameters.format === "kml" &&
+    hasInvalidXmlChars(snapshot.datasetName)
+  ) {
+    problems.push({
+      code: "export-unrepresentable",
+      message:
+        "the dataset name contains characters XML cannot carry and cannot be written to KML",
+      count: 1,
+    });
+  }
+  const lone = contentBoundTextCells(snapshot, selection, parameters).filter(
+    hasLoneSurrogate,
+  ).length;
+  if (lone > 0) {
+    problems.push({
+      code: "export-unrepresentable",
+      message: `text with lone surrogate characters cannot be exported: ${lone} cell(s)`,
+      count: lone,
+    });
+  }
+  return problems;
+}
+
+function representabilityProblems(
+  snapshot: ExportSnapshot,
+  selection: ExportSelection,
+  parameters: ExportParameters,
+): ExportProblem[] {
+  const text = textProblems(snapshot, selection, parameters);
+  const specific = ((): ExportProblem[] => {
   switch (selection.kind) {
     case "points":
       return pointProblems(selection.points, parameters);
@@ -260,6 +299,8 @@ function representabilityProblems(
       return problems;
     }
   }
+  })();
+  return [...text, ...specific];
 }
 
 function exportWarnings(
@@ -321,6 +362,20 @@ function exportWarnings(
       });
     }
   }
+  if (parameters.format === "csv" || parameters.format === "txt") {
+    const formulaCells = contentBoundTextCells(
+      snapshot,
+      selection,
+      parameters,
+    ).filter(isFormulaLikeText).length;
+    if (formulaCells > 0) {
+      warnings.push({
+        code: "tabular-formula-sanitized",
+        message: `${formulaCells} text cell(s) look like spreadsheet formulas and will be neutralized with a leading apostrophe; those cells will not round-trip byte-exact on re-import`,
+        count: formulaCells,
+      });
+    }
+  }
   if (selection.kind === "qa-issues") {
     let cappedTotal = 0;
     let cappedStored = 0;
@@ -354,8 +409,11 @@ function exportWarnings(
  */
 export function assessExport(
   snapshot: ExportSnapshot,
-  parameters: ExportParameters,
+  rawParameters: ExportParameters,
 ): ExportAssessment {
+  // Irrelevant choices reset before validation (P-07 m7), so the
+  // assessment, the writers, and the recorded parameters agree.
+  const parameters = normalizeExportParameters(rawParameters);
   const paramProblems = parameterProblems(parameters);
   if (paramProblems.length > 0) {
     return { errors: paramProblems, warnings: [], recordCount: 0, archivedCount: 0 };
@@ -369,7 +427,7 @@ export function assessExport(
   const errors =
     eligibility.length > 0
       ? eligibility
-      : representabilityProblems(selection, parameters);
+      : representabilityProblems(snapshot, selection, parameters);
   return {
     errors,
     warnings: exportWarnings(snapshot, parameters, selection, recordCount),

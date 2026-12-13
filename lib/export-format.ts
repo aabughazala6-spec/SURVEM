@@ -90,6 +90,31 @@ export function stableStringify(value: unknown): string {
 // Escaping (§5.2–§5.4)
 // ---------------------------------------------------------------------------
 
+/**
+ * True when a TEXT cell would be read as a spreadsheet formula
+ * (P-07 m2): a leading `=`, `+`, `-`, or `@`, optionally preceded
+ * by spaces/tabs/CR/LF that spreadsheet readers skip. Numeric
+ * cells never pass through here — the tabular writer sanitizes
+ * only its text fields, so a negative coordinate stays numeric
+ * and exact (D-70).
+ */
+export function isFormulaLikeText(value: string): boolean {
+  return /^[ \t\r\n]*[=+\-@]/.test(value);
+}
+
+/**
+ * Neutralize a formula-like text cell with a leading apostrophe
+ * (the spreadsheet text marker), so a description or code that
+ * leaves the system in CSV/TXT cannot execute as a formula for
+ * an external recipient (P-07 m2). Declared trade-off (§5.2,
+ * §10.4): such a cell no longer round-trips byte-exact through
+ * re-import — safety for the recipient wins over exactness for
+ * the rare formula-shaped text value.
+ */
+export function sanitizeTabularText(value: string): string {
+  return isFormulaLikeText(value) ? `'${value}` : value;
+}
+
 /** RFC 4180 cell quoting for the given delimiter (§5.2). */
 export function tabularCell(value: string, delimiter: "," | "\t"): string {
   if (
@@ -117,11 +142,35 @@ export function xmlEscape(value: string): string {
 }
 
 /**
+ * True when the string carries a lone UTF-16 surrogate (P-07 m1):
+ * not a Unicode scalar, so UTF-8 encoding would silently
+ * substitute U+FFFD in the file bytes and DXF `\U+XXXX` escaping
+ * would write an invalid code point. Content-bound lone
+ * surrogates are unrepresentable in every format (D-75).
+ */
+export function hasLoneSurrogate(value: string): boolean {
+  for (let i = 0; i < value.length; i += 1) {
+    const code = value.charCodeAt(i);
+    if (code >= 0xd800 && code <= 0xdbff) {
+      const next = value.charCodeAt(i + 1);
+      if (!(next >= 0xdc00 && next <= 0xdfff)) return true;
+      i += 1;
+    } else if (code >= 0xdc00 && code <= 0xdfff) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
  * Characters XML 1.0 cannot carry at all (control chars other than
- * tab/LF/CR). Their presence in a code/description makes KML
- * unrepresentable — declared, never stripped silently (D-75).
+ * tab/LF/CR, U+FFFE/U+FFFF, lone surrogates). Their presence in
+ * any KML-bound text — point code/description/fix AND the dataset
+ * name in the Document (P-07 m1) — makes KML unrepresentable:
+ * declared, never stripped silently (D-75).
  */
 export function hasInvalidXmlChars(value: string): boolean {
+  if (hasLoneSurrogate(value)) return true;
   for (let i = 0; i < value.length; i += 1) {
     const code = value.charCodeAt(i);
     if (code < 0x20 && code !== 0x09 && code !== 0x0a && code !== 0x0d) {

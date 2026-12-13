@@ -27,6 +27,7 @@ import { requireExportable } from "./export-assess";
 import {
   formatExportNumber,
   formatExportTimestamp,
+  sanitizeTabularText,
   stableStringify,
   tabularCell,
 } from "./export-format";
@@ -53,6 +54,9 @@ export const EXPORT_POINT_COLUMNS = [
   "updatedAt",
 ] as const;
 
+/** Text cell: formula-like values neutralized (P-07 m2, §5.2). */
+const txt = sanitizeTabularText;
+
 function num(value: number | undefined | null): string {
   return value === undefined || value === null
     ? ""
@@ -61,21 +65,21 @@ function num(value: number | undefined | null): string {
 
 function pointRow(point: SurveyPoint, datasetCrs: string | null): string[] {
   return [
-    point.code,
+    txt(point.code),
     formatExportNumber(point.easting),
     formatExportNumber(point.northing),
     num(point.elevation),
-    point.heightKind,
-    point.description ?? "",
+    txt(point.heightKind),
+    txt(point.description ?? ""),
     num(point.accuracy?.sigmaE),
     num(point.accuracy?.sigmaN),
     num(point.accuracy?.sigmaH),
-    point.accuracy?.fix ?? "",
-    point.origin,
-    point.status,
+    txt(point.accuracy?.fix ?? ""),
+    txt(point.origin),
+    txt(point.status),
     // Dataset CRS at export time; empty when undeclared (§5.6) —
     // never a CRS invented for the file.
-    datasetCrs ?? "",
+    txt(datasetCrs ?? ""),
     formatExportTimestamp(point.createdAt),
     formatExportTimestamp(point.updatedAt),
   ];
@@ -111,15 +115,15 @@ function observationTable(observations: Observation[]): {
     ...valueKeys.map((key) => `value.${key}`),
   ];
   const rows = observations.map((o) => [
-    o.targetCode,
-    o.pointId ?? "",
-    o.method,
-    o.instrument,
+    txt(o.targetCode),
+    txt(o.pointId ?? ""),
+    txt(o.method),
+    txt(o.instrument),
     formatExportTimestamp(o.measuredAt),
-    o.status,
-    o.notes ?? "",
-    o.sourceRecordId ?? "",
-    o.createdBy,
+    txt(o.status),
+    txt(o.notes ?? ""),
+    txt(o.sourceRecordId ?? ""),
+    txt(o.createdBy),
     formatExportTimestamp(o.createdAt),
     ...valueKeys.map((key) => num(o.values[key])),
   ]);
@@ -160,10 +164,10 @@ function traverseRows(runs: TraverseRun[]): string[][] {
         );
       }
       rows.push([
-        run.name,
-        run.type,
-        run.status,
-        station.stationCode,
+        txt(run.name),
+        txt(run.type),
+        txt(run.status),
+        txt(station.stationCode),
         formatExportNumber(station.easting),
         formatExportNumber(station.northing),
         formatExportNumber(unadjusted.easting),
@@ -175,7 +179,7 @@ function traverseRows(runs: TraverseRun[]): string[][] {
         num(run.relativePrecision),
         run.exceedsTolerance ? "true" : "false",
         formatExportNumber(run.datasetVersion),
-        run.crs,
+        txt(run.crs),
       ]);
     });
   }
@@ -205,18 +209,18 @@ function qaRunRows(runs: QaRun[]): string[][] {
     );
     for (const check of checks) {
       rows.push([
-        run.name,
+        txt(run.name),
         formatExportNumber(run.datasetVersion),
-        run.crs ?? "",
-        run.verdict,
+        txt(run.crs ?? ""),
+        txt(run.verdict),
         formatExportNumber(run.issueCounts.error),
         formatExportNumber(run.issueCounts.warning),
         formatExportNumber(run.issueCounts.info),
-        check.checkId,
-        check.status,
+        txt(check.checkId),
+        txt(check.status),
         formatExportNumber(check.issueCount),
         formatExportNumber(check.storedIssueCount),
-        check.skipReason ?? "",
+        txt(check.skipReason ?? ""),
       ]);
     }
   }
@@ -239,18 +243,20 @@ const QA_ISSUE_COLUMNS = [
 
 function qaIssueRow(runName: string, issue: QaIssue): string[] {
   return [
-    runName,
-    issue.checkId,
-    issue.severity,
-    issue.status,
-    issue.affected
-      .map((record) => record.code)
-      .filter((code): code is string => code !== undefined)
-      .join(";"),
-    stableStringify(issue.affected),
-    stableStringify(issue.measured),
-    issue.resolutionNote ?? "",
-    issue.resolvedBy ?? "",
+    txt(runName),
+    txt(issue.checkId),
+    txt(issue.severity),
+    txt(issue.status),
+    txt(
+      issue.affected
+        .map((record) => record.code)
+        .filter((code): code is string => code !== undefined)
+        .join(";"),
+    ),
+    txt(stableStringify(issue.affected)),
+    txt(stableStringify(issue.measured)),
+    txt(issue.resolutionNote ?? ""),
+    txt(issue.resolvedBy ?? ""),
     issue.resolvedAt === undefined
       ? ""
       : formatExportTimestamp(issue.resolvedAt),

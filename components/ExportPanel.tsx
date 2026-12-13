@@ -52,6 +52,15 @@ export default function ExportPanel() {
   const exportRecordsHasMore = useSurvemStore(
     (s) => s.exportRecordsHasMore,
   );
+  const exportRecordsError = useSurvemStore(
+    (s) => s.exportRecordsError,
+  );
+  const exportTraverseRunsHasMore = useSurvemStore(
+    (s) => s.exportTraverseRunsHasMore,
+  );
+  const exportQaRunsHasMore = useSurvemStore(
+    (s) => s.exportQaRunsHasMore,
+  );
   const exportLastRecord = useSurvemStore((s) => s.exportLastRecord);
   const exportTraverseRuns = useSurvemStore(
     (s) => s.exportTraverseRuns,
@@ -79,6 +88,9 @@ export default function ExportPanel() {
   );
   const loadExportSourceRuns = useSurvemStore(
     (s) => s.loadExportSourceRuns,
+  );
+  const loadMoreExportSourceRuns = useSurvemStore(
+    (s) => s.loadMoreExportSourceRuns,
   );
   const previewExportAction = useSurvemStore(
     (s) => s.previewExportAction,
@@ -155,6 +167,14 @@ export default function ExportPanel() {
             traverseRuns={exportTraverseRuns}
             qaRuns={exportQaRuns}
             sourceRunsLoaded={exportSourceRunsLoaded}
+            sourceRunsHasMore={
+              exportInputs.kind === "traverse-runs"
+                ? exportTraverseRunsHasMore
+                : exportQaRunsHasMore
+            }
+            onLoadMoreSourceRuns={() =>
+              void loadMoreExportSourceRuns()
+            }
             disabled={exportWorking}
             onFormat={setExportFormat}
             onKind={setExportKind}
@@ -189,7 +209,8 @@ export default function ExportPanel() {
           </button>
           {exportPreview === null && (
             <p className="mt-1 text-xs text-neutral-500">
-              Preview first — generation always matches the preview.
+              Preview first — generation is bound to the preview and
+              refuses if the data changed since; preview again then.
             </p>
           )}
 
@@ -205,6 +226,7 @@ export default function ExportPanel() {
       <ExportRecordsList
         records={exportRecords}
         loaded={exportRecordsLoaded}
+        error={exportRecordsError}
         hasMore={exportRecordsHasMore}
         working={exportWorking}
         onLoadMore={() => void loadMoreExportRecords()}

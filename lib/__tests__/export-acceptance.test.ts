@@ -43,6 +43,7 @@ import {
 import {
   params,
   seedExportDataset,
+  generatedText,
 } from "./export-runs-helpers";
 import {
   ADMIN_ID,
@@ -161,7 +162,7 @@ describe("export acceptance — composed journey (AC-02/AC-04)", () => {
         ) as ArrayBuffer,
       ),
     );
-    expect(generated.content).not.toContain("OLD1");
+    expect(generatedText(generated)).not.toContain("OLD1");
 
     // Field cannot generate (AC-07), but can read the audit record.
     const listed = must(
@@ -192,7 +193,7 @@ describe("export acceptance — composed journey (AC-02/AC-04)", () => {
         ENGINEER_ID,
       ),
     );
-    expect(regenerated.content).toBe(generated.content);
+    expect(generatedText(regenerated)).toBe(generatedText(generated));
     expect(regenerated.bytes).toEqual(generated.bytes);
     expect(regenerated.record.fileHash).toBe(generated.record.fileHash);
     expect(regenerated.record.fileName).toBe(generated.record.fileName);
@@ -222,8 +223,8 @@ describe("export acceptance — composed journey (AC-02/AC-04)", () => {
       ),
     );
     expect(included.record.fileHash).not.toBe(generated.record.fileHash);
-    expect(included.content).toContain("OLD1");
-    expect(included.content).toContain(",archived,EPSG:22992,");
+    expect(generatedText(included)).toContain("OLD1");
+    expect(generatedText(included)).toContain(",archived,EPSG:22992,");
 
     expect(await db.exports.count()).toBe(3);
     expect(await datasetVersion(dataset.id)).toBe(versionBefore);
@@ -285,7 +286,7 @@ describe("export acceptance — PS-03 round-trip (AC-06)", () => {
     const generated = must(
       await generateExport(project.id, source.id, params(), db, ADMIN_ID),
     );
-    const headerLine = generated.content
+    const headerLine = generatedText(generated)
       .replace(/^\uFEFF/, "")
       .split("\r\n")[0];
     const detected = detectMapping(headerLine.split(","));
@@ -414,11 +415,11 @@ describe("export acceptance — dataset isolation (AC-03)", () => {
       );
       expect(generated.record.datasetId).toBe(datasetA.id);
       expect(generated.record.recordCount).toBe(testCase.count);
-      expect(generated.content).toContain(testCase.marker);
-      expect(generated.content).not.toContain("B-ONLY");
-      expect(generated.content).not.toContain("B-OBS");
-      expect(generated.content).not.toContain("B-TRAVERSE");
-      expect(generated.content).not.toContain("B-QA");
+      expect(generatedText(generated)).toContain(testCase.marker);
+      expect(generatedText(generated)).not.toContain("B-ONLY");
+      expect(generatedText(generated)).not.toContain("B-OBS");
+      expect(generatedText(generated)).not.toContain("B-TRAVERSE");
+      expect(generatedText(generated)).not.toContain("B-QA");
     }
 
     const recordsA = must(

@@ -19,8 +19,6 @@ import {
   type ExportParameters,
   type ExportSnapshot,
 } from "./export-types";
-import {
-} from "./export-shared";
 import { requireExportable } from "./export-assess";
 import {
   dxfEscape,
@@ -48,6 +46,10 @@ class Handles {
     const handle = this.next.toString(16).toUpperCase();
     this.next += 1;
     return handle;
+  }
+  /** Next unused handle, for the $HANDSEED header variable. */
+  seed(): string {
+    return this.next.toString(16).toUpperCase();
   }
 }
 
@@ -79,12 +81,16 @@ function headerComments(
   return lines.map((line) => [999, commentText(line)] as const);
 }
 
-function headerSection(): Pair[] {
+function headerSection(handSeed: string): Pair[] {
   return [
     [0, "SECTION"],
     [2, "HEADER"],
     [9, "$ACADVER"],
     [1, "AC1015"],
+    // Next free handle (P-07 m3): readers use it to allocate new
+    // objects without colliding with the handles in this file.
+    [9, "$HANDSEED"],
+    [5, handSeed],
     [9, "$INSUNITS"],
     [70, "6"], // metres (§5.3)
     [9, "$MEASUREMENT"],
@@ -105,14 +111,16 @@ function tablesSection(handles: Handles): { pairs: Pair[]; refs: TableHandles } 
     entries: Array<{ name: string; extra: Pair[] }>,
   ): string[] => {
     const entryHandles: string[] = [];
-    pairs.push([0, "TABLE"], [2, name], [5, handles.take()], [70, String(entries.length)]);
+    const tableHandle = handles.take();
+    pairs.push([0, "TABLE"], [2, name], [5, tableHandle], [70, String(entries.length)]);
     for (const entry of entries) {
       const handle = handles.take();
       entryHandles.push(handle);
       pairs.push(
         [0, name],
         [5, handle],
-        [330, "0"],
+        // Owner is the containing table (P-07 m3), not "0".
+        [330, tableHandle],
         [100, "AcDbSymbolTableRecord"],
         [100, `AcDb${name === "LAYER" ? "Layer" : name === "LTYPE" ? "Linetype" : name === "STYLE" ? "TextStyle" : name === "APPID" ? "RegApp" : "Block"}TableRecord`],
         [2, entry.name],
@@ -293,9 +301,11 @@ export function serializeDxfExport(
     }
   }
   entities.push([0, "ENDSEC"], [0, "EOF"]);
+  // Header built last so $HANDSEED can name the next free handle
+  // after every table/block/entity handle is allocated (P-07 m3).
   const content = render([
     ...headerComments(snapshot, parameters, assessment.recordCount),
-    ...headerSection(),
+    ...headerSection(handles.seed()),
     ...tables.pairs,
     ...blocks,
     ...entities,

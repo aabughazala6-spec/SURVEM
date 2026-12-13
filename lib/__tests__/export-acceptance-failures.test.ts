@@ -28,6 +28,7 @@ import {
   params,
   seedExportDataset,
   seedGeographicDataset,
+  generatedText,
 } from "./export-runs-helpers";
 import { ADMIN_ID, makeDatasetAs } from "./permissions-helpers";
 
@@ -151,8 +152,8 @@ describe("export acceptance — CRS eligibility end to end (AC-05)", () => {
         ADMIN_ID,
       ),
     );
-    expect(dxf.content).toContain("999\r\ncrs: EPSG:32636\r\n");
-    expect(dxf.content).toContain("code=U1");
+    expect(generatedText(dxf)).toContain("999\r\ncrs: EPSG:32636\r\n");
+    expect(generatedText(dxf)).toContain("code=U1");
     expect(await datasetVersion(utm.id)).toBe(versionBefore);
 
     // Tabular without a CRS proceeds, but the empty CRS context
@@ -171,7 +172,7 @@ describe("export acceptance — CRS eligibility end to end (AC-05)", () => {
     );
     expect(tabular.record.crs).toBeNull();
     expect(tabular.record.recordCount).toBe(0);
-    expect(tabular.content).toContain("code,easting,northing");
+    expect(generatedText(tabular)).toContain("code,easting,northing");
     expect(await db.exports.count()).toBe(2);
   });
 
@@ -195,9 +196,9 @@ describe("export acceptance — CRS eligibility end to end (AC-05)", () => {
       ),
     );
     expect(kml.record.crs).toBe("EPSG:4326");
-    expect(kml.content).toContain("<coordinates>31.25,30.05,25</coordinates>");
-    expect(kml.content).not.toContain("500000");
-    expect(kml.content).not.toContain("1000000");
+    expect(generatedText(kml)).toContain("<coordinates>31.25,30.05,25</coordinates>");
+    expect(generatedText(kml)).not.toContain("500000");
+    expect(generatedText(kml)).not.toContain("1000000");
     expect(await db.exports.count()).toBe(1);
   });
 });
@@ -279,17 +280,17 @@ describe("export acceptance — empty dataset per format (D-75)", () => {
       expect(generated.record.fileSizeBytes).toBe(
         generated.bytes.byteLength,
       );
-      expect(generated.content).toContain(testCase.marker);
+      expect(generatedText(generated)).toContain(testCase.marker);
       if (testCase.format === "xyz") {
-        expect(generated.content).toBe("");
+        expect(generatedText(generated)).toBe("");
         expect(generated.bytes.byteLength).toBe(0);
       }
       if (testCase.format === "dxf") {
-        expect(generated.content).not.toContain("0\r\nPOINT\r\n");
-        expect(generated.content).not.toContain("0\r\nTEXT\r\n");
+        expect(generatedText(generated)).not.toContain("0\r\nPOINT\r\n");
+        expect(generatedText(generated)).not.toContain("0\r\nTEXT\r\n");
       }
       if (testCase.format === "kml") {
-        expect(generated.content).not.toContain("<Placemark>");
+        expect(generatedText(generated)).not.toContain("<Placemark>");
       }
       expect(await datasetVersion(testCase.datasetId)).toBe(versionBefore);
     }
@@ -313,7 +314,7 @@ describe("export acceptance — archived distinction per family (D-67)", () => {
     const csvExcluded = must(
       await generateExport(project.id, dataset.id, params(), db, ADMIN_ID),
     );
-    expect(csvExcluded.content).not.toContain("OLD1");
+    expect(generatedText(csvExcluded)).not.toContain("OLD1");
     const csvIncluded = must(
       await generateExport(
         project.id,
@@ -323,8 +324,8 @@ describe("export acceptance — archived distinction per family (D-67)", () => {
         ADMIN_ID,
       ),
     );
-    expect(csvIncluded.content).toContain("OLD1");
-    expect(csvIncluded.content).toContain(",archived,EPSG:22992,");
+    expect(generatedText(csvIncluded)).toContain("OLD1");
+    expect(generatedText(csvIncluded)).toContain(",archived,EPSG:22992,");
 
     const dxfExcluded = must(
       await generateExport(
@@ -335,7 +336,7 @@ describe("export acceptance — archived distinction per family (D-67)", () => {
         ADMIN_ID,
       ),
     );
-    expect(dxfExcluded.content).not.toContain("code=OLD1");
+    expect(generatedText(dxfExcluded)).not.toContain("code=OLD1");
     const dxfIncluded = must(
       await generateExport(
         project.id,
@@ -345,14 +346,14 @@ describe("export acceptance — archived distinction per family (D-67)", () => {
         ADMIN_ID,
       ),
     );
-    expect(dxfIncluded.content).toContain("code=OLD1");
-    expect(dxfIncluded.content).toContain(
+    expect(generatedText(dxfIncluded)).toContain("code=OLD1");
+    expect(generatedText(dxfIncluded)).toContain(
       "8\r\nSURVEM_POINTS_ARCHIVED\r\n",
     );
-    expect(dxfIncluded.content).toContain(
+    expect(generatedText(dxfIncluded)).toContain(
       "8\r\nSURVEM_LABELS_ARCHIVED\r\n",
     );
-    expect(dxfIncluded.content).toContain("status=archived");
+    expect(generatedText(dxfIncluded)).toContain("status=archived");
 
     const geo = await seedGeographicDataset(db);
     const geoOld = await makePoint(
@@ -386,8 +387,8 @@ describe("export acceptance — archived distinction per family (D-67)", () => {
         ADMIN_ID,
       ),
     );
-    expect(kmlExcluded.content).not.toContain("G-OLD");
-    expect(kmlExcluded.content).not.toContain("<name>Archived</name>");
+    expect(generatedText(kmlExcluded)).not.toContain("G-OLD");
+    expect(generatedText(kmlExcluded)).not.toContain("<name>Archived</name>");
     const kmlIncluded = must(
       await generateExport(
         geo.project.id,
@@ -397,8 +398,8 @@ describe("export acceptance — archived distinction per family (D-67)", () => {
         ADMIN_ID,
       ),
     );
-    expect(kmlIncluded.content).toContain("<name>G-OLD</name>");
-    expect(kmlIncluded.content).toContain(
+    expect(generatedText(kmlIncluded)).toContain("<name>G-OLD</name>");
+    expect(generatedText(kmlIncluded)).toContain(
       "<Folder>\n<name>Archived</name>",
     );
   });
@@ -411,7 +412,9 @@ describe("export acceptance — invalid combinations (AC-08)", () => {
       params({ format: "dxf", kind: "observations" }),
       params({ format: "kml", kind: "qa-issues" }),
       params({ runId: crypto.randomUUID() }),
-      params({ labelHeightM: 0 }),
+      // Label-height bounds apply where the height affects
+      // content: DXF with labels on (P-07 m7).
+      params({ format: "dxf", labelHeightM: 0 }),
     ];
 
     for (const parameters of invalid) {

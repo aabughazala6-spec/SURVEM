@@ -155,6 +155,7 @@ export const EXPORT_WARNING_CODES = [
   "dxf-description-omitted",
   "kml-height-kind",
   "qa-issues-capped",
+  "tabular-formula-sanitized",
 ] as const;
 export type ExportWarningCode = (typeof EXPORT_WARNING_CODES)[number];
 

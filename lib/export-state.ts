@@ -46,6 +46,12 @@ export interface ExportStateData {
   exportRecordsLoaded: boolean;
   /** True when an older page of records exists beyond the loaded ones. */
   exportRecordsHasMore: boolean;
+  /**
+   * Records-load failure, or null (P-07 m4): kept separate from
+   * `exportError` so the records list can say "could not load"
+   * instead of the misleading "no export records yet".
+   */
+  exportRecordsError: string | null;
   /** The record written by the last generation, or null. */
   exportLastRecord: ExportRecord | null;
   /** Selectable traverse runs of the active dataset (run kinds). */
@@ -54,6 +60,10 @@ export interface ExportStateData {
   exportQaRuns: ExportSourceRunOption[];
   /** True once the source-run options have been loaded. */
   exportSourceRunsLoaded: boolean;
+  /** True when older traverse runs exist beyond the loaded page. */
+  exportTraverseRunsHasMore: boolean;
+  /** True when older QA runs exist beyond the loaded page. */
+  exportQaRunsHasMore: boolean;
 }
 
 export interface ExportStateActions {
@@ -75,8 +85,10 @@ export interface ExportStateActions {
   loadExportRecords: () => Promise<void>;
   /** Append the next older page of export records. */
   loadMoreExportRecords: () => Promise<void>;
-  /** Load the selectable traverse/QA source runs. */
+  /** Load the selectable traverse/QA source runs (newest page). */
   loadExportSourceRuns: () => Promise<void>;
+  /** Append the next older page of source runs (P-07 m6). */
+  loadMoreExportSourceRuns: () => Promise<void>;
   /** Preview the export with the form parameters (D-77, no writes). */
   previewExportAction: () => Promise<void>;
   /**
@@ -109,10 +121,13 @@ export function initialExportData(): ExportStateData {
     exportRecords: [],
     exportRecordsLoaded: false,
     exportRecordsHasMore: false,
+    exportRecordsError: null,
     exportLastRecord: null,
     exportTraverseRuns: [],
     exportQaRuns: [],
     exportSourceRunsLoaded: false,
+    exportTraverseRunsHasMore: false,
+    exportQaRunsHasMore: false,
   };
 }
 

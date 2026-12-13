@@ -194,3 +194,20 @@ and was not measured at 50k.
   roughly half the entities and was not timed.
 - Download time, disk write, and any external CAD/GIS
   reader's parse time are outside D-74 and unmeasured.
+
+## P-07 fix-round rerun (2026-12-13)
+
+After the P-07 fixes (preview binding, formula sanitization,
+DXF $HANDSEED/owner handles, parameter normalization), one
+full `npm run bench:export` rerun, same harness. 50,000-point
+medians, all PASS against the <2,000 ms bar: CSV 1,279.15 ms
+(range 1,021.44–1,324.64), TXT 1,020.82 ms
+(1,004.86–1,031.89), XYZ 753.18 ms (711.49–778.82), DXF
+1,626.93 ms (1,520.77–2,072.22 — one individual run over the
+bar, median passes; reported, not trimmed), KML 1,428.89 ms
+(1,184.65–1,542.65). DXF bytes/hash changed with the
+$HANDSEED header (20,794,417 bytes, sha256 2898ecce44bf…);
+other formats' hashes unchanged in shape. The timed call
+remains `generateExport` without a preview binding (the
+benchmark measures generation; preview serialization is the
+same writer cost paid once at preview time in the UI flow).

@@ -14,8 +14,14 @@
 import type { Observation, SurveyPoint } from "./types";
 import type { TraverseRun } from "./traverse-types";
 import { QA_CHECK_IDS, type QaIssue, type QaRun } from "./qa-types";
-import { byCodeThenId, byNameThenId, compareText } from "./export-format";
 import {
+  byCodeThenId,
+  byNameThenId,
+  compareText,
+  stableStringify,
+} from "./export-format";
+import {
+  DEFAULT_EXPORT_PARAMETERS,
   EXPORT_FORMATS,
   EXPORT_KINDS,
   EXPORT_PARAMETER_BOUNDS,
@@ -136,8 +142,40 @@ export function selectionArchivedCount(selection: ExportSelection): number {
 }
 
 // ---------------------------------------------------------------------------
-// Parameter validation (§4.3, §5.6)
+// Parameter normalization + validation (§4.3, §5.6, P-07 m7)
 // ---------------------------------------------------------------------------
+
+/**
+ * Normalize parameters to the choices that actually affect the
+ * content for this format/kind (P-07 m7): `includeArchived` only
+ * applies to points/observations, DXF label choices only to DXF
+ * (and label height only when labels are on). Irrelevant choices
+ * reset to the §4.3 defaults BEFORE validation, recording, and
+ * the audit line, so an invalid-but-irrelevant value (a label
+ * height typed, then format switched to CSV) is never an
+ * invisible trap and the record describes only choices that
+ * affected the file (§4.1). `runId` on a non-run kind stays an
+ * invalid combination — silently dropping a source selection
+ * would mask a caller bug, unlike a display option.
+ */
+export function normalizeExportParameters(
+  parameters: ExportParameters,
+): ExportParameters {
+  const archivedApplies =
+    parameters.kind === "points" || parameters.kind === "observations";
+  const labelsApply = parameters.format === "dxf";
+  return {
+    ...parameters,
+    includeArchived: archivedApplies ? parameters.includeArchived : false,
+    includeLabels: labelsApply
+      ? parameters.includeLabels
+      : DEFAULT_EXPORT_PARAMETERS.includeLabels,
+    labelHeightM:
+      labelsApply && parameters.includeLabels
+        ? parameters.labelHeightM
+        : DEFAULT_EXPORT_PARAMETERS.labelHeightM,
+  };
+}
 
 export function parameterProblems(parameters: ExportParameters): ExportProblem[] {
   const problems: ExportProblem[] = [];
@@ -154,10 +192,15 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
     });
   }
   const bounds = EXPORT_PARAMETER_BOUNDS.labelHeightM;
+  // Bounds apply only where the height affects content (DXF with
+  // labels on, P-07 m7); normalization has already reset it
+  // elsewhere, this guard keeps direct callers honest too.
   if (
-    !Number.isFinite(parameters.labelHeightM) ||
-    parameters.labelHeightM <= bounds.minExclusive ||
-    parameters.labelHeightM > bounds.max
+    parameters.format === "dxf" &&
+    parameters.includeLabels &&
+    (!Number.isFinite(parameters.labelHeightM) ||
+      parameters.labelHeightM <= bounds.minExclusive ||
+      parameters.labelHeightM > bounds.max)
   ) {
     problems.push({
       code: "invalid-export-parameter",
@@ -191,14 +234,121 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
 export function validateExportParameters(
   parameters: ExportParameters,
 ): ExportParameters {
-  const problems = parameterProblems(parameters);
+  const normalized = normalizeExportParameters(parameters);
+  const problems = parameterProblems(normalized);
   const first = problems[0];
   if (first !== undefined) throw new ExportError(first.code, first.message);
-  return { ...parameters };
+  return normalized;
 }
 
 /** Catalogue order index for QA check rows (§5.5). */
 export function qaCheckOrder(checkId: string): number {
   const index = QA_CHECK_IDS.indexOf(checkId as (typeof QA_CHECK_IDS)[number]);
   return index === -1 ? QA_CHECK_IDS.length : index;
+}
+
+/**
+ * Every text cell/string the chosen format would actually carry
+ * for this selection (P-07 m1/m2): the assessment scans exactly
+ * these for lone surrogates (unrepresentable in any format) and,
+ * for CSV/TXT, formula-like cells the writer will sanitize.
+ * Fields a format omits (free description in DXF, everything but
+ * the code in XYZ) are excluded, so an omitted field can never
+ * refuse or warn on an export that would not carry it. JSON
+ * cells (`affected`/`measured`) are included as whole cells:
+ * JSON escaping carries nested strings safely, and a cell
+ * starting `{`/`[` is never formula-like.
+ */
+export function contentBoundTextCells(
+  snapshot: ExportSnapshot,
+  selection: ExportSelection,
+  parameters: ExportParameters,
+): string[] {
+  const cells: string[] = [];
+  const push = (...values: Array<string | undefined | null>): void => {
+    for (const value of values) {
+      if (value !== undefined && value !== null) cells.push(value);
+    }
+  };
+  switch (selection.kind) {
+    case "points": {
+      if (parameters.format === "dxf") push(snapshot.datasetName);
+      for (const point of selection.points) {
+        push(point.code);
+        if (
+          parameters.format === "csv" ||
+          parameters.format === "txt" ||
+          parameters.format === "kml"
+        ) {
+          push(point.description, point.accuracy?.fix);
+        }
+        if (parameters.format === "csv" || parameters.format === "txt") {
+          push(
+            point.heightKind,
+            point.origin,
+            point.status,
+            snapshot.crs?.id,
+          );
+        }
+      }
+      return cells;
+    }
+    case "observations": {
+      const keys = new Set<string>();
+      for (const observation of selection.observations) {
+        push(
+          observation.targetCode,
+          observation.pointId,
+          observation.method,
+          observation.instrument,
+          observation.status,
+          observation.notes,
+          observation.sourceRecordId,
+          observation.createdBy,
+        );
+        for (const key of Object.keys(observation.values)) keys.add(key);
+      }
+      keys.forEach((key) => push(`value.${key}`));
+      return cells;
+    }
+    case "traverse-runs": {
+      for (const run of selection.runs) {
+        push(run.name, run.type, run.status, run.crs);
+        for (const station of run.adjustedCoordinates) {
+          push(station.stationCode);
+        }
+      }
+      return cells;
+    }
+    case "qa-runs": {
+      for (const run of selection.runs) {
+        push(run.name, run.crs, run.verdict);
+        for (const check of run.checkResults) {
+          push(check.checkId, check.status, check.skipReason);
+        }
+      }
+      return cells;
+    }
+    case "qa-issues": {
+      for (const group of selection.groups) {
+        for (const issue of group.issues) {
+          push(
+            group.run.name,
+            issue.checkId,
+            issue.severity,
+            issue.status,
+            issue.affected
+              .map((record) => record.code)
+              .filter((code): code is string => code !== undefined)
+              .join(";"),
+            stableStringify(issue.affected),
+            stableStringify(issue.measured),
+            issue.resolutionNote,
+            issue.resolvedBy,
+          );
+        }
+      }
+      return cells;
+    }
+  }
 }

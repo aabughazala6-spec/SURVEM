@@ -62,9 +62,18 @@ export function initialExportInputs(): ExportFormInputs {
 export function buildExportParameters(
   inputs: ExportFormInputs,
 ): ValidationResult<ExportParameters> {
+  // The height text is parsed only where it affects content
+  // (DXF with labels on, P-07 m7): garbage typed before switching
+  // format must not become an invisible trap in a hidden input.
+  const heightApplies = inputs.format === "dxf" && inputs.includeLabels;
   const text = inputs.labelHeightM.trim();
-  const labelHeightM = Number(text);
-  if (text.length === 0 || !Number.isFinite(labelHeightM)) {
+  const labelHeightM = heightApplies
+    ? Number(text)
+    : DEFAULT_EXPORT_PARAMETERS.labelHeightM;
+  if (
+    heightApplies &&
+    (text.length === 0 || !Number.isFinite(labelHeightM))
+  ) {
     return {
       ok: false,
       errors: ["export parameter DXF label height must be a number"],

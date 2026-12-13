@@ -199,8 +199,10 @@ function affectedKey(issue: QaIssue): string {
  * measured content as a total-order tiebreak — the same ordering
  * `runQaChecks` produced, reproduced over the stored rows so a
  * saved run reads back exactly as it was computed (AC-02).
+ * Exported for the PS-07 export snapshot (P-07 m5): one shared
+ * comparator, never a mirrored copy that can drift.
  */
-function orderIssues(issues: QaIssue[]): QaIssue[] {
+export function orderQaIssues(issues: QaIssue[]): QaIssue[] {
   return [...issues].sort((a, b) => {
     const byCheck =
       QA_CHECK_IDS.indexOf(a.checkId) - QA_CHECK_IDS.indexOf(b.checkId);
@@ -257,7 +259,7 @@ async function listQaIssuesImpl(
         issue.severity === options.severity) &&
       (options.status === undefined || issue.status === options.status),
   );
-  const ordered = orderIssues(filtered);
+  const ordered = orderQaIssues(filtered);
   return {
     ok: true,
     value: ordered.slice(

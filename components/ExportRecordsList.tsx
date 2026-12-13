@@ -23,12 +23,15 @@ import type { ExportRecord } from "../lib/export-types";
 export default function ExportRecordsList({
   records,
   loaded,
+  error,
   hasMore,
   working,
   onLoadMore,
 }: {
   records: ExportRecord[];
   loaded: boolean;
+  /** Load failure (P-07 m4): shown instead of the empty state. */
+  error: string | null;
   /** An older page exists beyond the loaded records. */
   hasMore: boolean;
   working: boolean;
@@ -42,7 +45,12 @@ export default function ExportRecordsList({
           Loading export records…
         </p>
       )}
-      {loaded && records.length === 0 && (
+      {loaded && error !== null && (
+        <p role="alert" className="mt-2 text-sm text-red-400">
+          Could not load export records: {error}
+        </p>
+      )}
+      {loaded && error === null && records.length === 0 && (
         <p className="mt-2 text-sm text-neutral-400">
           No export records yet.
         </p>

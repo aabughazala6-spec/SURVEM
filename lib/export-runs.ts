@@ -49,12 +49,18 @@ import {
   type ExportRecord,
   type ExportSnapshot,
 } from "./export-types";
-import { sha256Hex } from "./import-parse";
+import {
+  EXPORT_PREVIEW_STALE_MESSAGE,
+  bindingMatches,
+  encodeAndHash,
+  type ExportPreviewBinding,
+} from "./export-binding";
+import { exportFileName } from "./export-filename";
+import { normalizeExportParameters } from "./export-shared";
 import { resolveActingUserId } from "./permissions";
-import { QA_CHECK_IDS, type QaIssue, type QaSeverity } from "./qa-types";
+import { orderQaIssues } from "./qa-issues";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
-import { normalizeStationCode } from "./traverse";
 import type { Dataset, Observation, SurveyPoint } from "./types";
 import type { ValidationResult } from "./validation";
 
@@ -69,6 +75,8 @@ import type { ValidationResult } from "./validation";
  */
 export interface ExportPreview {
   parameters: ExportParameters;
+  /** Binding generation must match (M1); null when refused. */
+  binding: ExportPreviewBinding | null;
   /** Dataset version at snapshot time (§4.1). */
   datasetVersion: number;
   /** Dataset CRS id at snapshot time; null when undeclared. */
@@ -88,89 +96,19 @@ export interface ExportPreview {
  */
 export interface GeneratedExport {
   record: ExportRecord;
-  /** File content as text (the writers' output, pre-encoding). */
-  content: string;
-  /** The UTF-8 bytes of `content` — hand these to the download. */
+  /**
+   * The exact UTF-8 bytes to download. The pre-encoding content
+   * string is deliberately NOT returned (P-07 m9): at 50k KML
+   * rows it was a second ~26 MB copy beside the bytes and the
+   * download Blob.
+   */
   bytes: Uint8Array;
-}
-
-// ---------------------------------------------------------------------------
-
-// Deterministic file name (D-76)
-// ---------------------------------------------------------------------------
-
-/**
- * Dataset-name slug for the file name (D-76): Arabic letters are
- * preserved; path/control characters and whitespace runs become
- * single hyphens, edge hyphens are trimmed, and a name with
- * nothing left falls back to "dataset" — the name is always
- * usable and deterministic (no timestamp).
- */
-export function exportDatasetSlug(datasetName: string): string {
-  const slug = datasetName
-    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]+/g, "-")
-    .replace(/\s+/g, "-")
-    .replace(/^-+|-+$/g, "");
-  return slug.length > 0 ? slug : "dataset";
-}
-
-/** `<dataset-slug>-<kind>-v<datasetVersion>.<ext>` (D-76). */
-export function exportFileName(
-  datasetName: string,
-  parameters: ExportParameters,
-  datasetVersion: number,
-): string {
-  return `${exportDatasetSlug(datasetName)}-${parameters.kind}-v${datasetVersion}.${parameters.format}`;
 }
 
 // ---------------------------------------------------------------------------
 
 // Consistent snapshot read (§6.3, PS-06 P-07 M5 pattern)
 // ---------------------------------------------------------------------------
-
-const SEVERITY_RANK: Record<QaSeverity, number> = {
-  error: 0,
-  warning: 1,
-  info: 2,
-};
-
-/** Identity key of an issue's first affected record, for ordering. */
-function affectedKey(issue: QaIssue): string {
-  const first = issue.affected[0];
-  if (first === undefined) return "";
-  const identity =
-    first.code !== undefined
-      ? normalizeStationCode(first.code)
-      : (first.id ?? "");
-  return `${first.kind}:${identity}:${first.id ?? ""}`;
-}
-
-/**
- * Stored QA issues in the evaluation's deterministic order
- * (§5.5): check catalogue order, severity, affected identity,
- * measured content as total-order tiebreak. The P-02 snapshot
- * contract requires issues in stored order within each run;
- * stored rows share one `createdAt` and random ids, so the order
- * is reproduced by sorting — the same comparator
- * `lib/qa-issues.ts` uses for its reads (private there, and
- * P-03 touches no existing file, so it is mirrored here; the
- * two must move together).
- */
-function orderIssues(issues: QaIssue[]): QaIssue[] {
-  return [...issues].sort((a, b) => {
-    const byCheck =
-      QA_CHECK_IDS.indexOf(a.checkId) - QA_CHECK_IDS.indexOf(b.checkId);
-    if (byCheck !== 0) return byCheck;
-    const bySeverity = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
-    if (bySeverity !== 0) return bySeverity;
-    const keyA = affectedKey(a);
-    const keyB = affectedKey(b);
-    if (keyA !== keyB) return keyA < keyB ? -1 : 1;
-    const measuredA = JSON.stringify(a.measured);
-    const measuredB = JSON.stringify(b.measured);
-    return measuredA < measuredB ? -1 : measuredA > measuredB ? 1 : 0;
-  });
-}
 
 /**
  * Read one consistent export snapshot: the scope/role gate
@@ -257,24 +195,60 @@ async function readExportSnapshot(
           snapshot.observations = await statusScoped(dbInstance.observations);
           break;
         case "traverse-runs":
-          snapshot.traverseRuns = await dbInstance.traverses
-            .where("datasetId")
-            .equals(datasetId)
-            .toArray();
+          // One chosen run reads only that run (P-07 m6); a
+          // missing/foreign run yields an empty pool and the
+          // assessment's named source-run refusal.
+          if (parameters.runId !== undefined) {
+            const run = await dbInstance.traverses.get(parameters.runId);
+            snapshot.traverseRuns =
+              run !== undefined && run.datasetId === datasetId ? [run] : [];
+          } else {
+            snapshot.traverseRuns = await dbInstance.traverses
+              .where("datasetId")
+              .equals(datasetId)
+              .toArray();
+          }
           break;
         case "qa-runs":
-          snapshot.qaRuns = await dbInstance.qaRuns
-            .where("datasetId")
-            .equals(datasetId)
-            .toArray();
+          if (parameters.runId !== undefined) {
+            const run = await dbInstance.qaRuns.get(parameters.runId);
+            snapshot.qaRuns =
+              run !== undefined && run.datasetId === datasetId ? [run] : [];
+          } else {
+            snapshot.qaRuns = await dbInstance.qaRuns
+              .where("datasetId")
+              .equals(datasetId)
+              .toArray();
+          }
           break;
         case "qa-issues": {
-          const [qaRuns, qaIssues] = await Promise.all([
-            dbInstance.qaRuns.where("datasetId").equals(datasetId).toArray(),
-            dbInstance.qaIssues.where("datasetId").equals(datasetId).toArray(),
-          ]);
-          snapshot.qaRuns = qaRuns;
-          snapshot.qaIssues = orderIssues(qaIssues);
+          if (parameters.runId !== undefined) {
+            // Scope the read to the chosen run (P-07 m6) instead
+            // of every run + issue in the dataset.
+            const run = await dbInstance.qaRuns.get(parameters.runId);
+            if (run !== undefined && run.datasetId === datasetId) {
+              snapshot.qaRuns = [run];
+              snapshot.qaIssues = orderQaIssues(
+                await dbInstance.qaIssues
+                  .where("runId")
+                  .equals(parameters.runId)
+                  .toArray(),
+              );
+            }
+          } else {
+            const [qaRuns, qaIssues] = await Promise.all([
+              dbInstance.qaRuns
+                .where("datasetId")
+                .equals(datasetId)
+                .toArray(),
+              dbInstance.qaIssues
+                .where("datasetId")
+                .equals(datasetId)
+                .toArray(),
+            ]);
+            snapshot.qaRuns = qaRuns;
+            snapshot.qaIssues = orderQaIssues(qaIssues);
+          }
           break;
         }
       }
@@ -291,11 +265,14 @@ async function readExportSnapshot(
 async function previewExportImpl(
   projectId: string,
   datasetId: string,
-  parameters: ExportParameters,
+  rawParameters: ExportParameters,
   dbInstance: SurvemDb = db,
   actingUserId?: string,
 ): Promise<ValidationResult<ExportPreview>> {
   const actor = resolveActingUserId(actingUserId);
+  // Normalized first (P-07 m7): the preview, the binding, and the
+  // eventual record all describe the same effective choices.
+  const parameters = normalizeExportParameters(rawParameters);
   const read = await readExportSnapshot(
     projectId,
     datasetId,
@@ -305,15 +282,37 @@ async function previewExportImpl(
   );
   if (!read.ok) return read;
   const { dataset, snapshot } = read.value;
+  const assessment = assessExport(snapshot, parameters);
+  const fileName = exportFileName(dataset.name, parameters, dataset.version);
+  // Bind the preview to the exact would-be file (P-07 M1): when
+  // eligible, serialize + hash now and keep only the identity —
+  // the content itself is discarded, never displayed (§6.4) and
+  // never stored (D-71). A refused preview binds nothing.
+  let binding: ExportPreviewBinding | null = null;
+  if (assessment.errors.length === 0) {
+    const serialized = serializeExport(snapshot, parameters);
+    const { bytes, fileHash } = await encodeAndHash(serialized.content);
+    binding = {
+      parameters,
+      datasetVersion: dataset.version,
+      crs: dataset.crs?.id ?? null,
+      fileName,
+      recordCount: serialized.recordCount,
+      archivedCount: serialized.archivedCount,
+      fileHash,
+      fileSizeBytes: bytes.byteLength,
+    };
+  }
   return {
     ok: true,
     value: {
       parameters,
+      binding,
       datasetVersion: dataset.version,
       crs: dataset.crs?.id ?? null,
       units: parameters.format === "kml" ? "degrees" : "metres",
-      fileName: exportFileName(dataset.name, parameters, dataset.version),
-      assessment: assessExport(snapshot, parameters),
+      fileName,
+      assessment,
     },
   };
 }
@@ -331,11 +330,13 @@ export const previewExport = withStorageErrors(
 async function generateExportImpl(
   projectId: string,
   datasetId: string,
-  parameters: ExportParameters,
+  rawParameters: ExportParameters,
   dbInstance: SurvemDb = db,
   actingUserId?: string,
+  expectedPreview?: ExportPreviewBinding | null,
 ): Promise<ValidationResult<GeneratedExport>> {
   const actor = resolveActingUserId(actingUserId);
+  const parameters = normalizeExportParameters(rawParameters);
   const read = await readExportSnapshot(
     projectId,
     datasetId,
@@ -358,13 +359,31 @@ async function generateExportImpl(
     }
     throw caught;
   }
-  const bytes = new TextEncoder().encode(serialized.content);
-  const fileHash = await sha256Hex(
-    bytes.buffer.slice(
-      bytes.byteOffset,
-      bytes.byteOffset + bytes.byteLength,
-    ) as ArrayBuffer,
-  );
+  const { bytes, fileHash } = await encodeAndHash(serialized.content);
+  const fileName = exportFileName(dataset.name, parameters, dataset.version);
+  // Preview binding (P-07 M1, D-77): when the caller holds a
+  // preview, the file about to be recorded must BE the previewed
+  // file — same parameters, version, CRS, name, counts, and
+  // bytes (hash). Any drift (a point added/archived, a QA issue
+  // resolved, …) refuses by name with zero records; re-preview
+  // is the only way forward. Callers without a preview (direct
+  // data-layer use) keep the pre-P-07 behaviour; the store/UI
+  // path always passes the binding it holds.
+  if (expectedPreview !== undefined && expectedPreview !== null) {
+    const candidate: ExportPreviewBinding = {
+      parameters,
+      datasetVersion: dataset.version,
+      crs: dataset.crs?.id ?? null,
+      fileName,
+      recordCount: serialized.recordCount,
+      archivedCount: serialized.archivedCount,
+      fileHash,
+      fileSizeBytes: bytes.byteLength,
+    };
+    if (!bindingMatches(expectedPreview, candidate)) {
+      return { ok: false, errors: [EXPORT_PREVIEW_STALE_MESSAGE] };
+    }
+  }
   const record: ExportRecord = {
     id: crypto.randomUUID(),
     datasetId,
@@ -373,7 +392,7 @@ async function generateExportImpl(
     parameters,
     datasetVersion: dataset.version,
     crs: dataset.crs?.id ?? null,
-    fileName: exportFileName(dataset.name, parameters, dataset.version),
+    fileName,
     fileHash,
     fileSizeBytes: bytes.byteLength,
     recordCount: serialized.recordCount,
@@ -425,7 +444,7 @@ async function generateExportImpl(
   if (!written.ok) return written;
   return {
     ok: true,
-    value: { record, content: serialized.content, bytes },
+    value: { record, bytes },
   };
 }
 
@@ -434,4 +453,9 @@ export const generateExport = withStorageErrors(
   generateExportImpl,
 );
 
+export {
+  EXPORT_PREVIEW_STALE_MESSAGE,
+  type ExportPreviewBinding,
+} from "./export-binding";
+export { exportDatasetSlug, exportFileName } from "./export-filename";
 export { getExportRecord, listExportRecords } from "./export-records";

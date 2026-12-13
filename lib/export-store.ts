@@ -1,51 +1,30 @@
 /**
- * Export store slice — SURVEM-PS-07 P-04 (§6.4, §7).
+ * Export store slice — SURVEM-PS-07 P-04 (§6.4, §7), P-07 fixes.
  *
- * Transient export state for the ACTIVE dataset only (the
- * parameters form, the last preview, the export-records list,
- * the selectable source runs). It is NOT persisted —
- * `partialize` in lib/store.ts persists only the two active ids,
- * so a reload starts with no export state (§6.4: the running
- * parameters are transient and clear on reload; only the export
- * records themselves are stored, in `exports`). Switching
- * datasets clears the export state (AC-03).
+ * Transient export state for the ACTIVE dataset only (form,
+ * preview, records list, source runs); not persisted, cleared on
+ * dataset/project switch (AC-03) including the loaded role
+ * (P-07 m4). Every data call goes through the P-03 data layer;
+ * the slice never calls Dexie directly and enforces no roles
+ * itself (display gating only, data layer is the guard).
  *
- * Every data call goes through the P-03 data layer
- * (`previewExport` / `generateExport` / `listExportRecords`,
- * plus the traverse/QA run reads for the source-run selector);
- * the slice never calls Dexie directly. Failures set
- * `exportError` and leave the panel out of its "working" state
- * (PS-01 P-07 lesson). The slice enforces no roles itself
- * (P-05's job): it passes the acting user explicitly, loads the
- * role for display gating only (`canGenerateExport`, on the
- * named `exportDataset` row since P-05),
- * and surfaces data-layer errors inline. Export never bumps the
- * dataset version (D-73), so no dataset reload follows a
- * generation — only the records list gains a record.
- *
- * Preview is mandatory before generation (D-77): any parameter
- * edit clears the preview, and `generateExportAction` refuses
- * without one, so what generates is always what was previewed
- * (the data layer additionally refuses if the dataset version
- * moved since its snapshot). Generation returns the exact
- * recorded bytes to the panel for the browser download; the
- * record is already written by then (D-77) — a cancelled
- * download leaves the record as proof of generation (§4.2).
- *
- * Every async action captures its (project, dataset) context
- * and re-checks it after each await (PS-06 P-07 m6): switching
- * project/dataset clears the export state, and a slow action
- * from the previous context must not repopulate the new context
- * with the old dataset's preview, records or error — nor hand
- * its bytes to a download in the new context. The data layer
- * already prevents cross-dataset writes; this is the
- * display/isolation half of the same rule.
+ * Preview is mandatory and BINDING (D-77, P-07 M1): parameter
+ * edits clear the preview, generation passes the preview's
+ * binding to the data layer, and any data drift since preview
+ * refuses by name with no record — what downloads is exactly
+ * what was previewed. In-flight guards stop double invocation
+ * writing two records or appending a page twice (P-07 m5), and
+ * every async action re-checks its (project, dataset) context
+ * after each await (PS-06 P-07 m6), including after the records
+ * reload that follows generation. Export never bumps the
+ * dataset version (D-73).
  */
 
 import type { StoreApi } from "zustand";
 import type { SurvemDb } from "./db";
 import { buildExportParameters } from "./export-request";
 import {
+  EXPORT_PREVIEW_STALE_MESSAGE,
   generateExport,
   listExportRecords,
   previewExport,
@@ -60,6 +39,7 @@ import { getMembershipRole } from "./memberships";
 import { listQaRuns } from "./qa-runs";
 import type { SurvemState } from "./store";
 import { listTraverseRuns } from "./traverse-apply";
+import type { ValidationResult } from "./validation";
 
 export {
   canGenerateExport,
@@ -67,27 +47,21 @@ export {
   type ExportState,
 } from "./export-state";
 
+type Context = { projectId: string; datasetId: string };
+
 export function createExportState(
   dbInstance: SurvemDb,
   set: StoreApi<SurvemState>["setState"],
   get: StoreApi<SurvemState>["getState"],
 ): ExportState {
-  function activeContext(): {
-    projectId: string;
-    datasetId: string;
-  } | null {
+  function activeContext(): Context | null {
     const { activeProjectId, activeDatasetId } = get();
-    if (activeProjectId === null || activeDatasetId === null) {
-      return null;
-    }
+    if (activeProjectId === null || activeDatasetId === null) return null;
     return { projectId: activeProjectId, datasetId: activeDatasetId };
   }
 
   /** True while the captured context is still the active one (m6). */
-  function isCurrent(context: {
-    projectId: string;
-    datasetId: string;
-  }): boolean {
+  function isCurrent(context: Context): boolean {
     const current = activeContext();
     return (
       current !== null &&
@@ -97,20 +71,29 @@ export function createExportState(
   }
 
   /**
-   * Clear the export flow while KEEPING the loaded role: the role
-   * belongs to the (project, actor) context, not to one export —
-   * same reason as the QA slice's `resetQaState`.
+   * Clear the export flow on a context switch — INCLUDING the
+   * loaded role (P-07 m4): keeping it rendered the generate form
+   * briefly in a project where the user is Field, until the role
+   * reload landed. The panel reloads the role for the new
+   * context and shows its loading state meanwhile.
    */
-  function resetExportState(
-    overrides: Partial<ExportStateData> = {},
-  ): void {
-    const { exportRole, exportRoleLoaded } = get();
-    set({
-      ...initialExportData(),
-      exportRole,
-      exportRoleLoaded,
-      ...overrides,
-    });
+  function resetExportState(overrides: Partial<ExportStateData> = {}): void {
+    set({ ...initialExportData(), ...overrides });
+  }
+
+  // In-flight guards (P-07 m5): double invocation in the SAME
+  // context is a no-op (no two records, no page twice); keyed by
+  // context so a switch never blocks the new context.
+  const inFlight = new Map<string, string>();
+  function claim(action: string, context: Context): boolean {
+    const key = `${context.projectId}:${context.datasetId}`;
+    if (inFlight.get(action) === key) return false;
+    inFlight.set(action, key);
+    return true;
+  }
+  function release(action: string, context: Context): void {
+    const key = `${context.projectId}:${context.datasetId}`;
+    if (inFlight.get(action) === key) inFlight.delete(action);
   }
 
   /** The parameters changed: the shown preview no longer matches. */
@@ -176,8 +159,7 @@ export function createExportState(
         actingUserId,
         dbInstance,
       );
-      // A project/actor switch mid-load must not install the
-      // previous project's role (m6).
+      // A switch mid-load must not install the old role (m6).
       if (
         get().activeProjectId !== activeProjectId ||
         get().actingUserId !== actingUserId
@@ -194,6 +176,7 @@ export function createExportState(
           exportRecords: [],
           exportRecordsLoaded: true,
           exportRecordsHasMore: false,
+          exportRecordsError: null,
         });
         return;
       }
@@ -206,17 +189,20 @@ export function createExportState(
       );
       if (!isCurrent(context)) return; // stale context (m6)
       if (!result.ok) {
+        // Records failure is its own state (P-07 m4), so the list
+        // never claims "no records yet" when it could not load.
         set({
           exportRecords: [],
           exportRecordsLoaded: true,
           exportRecordsHasMore: false,
-          exportError: result.errors.join("; "),
+          exportRecordsError: result.errors.join("; "),
         });
         return;
       }
       set({
         exportRecords: result.value,
         exportRecordsLoaded: true,
+        exportRecordsError: null,
         exportRecordsHasMore:
           result.value.length === EXPORT_RECORDS_PAGE_SIZE,
       });
@@ -225,26 +211,36 @@ export function createExportState(
     loadMoreExportRecords: async () => {
       const context = activeContext();
       if (context === null || !get().exportRecordsHasMore) return;
-      const result = await listExportRecords(
-        context.projectId,
-        context.datasetId,
-        {
-          limit: EXPORT_RECORDS_PAGE_SIZE,
-          offset: get().exportRecords.length,
-        },
-        dbInstance,
-        get().actingUserId,
-      );
-      if (!isCurrent(context)) return; // stale context (m6)
-      if (!result.ok) {
-        set({ exportError: result.errors.join("; ") });
-        return;
+      if (!claim("records-page", context)) return; // double call (m5)
+      try {
+        const result = await listExportRecords(
+          context.projectId,
+          context.datasetId,
+          {
+            limit: EXPORT_RECORDS_PAGE_SIZE,
+            offset: get().exportRecords.length,
+          },
+          dbInstance,
+          get().actingUserId,
+        );
+        if (!isCurrent(context)) return; // stale context (m6)
+        if (!result.ok) {
+          set({ exportRecordsError: result.errors.join("; ") });
+          return;
+        }
+        const known = new Set(get().exportRecords.map((r) => r.id));
+        set({
+          exportRecords: [
+            ...get().exportRecords,
+            ...result.value.filter((r) => !known.has(r.id)),
+          ],
+          exportRecordsError: null,
+          exportRecordsHasMore:
+            result.value.length === EXPORT_RECORDS_PAGE_SIZE,
+        });
+      } finally {
+        release("records-page", context);
       }
-      set({
-        exportRecords: [...get().exportRecords, ...result.value],
-        exportRecordsHasMore:
-          result.value.length === EXPORT_RECORDS_PAGE_SIZE,
-      });
     },
 
     loadExportSourceRuns: async () => {
@@ -253,6 +249,8 @@ export function createExportState(
         set({
           exportTraverseRuns: [],
           exportQaRuns: [],
+          exportTraverseRunsHasMore: false,
+          exportQaRunsHasMore: false,
           exportSourceRunsLoaded: true,
         });
         return;
@@ -275,9 +273,7 @@ export function createExportState(
         ),
       ]);
       if (!isCurrent(context)) return; // stale context (m6)
-      // A failed run read (e.g. membership lost) leaves the
-      // selector at "every run" and surfaces the error; the
-      // preview/generate gates remain the authority.
+      // A failed run read leaves "every run" + surfaces the error.
       const errors = [
         ...(traverse.ok ? [] : traverse.errors),
         ...(qa.ok ? [] : qa.errors),
@@ -289,11 +285,90 @@ export function createExportState(
         exportQaRuns: qa.ok
           ? qa.value.map((run) => ({ id: run.id, name: run.name }))
           : [],
+        exportTraverseRunsHasMore:
+          traverse.ok && traverse.value.length === EXPORT_RECORDS_PAGE_SIZE,
+        exportQaRunsHasMore:
+          qa.ok && qa.value.length === EXPORT_RECORDS_PAGE_SIZE,
         exportSourceRunsLoaded: true,
-        ...(errors.length > 0
-          ? { exportError: errors.join("; ") }
-          : {}),
+        ...(errors.length > 0 ? { exportError: errors.join("; ") } : {}),
       });
+    },
+
+    loadMoreExportSourceRuns: async () => {
+      const context = activeContext();
+      if (context === null) return;
+      const state = get();
+      if (!state.exportTraverseRunsHasMore && !state.exportQaRunsHasMore) {
+        return;
+      }
+      if (!claim("source-runs-page", context)) return; // double call (m5)
+      try {
+        const actor = get().actingUserId;
+        const [traverse, qa] = await Promise.all([
+          state.exportTraverseRunsHasMore
+            ? listTraverseRuns(
+                context.projectId,
+                context.datasetId,
+                {
+                  limit: EXPORT_RECORDS_PAGE_SIZE,
+                  offset: state.exportTraverseRuns.length,
+                },
+                dbInstance,
+                actor,
+              )
+            : Promise.resolve(null),
+          state.exportQaRunsHasMore
+            ? listQaRuns(
+                context.projectId,
+                context.datasetId,
+                {
+                  limit: EXPORT_RECORDS_PAGE_SIZE,
+                  offset: state.exportQaRuns.length,
+                },
+                dbInstance,
+                actor,
+              )
+            : Promise.resolve(null),
+        ]);
+        if (!isCurrent(context)) return; // stale context (m6)
+        type RunPage =
+          | ValidationResult<{ id: string; name: string }[]>
+          | null;
+        const pageOf = (
+          result: RunPage,
+        ): { id: string; name: string }[] | null =>
+          result !== null && result.ok
+            ? result.value.map((run) => ({ id: run.id, name: run.name }))
+            : null;
+        const append = (
+          current: { id: string; name: string }[],
+          page: { id: string; name: string }[] | null,
+        ) => {
+          if (page === null) return current;
+          const known = new Set(current.map((run) => run.id));
+          return [...current, ...page.filter((run) => !known.has(run.id))];
+        };
+        const hasMore = (result: RunPage, current: boolean) =>
+          result === null
+            ? current
+            : result.ok && result.value.length === EXPORT_RECORDS_PAGE_SIZE;
+        const errors = [
+          ...(traverse !== null && !traverse.ok ? traverse.errors : []),
+          ...(qa !== null && !qa.ok ? qa.errors : []),
+        ];
+        set({
+          exportTraverseRuns: append(get().exportTraverseRuns, pageOf(traverse)),
+          exportQaRuns: append(get().exportQaRuns, pageOf(qa)),
+          exportTraverseRunsHasMore: hasMore(
+            traverse,
+            get().exportTraverseRunsHasMore,
+          ),
+          exportQaRunsHasMore: hasMore(qa, get().exportQaRunsHasMore),
+          ...(errors.length > 0 ? { exportError: errors.join("; ") } : {}),
+        });
+      } finally {
+        release("source-runs-page", context);
+      }
     },
 
     previewExportAction: async () => {
@@ -305,34 +380,41 @@ export function createExportState(
         });
         return;
       }
-      const parameters = buildExportParameters(get().exportInputs);
-      if (!parameters.ok) {
-        set({ exportError: parameters.errors.join("; ") });
-        return;
+      if (!claim("preview", context)) return; // double call (m5)
+      try {
+        const parameters = buildExportParameters(get().exportInputs);
+        if (!parameters.ok) {
+          set({ exportError: parameters.errors.join("; ") });
+          return;
+        }
+        set({ exportWorking: true, exportError: null });
+        const result = await previewExport(
+          context.projectId,
+          context.datasetId,
+          parameters.value,
+          dbInstance,
+          get().actingUserId,
+        );
+        if (!isCurrent(context)) return; // stale context (m6)
+        if (!result.ok) {
+          // Named data-layer error (role gate / AC-07), surfaced
+          // verbatim. Eligibility problems arrive inside the
+          // assessment and the preview displays them (D-68/D-77).
+          set({
+            exportWorking: false,
+            exportError: result.errors.join("; "),
+          });
+          return;
+        }
+        set({
+          exportPreview: result.value,
+          exportWorking: false,
+          exportError: null,
+          exportLastRecord: null,
+        });
+      } finally {
+        release("preview", context);
       }
-      set({ exportWorking: true, exportError: null });
-      const result = await previewExport(
-        context.projectId,
-        context.datasetId,
-        parameters.value,
-        dbInstance,
-        get().actingUserId,
-      );
-      if (!isCurrent(context)) return; // stale context (m6)
-      if (!result.ok) {
-        // Named data-layer error (role gate / AC-07), surfaced
-        // verbatim — no internal details to leak. Eligibility
-        // problems are not errors here: they arrive inside the
-        // assessment and the preview displays them (D-68/D-77).
-        set({ exportWorking: false, exportError: result.errors.join("; ") });
-        return;
-      }
-      set({
-        exportPreview: result.value,
-        exportWorking: false,
-        exportError: null,
-        exportLastRecord: null,
-      });
     },
 
     generateExportAction: async () => {
@@ -344,43 +426,69 @@ export function createExportState(
         });
         return null;
       }
-      // Preview is mandatory (D-77): parameter edits clear the
-      // preview, so a present preview always matches the form.
-      if (get().exportPreview === null) {
+      if (!claim("generate", context)) return null; // double call (m5)
+      try {
+        // Preview is mandatory and binding (D-77, P-07 M1):
+        // parameter edits clear the preview, and generation
+        // passes the preview's binding to the data layer.
+        const preview = get().exportPreview;
+        if (preview === null) {
+          set({ exportError: "preview the export before generating it" });
+          return null;
+        }
+        if (preview.binding === null) {
+          // The preview itself was refused: surface its named
+          // reasons, write nothing.
+          set({
+            exportError: preview.assessment.errors
+              .map((error) => error.message)
+              .join("; "),
+          });
+          return null;
+        }
+        const parameters = buildExportParameters(get().exportInputs);
+        if (!parameters.ok) {
+          set({ exportError: parameters.errors.join("; ") });
+          return null;
+        }
+        set({ exportWorking: true, exportError: null });
+        const result = await generateExport(
+          context.projectId,
+          context.datasetId,
+          parameters.value,
+          dbInstance,
+          get().actingUserId,
+          preview.binding,
+        );
+        if (!isCurrent(context)) return null; // stale context (m6)
+        if (!result.ok) {
+          // Named refusal (ineligible, unrepresentable, preview
+          // stale, role gate): no record, no download (D-77). A
+          // stale preview is cleared so re-preview is forced.
+          set({
+            exportWorking: false,
+            exportError: result.errors.join("; "),
+            ...(result.errors.includes(EXPORT_PREVIEW_STALE_MESSAGE)
+              ? { exportPreview: null }
+              : {}),
+          });
+          return null;
+        }
         set({
-          exportError: "preview the export before generating it",
+          exportLastRecord: result.value.record,
+          exportWorking: false,
+          exportError: null,
         });
-        return null;
+        await get().loadExportRecords(); // records list only (D-73)
+        // Re-check context after the reload await (P-07 m5): a
+        // switch during it must not hand this dataset's bytes to
+        // a download in the new context. The record was
+        // legitimately written; only the download is withheld.
+        if (!isCurrent(context)) return null;
+        return result.value;
+      } finally {
+        release("generate", context);
       }
-      const parameters = buildExportParameters(get().exportInputs);
-      if (!parameters.ok) {
-        set({ exportError: parameters.errors.join("; ") });
-        return null;
-      }
-      set({ exportWorking: true, exportError: null });
-      const result = await generateExport(
-        context.projectId,
-        context.datasetId,
-        parameters.value,
-        dbInstance,
-        get().actingUserId,
-      );
-      if (!isCurrent(context)) return null; // stale context (m6)
-      if (!result.ok) {
-        // Named refusal (ineligible, unrepresentable, version
-        // moved, role gate): no record, no download (D-77).
-        set({ exportWorking: false, exportError: result.errors.join("; ") });
-        return null;
-      }
-      set({
-        exportLastRecord: result.value.record,
-        exportWorking: false,
-        exportError: null,
-      });
-      // No version bump to reflect (D-73) — only the records
-      // list gained a record.
-      await get().loadExportRecords();
-      return result.value;
     },
 
     clearExport: () => {

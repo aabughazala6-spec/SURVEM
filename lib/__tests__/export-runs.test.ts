@@ -25,6 +25,7 @@ import {
   params,
   seedExportDataset,
   seedGeographicDataset,
+  generatedText,
 } from "./export-runs-helpers";
 import { ADMIN_ID, ENGINEER_ID } from "./permissions-helpers";
 import { datasetVersion } from "./qa-runs-helpers";
@@ -151,7 +152,8 @@ describe("generateExport (D-71/D-73/D-76/D-77)", () => {
 
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    const { record, content, bytes } = result.value;
+    const { record, bytes } = result.value;
+    const content = generatedText(result.value);
     expect(record.datasetId).toBe(dataset.id);
     expect(record.format).toBe("csv");
     expect(record.kind).toBe("points");
@@ -163,9 +165,10 @@ describe("generateExport (D-71/D-73/D-76/D-77)", () => {
     expect(record.createdBy).toBe(ENGINEER_ID);
     // The record describes the exact bytes handed to download.
     expect(record.fileSizeBytes).toBe(bytes.byteLength);
+    // Bytes carry the BOM (D-70); the default decode strips it.
     expect(
       new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes),
-    ).toBe(content);
+    ).toBe(`\ufeff${content}`);
     expect(record.fileHash).toBe(
       await sha256Hex(
         bytes.buffer.slice(
@@ -220,7 +223,7 @@ describe("generateExport (D-71/D-73/D-76/D-77)", () => {
     if (!result.ok) return;
     expect(result.value.record.crs).toBe("EPSG:4326");
     expect(result.value.record.recordCount).toBe(1);
-    expect(result.value.content).toContain("31.25,30.05");
+    expect(generatedText(result.value)).toContain("31.25,30.05");
   });
 
   it("refuses KML for a projected dataset: no content, no record (AC-05)", async () => {
