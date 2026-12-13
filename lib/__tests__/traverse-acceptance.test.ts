@@ -81,7 +81,8 @@ describe("AC-02/AC-04 — recompute from the saved record", () => {
   it("a misclosed link recomputes bit-for-bit from its stored record", async () => {
     const { project, dataset } = await seedSquare(db);
     // Hand reference (S1 500000,1000000 → S2 500000,1000100 →
-    // S3 500100,1000100; backsight S2 ⇒ start azimuth 0°):
+    // S3 500100,1000100; backsight S4 east of S1, β = 90°,
+    // θ₁ = 90° ⇒ leg-1 azimuth α₀ = β − θ₁ = 0°, M1):
     // leg azimuths 0° then, after the −0.01°/angle correction,
     // 89.99°. e_a = 179.98° − 180° = −0.02° (72″ > 30″√3 ≈ 52″,
     // so the D-43 flag is set — and saving still works).

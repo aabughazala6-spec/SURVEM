@@ -91,7 +91,7 @@ function setField(label: string, value: string) {
   });
 }
 
-/** Fill the closed-square form (backsight S2, all angles 90°, 100 m). */
+/** Fill the closed-square form (backsight S4, all angles 90°, 100 m). */
 function fillSquareForm({ azimuth = false }: { azimuth?: boolean } = {}) {
   setField("Start point", "S1");
   if (azimuth) {
@@ -100,7 +100,7 @@ function fillSquareForm({ azimuth = false }: { azimuth?: boolean } = {}) {
     });
     setField("Start azimuth (°)", "0");
   } else {
-    setField("Backsight point code", "S2");
+    setField("Backsight point code", "S4");
   }
   setField("Closing point", "S1");
   const legs: [string, string][] = [
@@ -406,5 +406,61 @@ describe("Traverse panel — gates (P-04, §6.5)", () => {
       /Saving is frozen while the project or dataset is archived/,
     );
     expect(screen.queryByLabelText("Run name")).toBeNull();
+  });
+});
+
+describe("Traverse panel — P-07 review fixes (m2/m3)", () => {
+  it("never claims the angular tolerance when it was not measurable (m3)", async () => {
+    const { project, dataset } = await seedWorkspace();
+    await selectWorkspace(project.id, dataset.id);
+    render(<TraversePanel />);
+    await screen.findByRole("button", { name: "Evaluate closure" });
+
+    // Link S1 → S2 → S3, backsight S4, no closing azimuth: the
+    // angular misclosure is not measurable, so the result must not
+    // claim "within the default tolerances" wholesale.
+    fireEvent.change(screen.getByLabelText("Traverse type"), {
+      target: { value: "link" },
+    });
+    setField("Start point", "S1");
+    setField("Backsight point code", "S4");
+    setField("Closing point", "S3");
+    setField("Leg 1 from point", "S1");
+    setField("Leg 1 to point", "S2");
+    setField("Leg 1 interior angle (°)", "90");
+    setField("Leg 1 horizontal distance (m)", "100");
+    setField("Leg 2 from point", "S2");
+    setField("Leg 2 to point", "S3");
+    setField("Leg 2 interior angle (°)", "90");
+    setField("Leg 2 horizontal distance (m)", "100");
+    await evaluate();
+
+    await screen.findByText("Result — traverse (link)");
+    await screen.findByText(/Angular misclosure: not measurable/);
+    await screen.findByText(/angular tolerance \(30″√n\) was not checked/);
+    expect(screen.queryByText(/Within the default tolerances/)).toBeNull();
+  });
+
+  it("closed-square corrections table has no duplicate React key (m2)", async () => {
+    const { project, dataset } = await seedWorkspace();
+    await selectWorkspace(project.id, dataset.id);
+    const errorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+    try {
+      render(<TraversePanel />);
+      await screen.findByRole("button", { name: "Evaluate closure" });
+      fillSquareForm();
+      await evaluate();
+      await screen.findByText("Corrections and adjusted coordinates");
+      const keyWarnings = errorSpy.mock.calls.filter((call) =>
+        call.some(
+          (arg) => typeof arg === "string" && arg.includes("same key"),
+        ),
+      );
+      expect(keyWarnings).toEqual([]);
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

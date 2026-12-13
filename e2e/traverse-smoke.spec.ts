@@ -91,10 +91,10 @@ async function createSquare(page: Page): Promise<void> {
   await createPoint(page, "S4", "500100", "1000000");
 }
 
-/** Fill the closed-square traverse form (backsight S2, 90°, 100 m). */
+/** Fill the closed-square traverse form (backsight S4, 90°, 100 m). */
 async function fillSquareForm(page: Page): Promise<void> {
   await page.getByLabel("Start point").fill("S1");
-  await page.getByLabel("Backsight point code").fill("S2");
+  await page.getByLabel("Backsight point code").fill("S4");
   // Closed traverse: the closing point follows the start and its
   // input is disabled — assert the value instead of filling it
   // (Playwright fill waits forever on a disabled element).

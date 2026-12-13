@@ -26,13 +26,10 @@ import { useEffect, useState } from "react";
 import { canWriteTraverse } from "../lib/traverse-store";
 import { selectActiveDataset, useSurvemStore } from "../lib/store";
 import { TRAVERSE_TYPES, type TraverseType } from "../lib/traverse-types";
-import {
-  formatAngularMisclosureArcsec,
-  formatRelativePrecision,
-} from "../lib/traverse-result";
 import TraverseApplyForm from "./TraverseApplyForm";
 import TraverseLegForm from "./TraverseLegForm";
 import TraverseResultView from "./TraverseResultView";
+import TraverseRunsList from "./TraverseRunsList";
 
 function typeLabel(type: TraverseType): string {
   return type === "closed" ? "Closed loop" : "Link (connected)";
@@ -58,6 +55,7 @@ export default function TraversePanel({
   const traverseRoleLoaded = useSurvemStore((s) => s.traverseRoleLoaded);
   const traverseRuns = useSurvemStore((s) => s.traverseRuns);
   const traverseRunsLoaded = useSurvemStore((s) => s.traverseRunsLoaded);
+  const traverseRunsHasMore = useSurvemStore((s) => s.traverseRunsHasMore);
   const traverseSaveName = useSurvemStore((s) => s.traverseSaveName);
   const traverseSavedRun = useSurvemStore((s) => s.traverseSavedRun);
   const traverseSelectedRun = useSurvemStore((s) => s.traverseSelectedRun);
@@ -83,6 +81,9 @@ export default function TraversePanel({
   const removeTraverseLeg = useSurvemStore((s) => s.removeTraverseLeg);
   const loadTraverseRole = useSurvemStore((s) => s.loadTraverseRole);
   const loadTraverseRuns = useSurvemStore((s) => s.loadTraverseRuns);
+  const loadMoreTraverseRuns = useSurvemStore(
+    (s) => s.loadMoreTraverseRuns,
+  );
   const computeTraverseOperation = useSurvemStore(
     (s) => s.computeTraverseOperation,
   );
@@ -259,6 +260,11 @@ export default function TraversePanel({
               setTraverseInput("backsightPointCode", event.target.value)
             }
           />
+          <p className="mt-1 text-sm text-neutral-400">
+            The previous control point leg 1&apos;s angle was observed
+            from. The start azimuth is derived from it and leg
+            1&apos;s interior angle — it is not the first station.
+          </p>
         </>
       ) : (
         <>
@@ -399,64 +405,17 @@ export default function TraversePanel({
         />
       )}
 
-      <h3 className="mt-6 text-base font-semibold">Saved runs</h3>
-      {!traverseRunsLoaded && (
-        <p className="mt-2 text-sm text-neutral-400">
-          Loading traverse runs…
-        </p>
-      )}
-      {traverseRunsLoaded && traverseRuns.length === 0 && (
-        <p className="mt-2 text-sm text-neutral-400">No saved runs yet.</p>
-      )}
-      {traverseRuns.length > 0 && (
-        <ul className="mt-2 space-y-2">
-          {traverseRuns.map((run) => {
-            const angularArcsec = formatAngularMisclosureArcsec(
-              run.angularMisclosure,
-            );
-            return (
-              <li
-                key={run.id}
-                className="rounded border border-neutral-800 p-3 text-sm"
-              >
-                <p className="font-medium">
-                  {run.name} — traverse ({run.type}) • {run.status}
-                </p>
-                <p className="mt-1 text-neutral-400">
-                  Linear misclosure: {run.linearMisclosure.toFixed(3)} m •
-                  Relative precision:{" "}
-                  {formatRelativePrecision(run.relativePrecision)}
-                  {angularArcsec !== null
-                    ? ` • Angular misclosure: ${angularArcsec.toFixed(1)}″`
-                    : ""}
-                  {run.exceedsTolerance
-                    ? " • Exceeds the default tolerances"
-                    : ""}
-                </p>
-                <div className="mt-2 flex gap-2">
-                  <button
-                    type="button"
-                    className="rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
-                    onClick={() => selectTraverseRun(run)}
-                  >
-                    View
-                  </button>
-                  {run.status === "computed" && mayWrite && !disabled && (
-                    <button
-                      type="button"
-                      className="rounded bg-sky-600 px-2 py-1 text-xs text-white disabled:opacity-50"
-                      disabled={traverseWorking}
-                      onClick={() => openTraverseApply(run)}
-                    >
-                      Apply
-                    </button>
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      <TraverseRunsList
+        runs={traverseRuns}
+        loaded={traverseRunsLoaded}
+        hasMore={traverseRunsHasMore}
+        mayWrite={mayWrite}
+        frozen={disabled}
+        working={traverseWorking}
+        onView={selectTraverseRun}
+        onApply={openTraverseApply}
+        onLoadMore={() => void loadMoreTraverseRuns()}
+      />
 
       {traverseSelectedRun !== null && (
         <TraverseResultView

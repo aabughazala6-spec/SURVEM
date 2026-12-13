@@ -190,8 +190,8 @@ describe("§8 — archived control points", () => {
   it("archived start, backsight and closing each fail as control point not found", async () => {
     const { project, dataset } = await seedSquare(db);
     const cases: { code: string; definition: TraverseDefinition }[] = [
-      // Backsight S2 archived (square definition).
-      { code: "S2", definition: squareDefinition() },
+      // Backsight S4 archived (square definition).
+      { code: "S4", definition: squareDefinition() },
       // Start S1 archived (typed azimuth, so S1 is start+closing).
       {
         code: "S1",

@@ -220,13 +220,13 @@ async function benchApp(legs: number): Promise<void> {
   const db = new SurvemDb(`bench-traverse-${legs}`);
   try {
     const { projectId, datasetId } = await seedTraverseDataset(db, legs);
-    // Backsight T1 sits due north of T0 (first leg azimuth 0°),
-    // so the derived start azimuth is 0° — same walk as the pure
-    // bench.
+    // Backsight T_{n-1} is the previous station in the loop: with
+    // θ₁ = (n−2)·180/n the derived leg-1 azimuth α₀ = β − θ₁ = 0°
+    // (D-40/D-42, P-07 review M1) — same walk as the pure bench.
     const definition: TraverseDefinition = {
       type: "closed",
       startPointCode: "T0",
-      backsightPointCode: "T1",
+      backsightPointCode: `T${legs - 1}`,
       closingPointCode: "T0",
       legs: regularLegs(legs),
     };

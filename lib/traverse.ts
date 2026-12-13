@@ -39,6 +39,21 @@ import {
 
 const DEG_TO_RAD = Math.PI / 180;
 
+/**
+ * Station identity (P-07 review M2): point codes are unique within
+ * a dataset case-insensitively on trimmed names (D-07), so station
+ * identity is the trimmed, case-folded code — `"s1"`, `" S1 "` and
+ * `"S1"` are the same station everywhere (duplicate check,
+ * chaining, the §4.3 start/closing tie, apply's control-station
+ * rejection). The application layer additionally canonicalizes
+ * entered codes to the resolved point's own code, so stored
+ * records carry one identity; this normalization is the comparison
+ * rule that makes every check agree.
+ */
+export function normalizeStationCode(code: string): string {
+  return code.trim().toLowerCase();
+}
+
 // ---------------------------------------------------------------------------
 // Validation helpers
 // ---------------------------------------------------------------------------
@@ -65,8 +80,11 @@ function normalizeToMinus180To180(degrees: number): number {
  * Propagate leg azimuths from the start azimuth and the angle at
  * each leg's start station (§5.2): `α_next = (α_prev + 180° − θ)
  * mod 360`. `angles[i]` is the angle carried by leg `i` (at station
- * `i`); the angle at the start station is never used here — it only
- * enters the closed angle sum. Returns one azimuth per leg.
+ * `i`); the angle at the start station is never used here — in this
+ * layer it only enters the closed angle sum. (When the start
+ * direction comes from a backsight point, the application layer
+ * has already folded leg 1's angle into `startAzimuthDeg`:
+ * α₀ = β − θ₁, D-40 — P-07 review M1.) Returns one azimuth per leg.
  */
 function propagateAzimuths(startAzimuthDeg: number, angles: number[]): number[] {
   const azimuths: number[] = [normalizeAzimuth(startAzimuthDeg)];
@@ -153,6 +171,15 @@ function validateTraverseInput(input: TraverseComputeInput): void {
       "closing azimuth is for link traverses only",
     );
   }
+  // Same rule for the closing-station angle (P-07 review m7): it is
+  // a link-only input, so on a closed traverse it is a named error,
+  // never silently ignored (D-49).
+  if (type === "closed" && input.closingStationAngleDeg !== undefined) {
+    throw new TraverseError(
+      "closing-station-angle-for-closed",
+      "closing station angle is for link traverses only",
+    );
+  }
   if (legs.length > MAX_TRAVERSE_LEGS) {
     throw new TraverseError(
       "invalid-input",
@@ -170,20 +197,34 @@ function validateTraverseInput(input: TraverseComputeInput): void {
   }
   // Chaining: each leg's toCode is the next leg's fromCode; in a
   // closed traverse the last leg must return to the start station.
+  // Compared under station identity (trim + case-fold, M2): "s2"
+  // chains to "S2", and "s1" closing a loop started at "S1" is the
+  // closure repeat, not a new station.
   for (let i = 0; i < legs.length - 1; i++) {
-    if (legs[i].toCode !== legs[i + 1].fromCode) {
+    if (
+      normalizeStationCode(legs[i].toCode) !==
+      normalizeStationCode(legs[i + 1].fromCode)
+    ) {
       throw new TraverseError("legs-not-chained", "legs are not chained");
     }
   }
-  if (type === "closed" && legs[legs.length - 1].toCode !== legs[0].fromCode) {
+  if (
+    type === "closed" &&
+    normalizeStationCode(legs[legs.length - 1].toCode) !==
+      normalizeStationCode(legs[0].fromCode)
+  ) {
     throw new TraverseError("legs-not-chained", "legs are not chained");
   }
   // Station codes, in walk order. In a closed traverse the final
   // entry repeats the start code — that repeat is the closure, not
-  // a duplicate; every other code must be unique.
+  // a duplicate; every other code must be unique under station
+  // identity, so a case/whitespace variant of the start code in an
+  // intermediate position is a duplicate, never a new station (M2:
+  // it must not let a control station be applied, D-46).
   const stationCodes = [legs[0].fromCode, ...legs.map((leg) => leg.toCode)];
   const uniqueCodes = type === "closed" ? stationCodes.slice(0, -1) : stationCodes;
-  if (new Set(uniqueCodes).size !== uniqueCodes.length) {
+  const identities = uniqueCodes.map(normalizeStationCode);
+  if (new Set(identities).size !== identities.length) {
     throw new TraverseError("duplicate-station-code", "duplicate station code");
   }
   for (const leg of legs) {
@@ -212,22 +253,22 @@ function validateTraverseInput(input: TraverseComputeInput): void {
  * Evaluate a traverse: propagate azimuths, measure angular and
  * linear misclosure, apply the compass (Bowditch) adjustment.
  *
- * SIGN NOTE (spec deviation, link case). §5.2 states one correction
- * formula, `c_θ = −e_a / n`, for both traverse types. It is correct
- * for a closed traverse (`e_a = Σθ − (n−2)·180°`: angles too big ⇒
- * `e_a > 0` ⇒ a negative correction shrinks them). For a link
- * traverse it has the wrong sign: `e_a = α_computed_end −
- * α_known_end`, and angles too big make the computed end azimuth too
- * SMALL (`α_end = α_0 + m·180° − Σθ`), so `e_a < 0` — and the
- * spec's negative correction would enlarge the angles further and
- * double the residual instead of closing it (verified numerically:
- * with `e_a = −0.02°`, `c = −e_a/2` leaves a −0.04° residual, while
- * `c = +e_a/2` closes exactly). This function therefore uses
- * `c = −e_a / n` for closed traverses and `c = +e_a / n` for link
- * traverses, where `n` is the number of legs — the count of angles
- * that move the end azimuth. The start station's angle is not
- * corrected in a link traverse: it moves neither the end azimuth
- * nor any coordinate (the start azimuth is an input).
+ * SIGN NOTE (per-type correction, §5.2 as amended in P-02). The
+ * correction sign differs by type. Closed: `e_a = Σθ − (n−2)·180°`,
+ * angles too big ⇒ `e_a > 0` ⇒ `c = −e_a / m` shrinks them. Link:
+ * `e_a = α_computed_end − α_known_end`, and angles too big make the
+ * computed end azimuth too SMALL (`α_end = α_0 + m·180° − Σθ`), so
+ * `e_a < 0` and the correction is `c = +e_a / m` — a single
+ * `−e_a / m` formula for both types would enlarge link angles
+ * further and double the residual instead of closing it (verified
+ * numerically in P-02: with `e_a = −0.02°`, `c = −e_a/2` leaves a
+ * −0.04° residual, while `c = +e_a/2` closes exactly; the spec
+ * §5.2 was amended to the per-type formula and agrees with this
+ * code). Here `m` is the number of legs — the count of effective
+ * angles. The start station's angle is not corrected in a link
+ * traverse: the start azimuth is held fixed as an input (typed, or
+ * derived from the backsight as α₀ = β − θ₁ by the application
+ * layer), so θ₁ moves no coordinate from inside this layer.
  *
  * The correction is applied to the effective angles, then the
  * coordinates are (re)computed with COGO `forward`, and only then

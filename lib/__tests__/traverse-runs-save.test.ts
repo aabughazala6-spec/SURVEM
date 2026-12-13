@@ -235,7 +235,7 @@ describe("saveTraverseRun (D-44/D-47, AC-04)", () => {
     }
   });
 
-  it("lists only the dataset's own runs, in creation order", async () => {
+  it("lists only the dataset's own runs, newest first (P-07 m5)", async () => {
     const { project, dataset } = await seedSquare(db);
     const other = await seedCrsProject(db, "Other project");
     await savedSquareRun(db, project.id, dataset.id, "TR-01");
@@ -243,7 +243,7 @@ describe("saveTraverseRun (D-44/D-47, AC-04)", () => {
     const listed = await listTraverseRuns(project.id, dataset.id, {}, db, ADMIN_ID);
     expect(listed.ok).toBe(true);
     if (!listed.ok) return;
-    expect(listed.value.map((run) => run.name)).toEqual(["TR-01", "TR-02"]);
+    expect(listed.value.map((run) => run.name)).toEqual(["TR-02", "TR-01"]);
     const otherListed = await listTraverseRuns(
       other.project.id,
       other.dataset.id,

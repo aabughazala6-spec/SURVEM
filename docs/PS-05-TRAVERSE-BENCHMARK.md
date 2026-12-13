@@ -81,6 +81,35 @@ here as a P-07 review candidate, exactly as PS-04 recorded
 its AC-09 finding for P-07. Nothing was changed, skipped, or
 re-barred in P-06.
 
+## P-07 fix round — batch station resolution (2026-12-13)
+
+The P-07 independent review rated the thin margin a MINOR
+(m1) and recommended the batch-resolve in the fix round. It
+landed: `resolveStationPoints` in `lib/traverse-guards.ts`
+resolves every unique station code in ONE indexed query
+(`where("code").anyOfIgnoreCase(...)` + dataset/status filter,
+matched under station identity) instead of two queries per
+leg. The benchmark's backsight also moved to the previous
+station T_{n−1} (P-07 M1: α₀ = β − θ₁); geometry and
+assertions unchanged. Two runs the same day:
+
+| Legs | Layer | Median | Range | Bar | Verdict |
+|---|---|---|---|---|---|
+| 100 | pure | 0.25 ms | 0.15–1.44 ms | < 100 ms | PASS |
+| 100 | app-layer | 9.38 ms | 6.56–39.19 ms | < 100 ms | PASS |
+| 1,000 | pure | 1.54 ms | 0.91–1.96 ms | < 1,000 ms | PASS |
+| 1,000 | app-layer | 307.97 ms | 300.06–375.53 ms | < 1,000 ms | PASS |
+
+Second run: pure 100 median 0.44 ms (0.31–1.62), app-layer
+100 median 9.16 ms (6.67–45.57), pure 1,000 median 1.67 ms
+(1.28–3.08), app-layer 1,000 median 288.37 ms
+(287.46–317.56). The app-layer 1,000-leg median dropped from
+778.75 ms to ~290–310 ms (≈3.2–3.5× headroom under the bar,
+every individual run under it in both runs); the remaining
+cost is materializing ~1,000 point records from
+fake-indexeddb plus the pure math. The pre-fix numbers above
+stay as the P-06 record.
+
 ## Browser check (AC-09 responsiveness half)
 
 `e2e/traverse-smoke.spec.ts` — "traverse evaluation stays
@@ -98,3 +127,8 @@ both layers, with the thin app-layer margin at 1,000 legs
 and the one over-bar individual run documented above — not
 hidden. If the owner wants headroom rather than a pass, the
 batch-resolution change is the lever, for P-07 to judge.
+
+After the P-07 fix round (batch station resolution, m1):
+AC-09 is met with headroom — app-layer medians 9.38 ms at
+100 legs and 307.97 ms at 1,000 legs, every individual run
+under the bar in two same-day runs.

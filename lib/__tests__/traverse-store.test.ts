@@ -92,7 +92,7 @@ async function datasetVersion(
 function fillSquareForm(store: SurvemStore) {
   const state = store.getState();
   state.setTraverseInput("startPointCode", "S1");
-  state.setTraverseInput("backsightPointCode", "S2");
+  state.setTraverseInput("backsightPointCode", "S4");
   state.setTraverseInput("closingPointCode", "S1");
   const legs: [string, string][] = [
     ["S1", "S2"],
@@ -116,7 +116,7 @@ function fillLinkForm(store: SurvemStore) {
   const state = store.getState();
   state.setTraverseType("link");
   state.setTraverseInput("startPointCode", "S1");
-  state.setTraverseInput("backsightPointCode", "S2");
+  state.setTraverseInput("backsightPointCode", "S4");
   state.setTraverseInput("closingPointCode", "S3");
   state.setTraverseInput("closingAzimuth", "180");
   state.setTraverseInput("closingStationAngle", "90");
@@ -429,5 +429,56 @@ describe("Traverse store — gates (P-04, §6.5)", () => {
     expect(state.traverseResult).toBeNull();
     expect(state.traverseInputs.startPointCode).toBe("");
     expect(state.traverseRuns).toHaveLength(0);
+  });
+
+  it("adding a leg clears the shown result (P-07 review m4)", async () => {
+    const { project, dataset } = await seedSquare(testDb);
+    await selectWorkspace(store, project.id, dataset.id);
+    fillSquareForm(store);
+    await store.getState().computeTraverseOperation();
+    expect(store.getState().traverseResult).not.toBeNull();
+    store.getState().addTraverseLeg();
+    const state = store.getState();
+    expect(state.traverseInputs.legs).toHaveLength(5);
+    expect(state.traverseResult).toBeNull();
+    expect(state.traverseSavedRun).toBeNull();
+  });
+
+  it("saved runs page newest-first; older pages append (P-07 review m5)", async () => {
+    const { project, dataset } = await seedSquare(testDb);
+    await selectWorkspace(store, project.id, dataset.id);
+    fillSquareForm(store);
+    await store.getState().computeTraverseOperation();
+    store.getState().setTraverseSaveName("TR-01");
+    await store.getState().saveTraverseRunAction();
+    const saved = store.getState().traverseSavedRun;
+    expect(saved).not.toBeNull();
+    if (saved === null) return;
+    // 104 clones of the saved record, each newer than the last —
+    // 105 runs total, one more than a page.
+    const clones = Array.from({ length: 104 }, (_, i) => ({
+      ...saved,
+      id: crypto.randomUUID(),
+      name: `TR-C${i + 1}`,
+      createdAt: saved.createdAt + i + 1,
+      updatedAt: saved.createdAt + i + 1,
+    }));
+    await testDb.traverses.bulkAdd(clones);
+
+    await store.getState().loadTraverseRuns();
+    let state = store.getState();
+    expect(state.traverseRuns).toHaveLength(100);
+    expect(state.traverseRunsHasMore).toBe(true);
+    // Newest first: the last clone leads, TR-01 is not on page 1.
+    expect(state.traverseRuns[0].name).toBe("TR-C104");
+    expect(state.traverseRuns.some((run) => run.name === "TR-01")).toBe(
+      false,
+    );
+
+    await store.getState().loadMoreTraverseRuns();
+    state = store.getState();
+    expect(state.traverseRuns).toHaveLength(105);
+    expect(state.traverseRunsHasMore).toBe(false);
+    expect(state.traverseRuns[104].name).toBe("TR-01");
   });
 });

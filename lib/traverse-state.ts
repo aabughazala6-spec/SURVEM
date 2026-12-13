@@ -33,10 +33,12 @@ export interface TraverseStateData {
   traverseRole: ProjectRole | null;
   /** True once the role has been loaded for the active project. */
   traverseRoleLoaded: boolean;
-  /** Saved runs of the active dataset, creation order. */
+  /** Saved runs of the active dataset, newest first (P-07 m5). */
   traverseRuns: TraverseRun[];
   /** True once the runs list has been loaded for the active dataset. */
   traverseRunsLoaded: boolean;
+  /** True when an older page of runs exists beyond the loaded ones. */
+  traverseRunsHasMore: boolean;
   /** Name for the run being saved (1–64 chars, §4.2). */
   traverseSaveName: string;
   /** The run saved from the last result, or null. */
@@ -90,8 +92,10 @@ export interface TraverseStateActions {
   removeTraverseLeg: (index: number) => void;
   /** Load the acting user's role in the active project. */
   loadTraverseRole: () => Promise<void>;
-  /** Load the saved runs of the active dataset. */
+  /** Load the saved runs of the active dataset (newest page first). */
   loadTraverseRuns: () => Promise<void>;
+  /** Append the next older page of saved runs (P-07 review m5). */
+  loadMoreTraverseRuns: () => Promise<void>;
   /** Evaluate the closure of the in-progress definition. */
   computeTraverseOperation: () => Promise<void>;
   /** Edit the name for the run being saved. */
@@ -116,6 +120,13 @@ export interface TraverseStateActions {
 
 export type TraverseState = TraverseStateData & TraverseStateActions;
 
+/**
+ * Saved-runs page size (P-07 review m5): the list loads newest
+ * first, one page at a time — the same 100/page default as the
+ * data layer's `validateListOptions`.
+ */
+export const TRAVERSE_RUNS_PAGE_SIZE = 100;
+
 export function initialTraverseData(): TraverseStateData {
   return {
     traverseInputs: initialTraverseInputs(),
@@ -126,6 +137,7 @@ export function initialTraverseData(): TraverseStateData {
     traverseRoleLoaded: false,
     traverseRuns: [],
     traverseRunsLoaded: false,
+    traverseRunsHasMore: false,
     traverseSaveName: "",
     traverseSavedRun: null,
     traverseSelectedRun: null,

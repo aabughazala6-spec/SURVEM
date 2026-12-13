@@ -301,6 +301,36 @@ describe("degenerate inputs (§5.3, D-49)", () => {
     );
   });
 
+  it("duplicate station code under identity (closed A→B→a→D→A, P-07 M2)", () => {
+    // "a" is station A under trim + case-fold identity: an
+    // intermediate repeat of the start station, not a new station.
+    expectTraverseError(
+      () =>
+        computeTraverse({
+          type: "closed",
+          start: { easting: 0, northing: 0 },
+          startAzimuthDeg: 0,
+          closingPoint: { easting: 0, northing: 0 },
+          legs: [
+            { fromCode: "A", toCode: "B", angleDeg: 90, horizontalDistance: 100 },
+            { fromCode: "B", toCode: "a", angleDeg: 90, horizontalDistance: 100 },
+            { fromCode: "a", toCode: "D", angleDeg: 90, horizontalDistance: 100 },
+            { fromCode: "D", toCode: "A", angleDeg: 90, horizontalDistance: 100 },
+          ],
+        }),
+      "duplicate-station-code",
+    );
+  });
+
+  it("closing station angle on a closed traverse (P-07 m7)", () => {
+    const input = squareClosed();
+    input.closingStationAngleDeg = 90;
+    expectTraverseError(
+      () => computeTraverse(input),
+      "closing-station-angle-for-closed",
+    );
+  });
+
   it("legs not chained", () => {
     expectTraverseError(
       () =>

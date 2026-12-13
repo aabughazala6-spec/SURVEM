@@ -104,6 +104,15 @@ export default function TraverseResultView({
           1:5,000) — the pass/fail verdict belongs to QA/QC, not this
           panel (D-43).
         </p>
+      ) : run.angularMisclosure === null ? (
+        // Never claim a check that did not run (P-07 review m3):
+        // without a closing azimuth the angular tolerance was not
+        // measurable, so only the linear half was checked.
+        <p className="mt-1 text-sm text-neutral-400">
+          Linear misclosure within the default tolerance (1:5,000);
+          angular misclosure not measurable, so the angular
+          tolerance (30″√n) was not checked.
+        </p>
       ) : (
         <p className="mt-1 text-sm text-neutral-400">
           Within the default tolerances (angular 30″√n, linear
@@ -136,7 +145,13 @@ export default function TraverseResultView({
           {run.adjustedCoordinates.map((coordinate, i) => {
             const correction = run.corrections[i];
             return (
-              <tr key={coordinate.stationCode} className="border-t border-neutral-800">
+              // Index + code: a closed traverse repeats the start
+              // code as its last row, so the code alone is not a
+              // unique key (P-07 review m2).
+              <tr
+                key={`${i}-${coordinate.stationCode}`}
+                className="border-t border-neutral-800"
+              >
                 <td className="py-1 pr-2">{coordinate.stationCode}</td>
                 <td className="py-1 pr-2">
                   {displayNumber(correction.dE, fullPrecision, 3)}

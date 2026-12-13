@@ -31,7 +31,7 @@ import {
 import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
-import { encodeTraverseDerivedFrom } from "./traverse";
+import { encodeTraverseDerivedFrom, normalizeStationCode } from "./traverse";
 import type { TraverseRun } from "./traverse-types";
 import { requireTraverseProjectedCrs } from "./traverse-guards";
 import {
@@ -100,23 +100,40 @@ async function applyTraverseImpl(
     };
   }
   const intermediates = intermediateStations(run);
-  // Every intermediate station needs a code; a code for any other
-  // station is rejected — control points are never applied (D-46).
-  for (const stationCode of intermediates) {
-    const code = input.codes[stationCode];
-    if (code === undefined || code.trim().length === 0) {
-      return {
-        ok: false,
-        errors: [`missing code for station ${stationCode}`],
-      };
-    }
+  // Station identity is trimmed + case-folded (P-07 review M2):
+  // records computed after the fix carry canonical codes, but the
+  // checks here use the identity too, so a case/whitespace variant
+  // of a control station can never slip a code past D-46 — and a
+  // record whose intermediates somehow include a control station
+  // is rejected outright instead of applied.
+  const controlIdentities = new Set([
+    normalizeStationCode(run.startPointCode),
+    normalizeStationCode(run.closingPointCode),
+  ]);
+  if (
+    intermediates.some((stationCode) =>
+      controlIdentities.has(normalizeStationCode(stationCode)),
+    )
+  ) {
+    return {
+      ok: false,
+      errors: [
+        "traverse run carries a control station as an intermediate station — control points are never applied (D-46)",
+      ],
+    };
   }
-  for (const stationCode of Object.keys(input.codes)) {
-    if (!intermediates.includes(stationCode)) {
-      if (
-        stationCode === run.startPointCode ||
-        stationCode === run.closingPointCode
-      ) {
+  const intermediateByIdentity = new Map(
+    intermediates.map((stationCode) => [
+      normalizeStationCode(stationCode),
+      stationCode,
+    ]),
+  );
+  const codeByStation = new Map<string, string>();
+  for (const [stationCode, code] of Object.entries(input.codes)) {
+    const identity = normalizeStationCode(stationCode);
+    const station = intermediateByIdentity.get(identity);
+    if (station === undefined) {
+      if (controlIdentities.has(identity)) {
         return {
           ok: false,
           errors: [
@@ -127,6 +144,17 @@ async function applyTraverseImpl(
       return {
         ok: false,
         errors: [`unknown station ${stationCode}`],
+      };
+    }
+    codeByStation.set(station, code);
+  }
+  // Every intermediate station needs a code (D-46).
+  for (const stationCode of intermediates) {
+    const code = codeByStation.get(stationCode);
+    if (code === undefined || code.trim().length === 0) {
+      return {
+        ok: false,
+        errors: [`missing code for station ${stationCode}`],
       };
     }
   }
@@ -146,7 +174,7 @@ async function applyTraverseImpl(
     return {
       id: crypto.randomUUID(),
       datasetId,
-      code: input.codes[stationCode].trim(),
+      code: (codeByStation.get(stationCode) as string).trim(),
       easting: coordinate.easting,
       northing: coordinate.northing,
       elevation: null,
@@ -298,12 +326,15 @@ async function listTraverseRunsImpl(
   if (!scope.ok) return scope;
   const validated = validateListOptions(options);
   if (!validated.ok) return validated;
-  // The `[datasetId+createdAt]` compound index (schema v6): the
-  // dataset's runs in creation order, O(page) — same shape as the
-  // import-session list (PS-03 §6.3).
+  // The `[datasetId+createdAt]` compound index (schema v6), scanned
+  // in REVERSE: newest first (P-07 review m5). The default page
+  // (100) is then the most recent runs — the ones a user views or
+  // applies — and older runs stay reachable through offset
+  // pagination instead of being cut off behind the cap.
   const rows = await dbInstance.traverses
     .where("[datasetId+createdAt]")
     .between([datasetId, Dexie.minKey], [datasetId, Dexie.maxKey])
+    .reverse()
     .offset(validated.offset)
     .limit(validated.limit)
     .toArray();

@@ -3,12 +3,14 @@
  *
  * `computeTraverse` resolves point codes to coordinates and runs the
  * pure P-02 functions — read-only: no writes, no version bump
- * (D-44/D-47). `saveTraverseRun` persists a computed run in the new
- * `traverses` table (Dexie v6). The apply half lives in
- * `lib/traverse-apply.ts` (split by the 500-line rule): it creates
- * the adjusted points as NEW points with `origin: "adjusted"` in ONE
- * Dexie transaction that also bumps the dataset version by exactly 1
- * and flips the run to `applied` (D-47).
+ * (D-44/D-47). `saveTraverseRun` (re-exported below) persists a
+ * computed run in the `traverses` table (Dexie v6); it lives in
+ * `lib/traverse-save.ts` (split by the 500-line rule, P-07 fix
+ * round). The apply half lives in `lib/traverse-apply.ts`: it
+ * creates the adjusted points as NEW points with
+ * `origin: "adjusted"` in ONE Dexie transaction that also bumps the
+ * dataset version by exactly 1 and flips the run to `applied`
+ * (D-47).
  *
  * Gates (§6.5, D-48 — the named traverse rows, added in P-05):
  * compute is any assigned member (`computeTraverse`); save and
@@ -23,25 +25,11 @@
  * `traverse requires a projected CRS` error before any computation.
  * No conversion ever happens.
  *
- * M1/M2 lesson (PS-03 P-08, PS-04 P-07): the membership/role and
- * freeze re-checks run INSIDE the write transactions
- * (`openDatasetForWrite` + `requireMembershipInTransaction`), not
- * only at the pre-transaction gates. The writes do NOT call
- * `createPoint`: that function's own transaction has no
- * in-transaction membership re-check, so delegating to it would
- * reopen the M2 window. The mechanics are the same as
- * `createPoint`'s (clash check + `validatePoint` + add + bump,
- * bump failure throws), just in this transaction.
- *
- * Judgment calls (spec-silent — see the P-03 report):
- * - `saveTraverseRun` re-checks freeze + membership in-transaction
- *   but does NOT re-check the dataset version (a run computed on an
- *   older version stays saveable — the version travels in the record,
- *   same as PS-04's saveCogoPoint staleness rule) and does not
- *   re-run the pure computation.
- * - The freeze message for a run save names "points" (the only
- *   nouns `requireDatasetWritable` offers): the run is a
- *   point-producing record, and apply literally writes points.
+ * Station identity (P-07 review M2): codes match trimmed and
+ * case-folded (D-07 uniqueness identity), the §4.3 start/closing
+ * tie is enforced, and entered codes are canonicalized to the
+ * resolved point's own code in the stored record. Backsight
+ * orientation (P-07 review M1): α₀ = β − θ₁, never β alone.
  */
 
 import { inverse } from "./cogo";
@@ -49,15 +37,10 @@ import { normalizeAzimuth } from "./cogo-angles";
 import { CogoError } from "./cogo-types";
 import { db, type SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
-import {
-  openDatasetForWrite,
-  requireDatasetWritable,
-  requireMembershipInTransaction,
-} from "./dataset-write";
 import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
-import { computeTraverse as computeTraversePure } from "./traverse";
+import { computeTraverse as computeTraversePure, normalizeStationCode } from "./traverse";
 import {
   TraverseError,
   type TraverseComputeInput,
@@ -68,8 +51,7 @@ import {
 import {
   matchLegObservation,
   requireTraverseProjectedCrs,
-  resolveActivePoint,
-  resolveControlPoint,
+  resolveStationPoints,
 } from "./traverse-guards";
 import type { SurveyPoint } from "./types";
 import type { ValidationResult } from "./validation";
@@ -180,28 +162,101 @@ async function computeTraverseImpl(
       errors: ["traverse needs at least 3 stations"],
     };
   }
-  // Control points resolve first: start, backsight, closing.
-  const start = await resolveControlPoint(
-    dbInstance,
-    datasetId,
+  // Batch-resolve every station code in one query (P-07 review
+  // m1): control points and leg stations alike, matched under
+  // station identity (trim + case-fold, M2). Error precedence is
+  // unchanged: start, backsight, closing (control), then leg
+  // stations in walk order.
+  const stationPoints = await resolveStationPoints(dbInstance, datasetId, [
     definition.startPointCode,
+    ...(definition.backsightPointCode !== undefined
+      ? [definition.backsightPointCode]
+      : []),
+    definition.closingPointCode,
+    ...definition.legs.flatMap((leg) => [leg.fromCode, leg.toCode]),
+  ]);
+  const start = stationPoints.get(
+    normalizeStationCode(definition.startPointCode),
   );
-  if (!start.ok) return start;
-  let startAzimuthDeg: number;
+  if (start === undefined) {
+    return { ok: false, errors: ["control point not found"] };
+  }
+  let backsight: SurveyPoint | undefined;
   if (hasBacksight) {
-    const backsight = await resolveControlPoint(
-      dbInstance,
-      datasetId,
-      definition.backsightPointCode as string,
+    backsight = stationPoints.get(
+      normalizeStationCode(definition.backsightPointCode as string),
     );
-    if (!backsight.ok) return backsight;
+    if (backsight === undefined) {
+      return { ok: false, errors: ["control point not found"] };
+    }
+  }
+  const closing = stationPoints.get(
+    normalizeStationCode(definition.closingPointCode),
+  );
+  if (closing === undefined) {
+    return { ok: false, errors: ["control point not found"] };
+  }
+  // In a closed traverse the closing point IS the start point (§4.2).
+  if (
+    definition.type === "closed" &&
+    normalizeStationCode(definition.closingPointCode) !==
+      normalizeStationCode(definition.startPointCode)
+  ) {
+    return {
+      ok: false,
+      errors: ["closing point must be the start point in a closed traverse"],
+    };
+  }
+  // §4.3 tie (P-07 review M2): the walk starts at the start point
+  // and ends at the closing point, under station identity. Without
+  // this, a record could label the start point's coordinates with
+  // another station, or carry a control point as an intermediate
+  // station that apply would then write (D-46).
+  const firstLeg = definition.legs[0];
+  const lastLeg = definition.legs[definition.legs.length - 1];
+  if (
+    normalizeStationCode(firstLeg.fromCode) !==
+    normalizeStationCode(definition.startPointCode)
+  ) {
+    return {
+      ok: false,
+      errors: ["first leg must start at the start point"],
+    };
+  }
+  if (
+    normalizeStationCode(lastLeg.toCode) !==
+    normalizeStationCode(definition.closingPointCode)
+  ) {
+    return {
+      ok: false,
+      errors: ["last leg must end at the closing point"],
+    };
+  }
+  // One observation backs at most one leg (P-07 review m8): the
+  // same measurement cannot be the source of two legs.
+  const linkedObservationIds = definition.legs
+    .map((leg) => leg.observationId)
+    .filter((id): id is string => id !== undefined);
+  if (new Set(linkedObservationIds).size !== linkedObservationIds.length) {
+    return {
+      ok: false,
+      errors: ["observation is linked to more than one leg"],
+    };
+  }
+  // Start azimuth (D-42). Typed: α₀ directly. Backsight (P-07
+  // review M1): the backsight is the previous control point the
+  // first angle was observed from, so α₀ = β − θ₁ (D-40 defines
+  // θ₁ = β − α₀), where β is the azimuth from the start point TO
+  // the backsight point and θ₁ is leg 1's interior angle. The
+  // backsight direction itself is not the leg-1 azimuth — taking
+  // it as α₀ silently rotated the whole traverse.
+  let startAzimuthDeg: number;
+  if (backsight !== undefined) {
+    let beta: number;
     try {
-      startAzimuthDeg = inverse(
-        { easting: start.value.easting, northing: start.value.northing },
-        {
-          easting: backsight.value.easting,
-          northing: backsight.value.northing,
-        },
+      beta = inverse(
+        { easting: start.easting, northing: start.northing },
+        { easting: backsight.easting, northing: backsight.northing },
       ).azimuth;
     } catch (caught) {
       // Coincident start/backsight: the azimuth is undefined.
@@ -210,57 +265,55 @@ async function computeTraverseImpl(
       }
       throw caught;
     }
+    startAzimuthDeg = normalizeAzimuth(beta - firstLeg.angleDeg);
   } else {
     startAzimuthDeg = normalizeAzimuth(definition.startAzimuth as number);
   }
-  const closing = await resolveControlPoint(
-    dbInstance,
-    datasetId,
-    definition.closingPointCode,
-  );
-  if (!closing.ok) return closing;
-  // In a closed traverse the closing point IS the start point (§4.2).
-  if (
-    definition.type === "closed" &&
-    definition.closingPointCode.trim().toLowerCase() !==
-      definition.startPointCode.trim().toLowerCase()
-  ) {
-    return {
-      ok: false,
-      errors: ["closing point must be the start point in a closed traverse"],
-    };
-  }
-  // Every station code resolves to an active point (§4.3), and every
-  // linked leg is matched against its observation (D-39). The leg
-  // values themselves go to the pure layer unchanged.
+  // Every station code resolves to an active point (§4.3), and
+  // every linked leg is matched against its observation (D-39).
+  // Entered codes are canonicalized to the resolved point's own
+  // code (M2), so the stored record, the results and `derivedFrom`
+  // all carry one station identity.
+  const canonicalLegs: TraverseLeg[] = [];
   const legInputs: TraverseComputeInput["legs"] = [];
   for (const leg of definition.legs) {
-    const from = await resolveActivePoint(
-      dbInstance,
-      datasetId,
-      leg.fromCode,
-    );
-    if (!from.ok) return from;
-    const to = await resolveActivePoint(dbInstance, datasetId, leg.toCode);
-    if (!to.ok) return to;
+    const from = stationPoints.get(normalizeStationCode(leg.fromCode));
+    if (from === undefined) {
+      return {
+        ok: false,
+        errors: [
+          `point code "${leg.fromCode.trim()}" not found in dataset ${datasetId}`,
+        ],
+      };
+    }
+    const to = stationPoints.get(normalizeStationCode(leg.toCode));
+    if (to === undefined) {
+      return {
+        ok: false,
+        errors: [
+          `point code "${leg.toCode.trim()}" not found in dataset ${datasetId}`,
+        ],
+      };
+    }
     if (leg.observationId !== undefined) {
       const matched = await matchLegObservation(dbInstance, datasetId, leg);
       if (!matched.ok) return matched;
     }
+    canonicalLegs.push({ ...leg, fromCode: from.code, toCode: to.code });
     legInputs.push({
-      fromCode: leg.fromCode,
-      toCode: leg.toCode,
+      fromCode: from.code,
+      toCode: to.code,
       angleDeg: leg.angleDeg,
       horizontalDistance: leg.horizontalDistance,
     });
   }
   const pureInput: TraverseComputeInput = {
     type: definition.type,
-    start: { easting: start.value.easting, northing: start.value.northing },
+    start: { easting: start.easting, northing: start.northing },
     startAzimuthDeg,
     closingPoint: {
-      easting: closing.value.easting,
-      northing: closing.value.northing,
+      easting: closing.easting,
+      northing: closing.northing,
     },
     ...(definition.closingAzimuth !== undefined
       ? { closingAzimuthDeg: definition.closingAzimuth }
@@ -292,24 +345,26 @@ async function computeTraverseImpl(
       units: { distance: "metres", angle: "degrees" },
       adjustmentMethod: "compass",
       computedAt: now(),
-      startPointCode: definition.startPointCode,
-      ...(definition.backsightPointCode !== undefined
-        ? { backsightPointCode: definition.backsightPointCode }
+      // Canonical station codes (M2): the resolved points' own
+      // codes, not the entered case/whitespace variants.
+      startPointCode: start.code,
+      ...(backsight !== undefined
+        ? { backsightPointCode: backsight.code }
         : {}),
       // The run records the TYPED start azimuth only (§4.2): a
       // backsight-derived azimuth is re-derived from the backsight
-      // point on recompute (AC-02).
+      // point and leg 1's angle on recompute (AC-02).
       ...(definition.startAzimuth !== undefined
         ? { startAzimuth: definition.startAzimuth }
         : {}),
-      closingPointCode: definition.closingPointCode,
+      closingPointCode: closing.code,
       ...(definition.closingAzimuth !== undefined
         ? { closingAzimuth: definition.closingAzimuth }
         : {}),
       ...(definition.closingStationAngleDeg !== undefined
         ? { closingStationAngleDeg: definition.closingStationAngleDeg }
         : {}),
-      legs: definition.legs,
+      legs: canonicalLegs,
       angularMisclosure: output.angularMisclosure,
       linearMisclosureE: output.linearMisclosureE,
       linearMisclosureN: output.linearMisclosureN,
@@ -329,126 +384,4 @@ export const computeTraverse = withStorageErrors(
   computeTraverseImpl,
 );
 
-// ---------------------------------------------------------------------------
-
-// saveTraverseRun — persist a computed run (D-44/D-47: no version bump)
-// ---------------------------------------------------------------------------
-
-async function saveTraverseRunImpl(
-  projectId: string,
-  datasetId: string,
-  input: SaveTraverseRunInput,
-  dbInstance: SurvemDb = db,
-  actingUserId?: string,
-): Promise<ValidationResult<TraverseRun>> {
-  const actor = resolveActingUserId(actingUserId);
-  // Saving a run is a write: admin/engineer only (D-48 —
-  // `saveTraverseRun` row, P-05).
-  const scope = await requireDatasetRole(
-    projectId,
-    datasetId,
-    actor,
-    "saveTraverseRun",
-    dbInstance,
-  );
-  if (!scope.ok) return scope;
-  const writable = await requireDatasetWritable(
-    projectId,
-    scope.value,
-    dbInstance,
-    actor,
-    "points",
-  );
-  if (!writable.ok) return writable;
-  // The run must belong to this dataset — a stale or foreign run is
-  // rejected before any write.
-  if (input.run.datasetId !== datasetId) {
-    return {
-      ok: false,
-      errors: [
-        `traverse run belongs to dataset ${input.run.datasetId}, not ${datasetId}`,
-      ],
-    };
-  }
-  const name = input.name.trim();
-  if (name.length < 1 || name.length > 64) {
-    return {
-      ok: false,
-      errors: ["run name must be 1–64 characters"],
-    };
-  }
-  const stamp = now();
-  const run: TraverseRun = {
-    ...input.run,
-    id: crypto.randomUUID(),
-    name,
-    status: "computed",
-    createdBy: actor,
-    createdAt: stamp,
-    updatedAt: stamp,
-  };
-  return dbInstance.transaction(
-    "rw",
-    dbInstance.traverses,
-    dbInstance.datasets,
-    // `memberships` + `projects` are in scope for the
-    // in-transaction membership re-check (M2) and the freeze
-    // re-check inside `openDatasetForWrite`: a table read inside a
-    // Dexie transaction must be in scope.
-    dbInstance.memberships,
-    dbInstance.projects,
-    async () => {
-      // Freeze re-check inside the transaction (PS-03 §5.1.6): the
-      // dataset or project may have been archived since the
-      // pre-transaction gate. No CRS check here: the run already
-      // carries its CRS, and the dataset CRS is frozen once points
-      // exist (D-06), so it cannot have changed since compute.
-      const dataset = await openDatasetForWrite(
-        dbInstance,
-        projectId,
-        datasetId,
-        undefined,
-        "points",
-      );
-      if (!dataset.ok) return dataset;
-      // Membership + role re-check inside the transaction (M2):
-      // the actor may have been removed or demoted after the
-      // pre-transaction gate. Same wording as the gate.
-      const membership = await requireMembershipInTransaction(
-        dbInstance,
-        projectId,
-        datasetId,
-        actor,
-        "saveTraverseRun",
-      );
-      if (!membership.ok) return membership;
-      // Run-name uniqueness within the dataset (D-04 pattern,
-      // case-insensitive on trimmed names). Runs per dataset are
-      // few, so the dataset range + in-memory compare is enough.
-      const siblings = await dbInstance.traverses
-        .where("datasetId")
-        .equals(datasetId)
-        .toArray();
-      if (
-        siblings.some(
-          (sibling) =>
-            sibling.name.trim().toLowerCase() === name.toLowerCase(),
-        )
-      ) {
-        return {
-          ok: false,
-          errors: [`traverse run name "${name}" already exists in this Dataset`],
-        };
-      }
-      await dbInstance.traverses.add(run);
-      return { ok: true, value: run };
-    },
-  );
-}
-
-export const saveTraverseRun = withStorageErrors(
-  "saveTraverseRun",
-  saveTraverseRunImpl,
-);
-
-// ---------------------------------------------------------------------------
+export { saveTraverseRun } from "./traverse-save";

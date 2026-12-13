@@ -22,11 +22,11 @@
 import type { SurvemDb } from "./db";
 import { TraverseError, type TraverseLeg } from "./traverse-types";
 import {
+  normalizeStationCode,
   rawCircleReadingToInteriorAngle,
   reduceSlopeDistance,
 } from "./traverse";
 import type { Dataset, SurveyPoint } from "./types";
-import type { ValidationResult } from "./validation";
 
 /** The exact error for a geographic or missing dataset CRS (§5.3, D-30). */
 export const TRAVERSE_PROJECTED_CRS_ERROR =
@@ -64,56 +64,41 @@ export function requireTraverseProjectedCrs(
 }
 
 /**
- * Resolve a point code to its active point in this dataset (same
- * bounded index query as COGO's `resolvePointCode`). Archived
- * points do not resolve: a code that matches only an archived point
- * is "not found" for a traverse, the same as a missing code.
+ * Batch-resolve station codes to their active points in this
+ * dataset (P-07 review m1): ONE indexed query for every unique
+ * code instead of two Dexie round-trips per leg — station
+ * resolution was ~99% of the 1,000-leg app-layer time (2,000
+ * queries; see docs/PS-05-TRAVERSE-BENCHMARK.md). Codes are matched
+ * under station identity (trim + case-fold, M2; point codes are
+ * unique within a dataset under that identity, D-07), and the
+ * returned map is keyed by that identity. A code with no active
+ * point in this dataset is simply absent from the map — the caller
+ * raises the role-appropriate not-found error (control vs
+ * intermediate), preserving the existing error precedence.
  */
-export async function resolveActivePoint(
+export async function resolveStationPoints(
   dbInstance: SurvemDb,
   datasetId: string,
-  code: string,
-): Promise<
-  { ok: true; value: SurveyPoint } | { ok: false; errors: string[] }
-> {
-  const trimmed = code.trim();
-  if (trimmed.length === 0) {
-    return {
-      ok: false,
-      errors: [`point code "${trimmed}" not found in dataset ${datasetId}`],
-    };
+  codes: string[],
+): Promise<Map<string, SurveyPoint>> {
+  const unique = new Map<string, string>();
+  for (const code of codes) {
+    const identity = normalizeStationCode(code);
+    if (identity.length > 0 && !unique.has(identity)) {
+      unique.set(identity, code.trim());
+    }
   }
+  const resolved = new Map<string, SurveyPoint>();
+  if (unique.size === 0) return resolved;
   const matches = await dbInstance.points
     .where("code")
-    .equalsIgnoreCase(trimmed)
+    .anyOfIgnoreCase(Array.from(unique.values()))
     .filter(
       (point) => point.datasetId === datasetId && point.status === "active",
     )
     .toArray();
-  if (matches.length === 0) {
-    return {
-      ok: false,
-      errors: [`point code "${trimmed}" not found in dataset ${datasetId}`],
-    };
-  }
-  return { ok: true, value: matches[0] };
-}
-
-/**
- * Resolve a control point (start / backsight / closing): the spec's
- * exact `control point not found` error (§5.3), with no code in the
- * message — the code names nothing the caller did not supply.
- */
-export async function resolveControlPoint(
-  dbInstance: SurvemDb,
-  datasetId: string,
-  code: string,
-): Promise<
-  { ok: true; value: SurveyPoint } | { ok: false; errors: string[] }
-> {
-  const resolved = await resolveActivePoint(dbInstance, datasetId, code);
-  if (!resolved.ok) {
-    return { ok: false, errors: ["control point not found"] };
+  for (const point of matches) {
+    resolved.set(normalizeStationCode(point.code), point);
   }
   return resolved;
 }
@@ -121,10 +106,19 @@ export async function resolveControlPoint(
 /**
  * A leg linked to a `total-station` observation (D-39, §5.3): the
  * observation must exist, belong to this dataset, be a
- * `total-station` observation, and its reduced values must match
- * the leg — the interior angle from the raw circle reading (D-40)
- * and the horizontal distance from the slope distance (D-41).
- * Anything else is the spec's `leg does not match its observation`.
+ * `total-station` observation, be `active`, have been measured at
+ * this leg's target station (`targetCode` ≡ the leg's `toCode`
+ * under station identity — the instrument stood at `fromCode` and
+ * targeted `toCode`, §4.3), and its reduced values must match the
+ * leg — the interior angle from the raw circle reading (D-40) and
+ * the horizontal distance from the slope distance (D-41). The
+ * traceability checks (active, target) are P-07 review m8: without
+ * them a run record could claim a source measured at a different
+ * target, or an archived measurement. A missing / foreign /
+ * wrong-method / value-mismatched observation is the spec's
+ * `leg does not match its observation`; the archived and target
+ * failures are their own named errors. (One observation backing
+ * two legs is rejected by the caller, which sees all legs.)
  */
 export async function matchLegObservation(
   dbInstance: SurvemDb,
@@ -144,6 +138,21 @@ export async function matchLegObservation(
     observation.method !== "total-station"
   ) {
     return mismatch;
+  }
+  if (observation.status !== "active") {
+    return {
+      ok: false,
+      errors: ["leg observation is archived"],
+    };
+  }
+  if (
+    normalizeStationCode(observation.targetCode) !==
+    normalizeStationCode(leg.toCode)
+  ) {
+    return {
+      ok: false,
+      errors: ["leg observation target does not match the leg target station"],
+    };
   }
   const hzAngle = observation.values.hzAngle;
   const vAngle = observation.values.vAngle;

@@ -105,8 +105,13 @@ export interface TraverseRun {
   /** Start point code — must be an `active` point in the dataset. */
   startPointCode: string;
   /**
-   * Backsight point code (D-42). Exactly one of this and
-   * `startAzimuth` must be present; both together is ambiguous (§5.3).
+   * Backsight point code (D-42): the previous control point the
+   * first angle was observed from. Exactly one of this and
+   * `startAzimuth` must be present; both together is ambiguous
+   * (§5.3). The leg-1 azimuth is derived as α₀ = β − θ₁, where β
+   * is the azimuth from the start point to this backsight point and
+   * θ₁ is leg 1's interior angle (D-40) — the backsight direction
+   * itself is NOT the leg-1 azimuth (P-07 review M1).
    */
   backsightPointCode?: string;
   /** Typed start azimuth, decimal degrees (D-42). */
@@ -170,8 +175,9 @@ export interface TraverseRun {
  * only: no `projectId`/`datasetId`, no point lookups, no Dexie
  * (§6.3). The application layer (P-03) resolves point codes to
  * coordinates, derives `startAzimuthDeg` from the backsight point
- * (via COGO `inverse`) or takes the typed `startAzimuth`, and
- * sources `closingStationAngleDeg` from the traverse definition.
+ * and leg 1's interior angle (α₀ = β − θ₁, D-40/D-42 — P-07
+ * review M1) or takes the typed `startAzimuth`, and sources
+ * `closingStationAngleDeg` from the traverse definition.
  *
  * The closing-station angle needs a note. §5.2 defines the link
  * angular misclosure as `α_computed_end − α_known_end` with
@@ -212,9 +218,10 @@ export interface TraverseComputeOutput {
   angularMisclosure: number | null;
   /**
    * Angle correction applied to each effective angle, in degrees:
-   * `−e_a / n` for a closed traverse, `+e_a / n` for a link traverse
-   * (see `computeTraverse` — the spec's single formula has the wrong
-   * sign for the link case). 0 when no angular closure was measured.
+   * `−e_a / m` for a closed traverse, `+e_a / m` for a link traverse
+   * (m = number of legs — see the `computeTraverse` sign note; the
+   * spec §5.2 formula is per-type since the P-02 amendment and
+   * agrees with this). 0 when no angular closure was measured.
    */
   angleCorrectionDeg: number;
   /** Linear misclosure components in metres (§5.2). */
@@ -262,6 +269,7 @@ export const TRAVERSE_ERROR_CODES = [
   "leg-distance-not-positive",
   "interior-angle-out-of-range",
   "closing-azimuth-for-closed",
+  "closing-station-angle-for-closed",
   "invalid-input",
 ] as const;
 export type TraverseErrorCode = (typeof TRAVERSE_ERROR_CODES)[number];

@@ -43,6 +43,7 @@ import { computeTraverse, saveTraverseRun } from "./traverse-runs";
 import type { TraverseRun } from "./traverse-types";
 import {
   initialTraverseData,
+  TRAVERSE_RUNS_PAGE_SIZE,
   type TraverseStateData,
   type TraverseState,
 } from "./traverse-state";
@@ -193,6 +194,10 @@ export function createTraverseState(
           ...traverseInputs,
           legs: [...traverseInputs.legs, initialTraverseLegDraft(fromCode)],
         },
+        // Inputs changed: the shown result no longer matches them
+        // (P-07 review m4 — every other input edit already cleared
+        // it; adding a leg now does too).
+        ...staleResultPatch(),
       });
     },
 
@@ -223,13 +228,17 @@ export function createTraverseState(
     loadTraverseRuns: async () => {
       const context = activeContext();
       if (context === null) {
-        set({ traverseRuns: [], traverseRunsLoaded: true });
+        set({
+          traverseRuns: [],
+          traverseRunsLoaded: true,
+          traverseRunsHasMore: false,
+        });
         return;
       }
       const result = await listTraverseRuns(
         context.projectId,
         context.datasetId,
-        {},
+        { limit: TRAVERSE_RUNS_PAGE_SIZE, offset: 0 },
         dbInstance,
         get().actingUserId,
       );
@@ -237,11 +246,40 @@ export function createTraverseState(
         set({
           traverseRuns: [],
           traverseRunsLoaded: true,
+          traverseRunsHasMore: false,
           traverseError: result.errors.join("; "),
         });
         return;
       }
-      set({ traverseRuns: result.value, traverseRunsLoaded: true });
+      set({
+        traverseRuns: result.value,
+        traverseRunsLoaded: true,
+        // A full page means an older page may exist (m5).
+        traverseRunsHasMore: result.value.length === TRAVERSE_RUNS_PAGE_SIZE,
+      });
+    },
+
+    loadMoreTraverseRuns: async () => {
+      const context = activeContext();
+      if (context === null || !get().traverseRunsHasMore) return;
+      const result = await listTraverseRuns(
+        context.projectId,
+        context.datasetId,
+        {
+          limit: TRAVERSE_RUNS_PAGE_SIZE,
+          offset: get().traverseRuns.length,
+        },
+        dbInstance,
+        get().actingUserId,
+      );
+      if (!result.ok) {
+        set({ traverseError: result.errors.join("; ") });
+        return;
+      }
+      set({
+        traverseRuns: [...get().traverseRuns, ...result.value],
+        traverseRunsHasMore: result.value.length === TRAVERSE_RUNS_PAGE_SIZE,
+      });
     },
 
     computeTraverseOperation: async () => {

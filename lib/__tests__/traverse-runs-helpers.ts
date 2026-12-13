@@ -44,8 +44,10 @@ export async function seedSquare(db: SurvemDb) {
 }
 
 /**
- * Closed 100×100 square definition: backsight S2 (start azimuth 0°),
- * all interior angles 90°, closing on S1. Zero misclosure.
+ * Closed 100×100 square definition: backsight S4 — the previous
+ * station in the loop, east of S1 (β = 90°), so with θ₁ = 90° the
+ * derived leg-1 azimuth α₀ = β − θ₁ = 0° (D-40/D-42, P-07 review
+ * M1) — all interior angles 90°, closing on S1. Zero misclosure.
  */
 export function squareDefinition(
   overrides: Partial<TraverseDefinition> = {},
@@ -53,7 +55,7 @@ export function squareDefinition(
   return {
     type: "closed",
     startPointCode: "S1",
-    backsightPointCode: "S2",
+    backsightPointCode: "S4",
     closingPointCode: "S1",
     legs: [
       { fromCode: "S1", toCode: "S2", angleDeg: 90, horizontalDistance: 100 },
@@ -67,8 +69,9 @@ export function squareDefinition(
 
 /**
  * Link definition S1 → S2 → S3, closing on S3 with azimuth 180°
- * (south). Zero misclosure: leg azimuths 0° then 90°, closing angle
- * 90° at S3.
+ * (south). Backsight S4 east of S1 (β = 90°), θ₁ = 90° ⇒ leg-1
+ * azimuth α₀ = 0° (M1). Zero misclosure: leg azimuths 0° then
+ * 90°, closing angle 90° at S3.
  */
 export function linkDefinition(
   overrides: Partial<TraverseDefinition> = {},
@@ -76,7 +79,7 @@ export function linkDefinition(
   return {
     type: "link",
     startPointCode: "S1",
-    backsightPointCode: "S2",
+    backsightPointCode: "S4",
     closingPointCode: "S3",
     closingAzimuth: 180,
     closingStationAngleDeg: 90,

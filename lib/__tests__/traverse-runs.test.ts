@@ -190,8 +190,8 @@ describe("computeTraverse — closed square (§5.2, AC-01)", () => {
 
   it("rejects an archived intermediate station as not found", async () => {
     const { project, dataset } = await seedSquare(db);
-    // S3 is a pure intermediate station (S2 is also the backsight, so
-    // archiving S2 would fail earlier as "control point not found").
+    // S3 is a pure intermediate station (S4 is the backsight, so
+    // archiving S4 would fail earlier as "control point not found").
     const s3 = await pointId(db, project.id, dataset.id, "S3");
     const archived = await archivePoint(project.id, dataset.id, s3, db, ADMIN_ID);
     expect(archived.ok).toBe(true);
