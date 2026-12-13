@@ -59,19 +59,33 @@
  *   in the workspace). Additive only: every v5 table and index
  *   stays exactly as declared. No upgrade function: a new empty
  *   table moves no data.
+ * - Schema v7 (PS-06 P-03, spec §6.2): adds the `qaRuns` and
+ *   `qaIssues` tables — a stored QA run record (D-52) and its
+ *   issues in a table of their own, so moving one issue's
+ *   resolution status never rewrites a whole run. `qaRuns`: primary
+ *   key `id` (UUID), indexes on `datasetId`, `createdAt`, plus the
+ *   compound `[datasetId+createdAt]` (a dataset's QA run history in
+ *   creation order). `qaIssues`: primary key `id` (UUID), indexes
+ *   on `runId`, `datasetId`, plus the compounds `[runId+severity]`
+ *   and `[datasetId+status]` (a run's issues browsable by severity,
+ *   a dataset's issues by resolution status — §6.2 exactly).
+ *   Additive only: every v6 table and index stays exactly as
+ *   declared. No upgrade function: two new empty tables move no
+ *   data.
  *
- * The v1, v2, v3, v4 and v5 declarations are kept: Dexie runs upgrades
- * in sequence (v1→v2→v3→v4→v5→v6), so a database created at any earlier
- * version reaches v6 in place. The v2 upgrade function seeds one admin
+ * The v1, v2, v3, v4, v5 and v6 declarations are kept: Dexie runs
+ * upgrades in sequence (v1→v2→v3→v4→v5→v6→v7), so a database
+ * created at any earlier version reaches v7 in place. The v2 upgrade function seeds one admin
  * membership per pre-existing project from its `createdBy` (F-02,
  * owner decision 2026-12-04), so a database created before P-06 never
  * orphans its projects. The v2→v3 step needs no upgrade function: the
  * two new tables are empty, and no existing data is moved, changed
  * or deleted by the upgrade. The v3→v4 step needs no upgrade function
  * either: adding an index moves no data — Dexie builds the new index
- * from the existing rows. The v4→v5 and v5→v6 steps need no upgrade
- * function either: the `imports` / `traverses` table is new and empty,
- * so there is nothing to migrate.
+ * from the existing rows. The v4→v5, v5→v6 and v6→v7 steps need no
+ * upgrade function either: the `imports` / `traverses` / `qaRuns` +
+ * `qaIssues` tables are new and empty, so there is nothing to
+ * migrate.
  *
  * Name/code uniqueness (D-04 / D-07) is NOT enforced by a unique DB
  * index: the rules compare case-insensitively on trimmed values,
@@ -86,6 +100,7 @@
 
 import Dexie, { type Table } from "dexie";
 import type { ImportSession } from "./import-types";
+import type { QaIssue, QaRun } from "./qa-types";
 import type { TraverseRun } from "./traverse-types";
 import type {
   Dataset,
@@ -103,6 +118,8 @@ export class SurvemDb extends Dexie {
   observations!: Table<Observation, string>;
   imports!: Table<ImportSession, string>;
   traverses!: Table<TraverseRun, string>;
+  qaRuns!: Table<QaRun, string>;
+  qaIssues!: Table<QaIssue, string>;
 
   constructor(name = "survem") {
     super(name);
@@ -209,6 +226,25 @@ export class SurvemDb extends Dexie {
         "id, datasetId, pointId, targetCode, status, createdAt, [datasetId+pointId], [datasetId+targetCode], [datasetId+createdAt], [datasetId+status+createdAt]",
       imports: "id, datasetId, status, createdAt, [datasetId+createdAt]",
       traverses: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+    });
+    // Schema v7 (PS-06 P-03, spec §6.2): additive only — the new
+    // `qaRuns` and `qaIssues` tables (PS-06 §4.2/§4.3, D-52).
+    // Every v6 table and index stays exactly as declared. No
+    // upgrade function: two new empty tables move no data.
+    this.version(7).stores({
+      projects: "id, status, createdAt",
+      datasets: "id, projectId, status, [projectId+name], createdAt",
+      memberships:
+        "id, projectId, userId, [projectId+userId], [userId+projectId], createdAt",
+      points:
+        "id, datasetId, code, status, createdAt, [datasetId+code], [datasetId+status], [datasetId+createdAt], [datasetId+status+createdAt]",
+      observations:
+        "id, datasetId, pointId, targetCode, status, createdAt, [datasetId+pointId], [datasetId+targetCode], [datasetId+createdAt], [datasetId+status+createdAt]",
+      imports: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+      traverses: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+      qaRuns: "id, datasetId, createdAt, [datasetId+createdAt]",
+      qaIssues:
+        "id, runId, datasetId, [runId+severity], [datasetId+status]",
     });
   }
 }

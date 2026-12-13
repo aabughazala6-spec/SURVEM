@@ -113,9 +113,9 @@ function exampleRun(overrides: Partial<TraverseRun> = {}): TraverseRun {
 }
 
 describe("Dexie schema v6 (traverses table)", () => {
-  it("declares schema version 6 with a traverses table", async () => {
+  it("declares a traverses table (schema v6, now opened at v7)", async () => {
     await testDb.open();
-    expect(testDb.verno).toBe(6);
+    expect(testDb.verno).toBe(7);
     expect(testDb.traverses).toBeDefined();
     await testDb.traverses.add(exampleRun());
     const stored = await testDb.traverses.get(
@@ -126,7 +126,7 @@ describe("Dexie schema v6 (traverses table)", () => {
     expect(stored?.legs).toHaveLength(4);
   });
 
-  it("upgrades a v5 database to v6 and preserves the existing rows", async () => {
+  it("upgrades a v5 database through v6 and preserves the existing rows", async () => {
     counter += 1;
     const dbName = `test-v5-v6-${counter}`;
     const stamp = Date.now();
@@ -174,7 +174,7 @@ describe("Dexie schema v6 (traverses table)", () => {
     const upgraded = new SurvemDb(dbName);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(6);
+      expect(upgraded.verno).toBe(7);
       const dataset = await upgraded.datasets.get(
         "00000000-0000-4000-8000-000000000021",
       );
