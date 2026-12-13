@@ -41,16 +41,20 @@
  * Seeding bypasses the data-layer validators (bulkAdd of
  * shape-valid records, PS-01 bench pattern) and is not timed.
  *
- * Stress shape (reported, not barred): the P-02 honest note —
- * duplicate-proximity neighbour-pair enumeration is quadratic
- * when a huge crowd sits mutually within the radius, despite
- * rbush (the index returns the whole crowd for every point).
- * The spec risk table (§10.2) accepts this shape (one issue
- * per cluster + storage cap), and AC-09's bar is the realistic
- * run above. The stress section times the pure layer on 5,000
- * distinct points inside a 0.04 m × 0.04 m patch so the shape
- * has a documented number; it does NOT claim the 2,000 ms bar
- * at 50,000 points in that shape, which was not measured.
+ * Stress shape (reported, not barred): a huge crowd mutually
+ * within the radius (a duplicated import). Under the P-02
+ * R-tree neighbour enumeration this was quadratic — 5,000
+ * points in a 0.04 m patch measured ~1,559 ms pure and 50,000
+ * extrapolated to ~100 s (P-07 review M2, against FR-02). The
+ * P-07 fix discovers components by dual-tree traversal over a
+ * kd-tree index with exact closest-pair per cluster
+ * (`lib/qa-proximity-clusters.ts`), so the stress section now
+ * times BOTH 5,000 and 50,000 points in the patch: the shape
+ * must complete promptly at full size, with the same correct
+ * answer (one cluster issue, exact member count). AC-09's bar
+ * remains the realistic run above; the stress numbers are
+ * reported against the same 2,000 ms line for scale, not as a
+ * second bar.
  *
  * 5 runs per size (the shared harness uses 3; this VM is noisy,
  * so two extra runs), reported per run with median and range.
@@ -78,7 +82,7 @@ import type {
 
 const RUNS = 5;
 const BAR_MS = 2000;
-const STRESS_POINTS = 5000;
+const STRESS_SIZES = [5000, 50000];
 const TRAVERSE_RUNS = 20;
 
 function code(i: number): string {
@@ -364,35 +368,32 @@ async function benchApp(total: number): Promise<void> {
 }
 
 /**
- * Stress shape, pure layer only: STRESS_POINTS distinct points
- * inside a 0.04 m × 0.04 m patch — every point is within the
- * 0.05 m radius of nearly every other, so neighbour-pair
- * enumeration is quadratic despite rbush. One cluster issue is
- * the correct answer; the time is reported, not barred.
+ * Stress shape, pure layer only: `total` distinct points inside
+ * a 0.04 m × 0.04 m patch — every point within the 0.05 m radius
+ * of nearly every other. One cluster issue is the correct
+ * answer; the time proves the M2 fix (dual-tree components, no
+ * neighbour-pair enumeration) at both sizes.
  */
-async function benchStress(): Promise<void> {
+async function benchStress(total: number): Promise<void> {
   const stamp = 1_700_000_000_000;
-  const cols = Math.ceil(Math.sqrt(STRESS_POINTS));
-  const points: SurveyPoint[] = Array.from(
-    { length: STRESS_POINTS },
-    (_, i) => ({
-      id: crypto.randomUUID(),
-      datasetId: "bench-stress",
-      code: code(i),
-      easting: 500_000 + (i % cols) * (0.04 / cols),
-      northing: 1_000_000 + Math.floor(i / cols) * (0.04 / cols),
-      elevation: 100,
-      heightKind: "orthometric" as const,
-      crs: POINT_CRS.id,
-      description: "stress point",
-      accuracy: { sigmaE: 0.01, sigmaN: 0.01, sigmaH: 0.02 },
-      origin: "manual" as const,
-      status: "active" as const,
-      createdBy: ACTOR,
-      createdAt: stamp + i,
-      updatedAt: stamp + i,
-    }),
-  );
+  const cols = Math.ceil(Math.sqrt(total));
+  const points: SurveyPoint[] = Array.from({ length: total }, (_, i) => ({
+    id: crypto.randomUUID(),
+    datasetId: "bench-stress",
+    code: code(i),
+    easting: 500_000 + (i % cols) * (0.04 / cols),
+    northing: 1_000_000 + Math.floor(i / cols) * (0.04 / cols),
+    elevation: 100,
+    heightKind: "orthometric" as const,
+    crs: POINT_CRS.id,
+    description: "stress point",
+    accuracy: { sigmaE: 0.01, sigmaN: 0.01, sigmaH: 0.02 },
+    origin: "manual" as const,
+    status: "active" as const,
+    createdBy: ACTOR,
+    createdAt: stamp + i,
+    updatedAt: stamp + i,
+  }));
   const snap: QaDatasetSnapshot = {
     datasetCrs: POINT_CRS.id,
     points,
@@ -411,21 +412,21 @@ async function benchStress(): Promise<void> {
     );
     if (
       proximity.length !== 1 ||
-      proximity[0].measured.memberCount !== STRESS_POINTS
+      proximity[0].measured.memberCount !== total
     ) {
       throw new Error(
-        `stress: expected one cluster of ${STRESS_POINTS}, got ` +
+        `stress ${total}: expected one cluster of ${total}, got ` +
           `${proximity.length} issues`,
       );
     }
     runsMs.push(ms);
     console.log(
-      `  run ${run}: stress pure ${STRESS_POINTS} points in 0.04m patch = ${ms.toFixed(2)}ms`,
+      `  run ${run}: stress pure ${total} points in 0.04m patch = ${ms.toFixed(2)}ms`,
     );
   }
   const med = median(runsMs);
   console.log(
-    `${STRESS_POINTS}`.padStart(6) +
+    `${total}`.padStart(6) +
       ` | stress-pure  | median ${med.toFixed(2).padStart(9)} ms | ` +
       `range ${Math.min(...runsMs).toFixed(2)}–${Math.max(...runsMs).toFixed(2)} ms | ` +
       "(no bar — documented shape, see header)",
@@ -454,7 +455,9 @@ async function main(): Promise<void> {
     await benchApp(total);
     console.log("");
   }
-  await benchStress();
+  for (const total of STRESS_SIZES) {
+    await benchStress(total);
+  }
   console.log("");
   console.log("done");
 }

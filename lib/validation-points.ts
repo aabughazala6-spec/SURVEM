@@ -41,8 +41,13 @@ import {
  *
  * For `wgs84-geographic`, "easting" is longitude (-180..180) and
  * "northing" is latitude (-90..90).
+ *
+ * Exported for the QA/QC defense-in-depth checks (PS-06
+ * coordinate-range / unit-crs, §5.2): QA judges against exactly
+ * the guards the write paths enforce — one definition, no copy
+ * that can drift (PS-06 P-07 m4).
  */
-const CRS_RANGES: Record<
+export const CRS_RANGES: Record<
   CrsFamily,
   { easting: readonly [number, number]; northing: readonly [number, number] }
 > = {
@@ -52,10 +57,10 @@ const CRS_RANGES: Record<
 };
 
 /** Elevation guard (§5.3): when present, metres within -500..9000. */
-const ELEVATION_RANGE: readonly [number, number] = [-500, 9000];
+export const ELEVATION_RANGE: readonly [number, number] = [-500, 9000];
 
 /** Accuracy sigma guard (§4.1): metres, ≥ 0, with a 100 m upper guard. */
-const SIGMA_MAX_METRES = 100;
+export const SIGMA_MAX_METRES = 100;
 
 /** Point code rule (D-07): 1–64 chars after trimming. */
 const POINT_CODE_MAX_LENGTH = 64;

@@ -27,6 +27,7 @@
  * version it was computed on; staleness is displayed, not hidden.
  */
 
+import Dexie, { type Table } from "dexie";
 import { db, type SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
 import { resolveActingUserId } from "./permissions";
@@ -115,82 +116,127 @@ async function runQaQcImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<ComputedQaRun>> {
   const actor = resolveActingUserId(actingUserId);
-  // Evaluation is a read: any assigned member (D-60, the named
-  // `runQaQc` row, P-05).
-  // Archived datasets stay evaluable — the freeze gates writes,
-  // not reads (§5.1 invariant 4). QA/QC also judges datasets with
-  // no declared CRS or a geographic CRS: those are findings and
-  // declared skips (D-63), not refusals — unlike traverse, which
-  // computes new coordinates and rejects them (PS-05 §4.5).
-  const scope = await requireDatasetRole(
-    projectId,
-    datasetId,
-    actor,
-    "runQaQc",
-    dbInstance,
+  // ONE read transaction for the whole evaluation snapshot
+  // (PS-06 P-07 review M5): the scope gate (dataset + membership),
+  // the dataset version/CRS the verdict is attributed to, and
+  // every record table are read inside a single Dexie readonly
+  // transaction, so IndexedDB serves one consistent snapshot.
+  // Before this, the version was read by the gate and the tables
+  // in three separate reads afterwards — a material change (or a
+  // membership revocation) landing between them produced a run
+  // labelled with the old version judging newer or mixed data
+  // that never coexisted at one version, breaking the §4.1
+  // reproducibility claim. A readonly transaction is the cleaner
+  // mechanism than version-recheck-and-retry: no retry loop, no
+  // rejected evaluation under concurrent writes, and membership
+  // is judged on the same snapshot as the data.
+  return dbInstance.transaction(
+    "r",
+    dbInstance.datasets,
+    dbInstance.memberships,
+    dbInstance.points,
+    dbInstance.observations,
+    dbInstance.traverses,
+    async (): Promise<ValidationResult<ComputedQaRun>> => {
+      // Evaluation is a read: any assigned member (D-60, the named
+      // `runQaQc` row, P-05). Archived datasets stay evaluable —
+      // the freeze gates writes, not reads (§5.1 invariant 4).
+      // QA/QC also judges datasets with no declared CRS or a
+      // geographic CRS: those are findings and declared skips
+      // (D-63), not refusals — unlike traverse, which computes
+      // new coordinates and rejects them (PS-05 §4.5).
+      const scope = await requireDatasetRole(
+        projectId,
+        datasetId,
+        actor,
+        "runQaQc",
+        dbInstance,
+      );
+      if (!scope.ok) return scope;
+      const dataset = scope.value;
+      // Scope per D-64: active points and observations are judged;
+      // archived records are counted in the examined context and
+      // archived point ids ride along so observation-consistency
+      // can tell "points at an archived point" from "points at
+      // nothing" (§5.2). ALL traverse runs are judged (D-57).
+      //
+      // Indexed reads only (P-07 m8): active records come off the
+      // `[datasetId+status+createdAt]` compound index, archived
+      // point ids off `[datasetId+status]` primary keys, and the
+      // archived observation count off the index count — archived
+      // records are never materialized in full just to be counted
+      // or identified.
+      const activeRecords = <T,>(table: Table<T, string>): Promise<T[]> =>
+        table
+          .where("[datasetId+status+createdAt]")
+          .between(
+            [datasetId, "active", Dexie.minKey],
+            [datasetId, "active", Dexie.maxKey],
+          )
+          .toArray();
+      const [
+        points,
+        observations,
+        traverseRuns,
+        archivedPointIds,
+        archivedObservationCount,
+      ] = await Promise.all([
+        activeRecords(dbInstance.points),
+        activeRecords(dbInstance.observations),
+        dbInstance.traverses.where("datasetId").equals(datasetId).toArray(),
+        dbInstance.points
+          .where("[datasetId+status]")
+          .equals([datasetId, "archived"])
+          .primaryKeys(),
+        dbInstance.observations
+          .where("[datasetId+status]")
+          .equals([datasetId, "archived"])
+          .count(),
+      ]);
+      const snapshot: QaDatasetSnapshot = {
+        datasetCrs: dataset.crs?.id ?? null,
+        points,
+        observations,
+        traverseRuns,
+        archivedPointIds,
+        archivedCounts: {
+          points: archivedPointIds.length,
+          observations: archivedObservationCount,
+        },
+      };
+      let evaluation;
+      try {
+        evaluation = runQaChecks(snapshot, parameters);
+      } catch (caught) {
+        // An invalid parameter is a named error (§5.3), not a
+        // storage failure: convert to a Result error before any
+        // check ran. Anything else is re-thrown for
+        // `withStorageErrors` (and aborts the read transaction).
+        if (caught instanceof QaError) {
+          return { ok: false, errors: [caught.message] };
+        }
+        throw caught;
+      }
+      return {
+        ok: true,
+        value: {
+          datasetId,
+          // The version the verdict was computed on (§4.1, D-61),
+          // read in the same snapshot as the data it labels (M5).
+          datasetVersion: dataset.version,
+          crs: snapshot.datasetCrs,
+          units: { distance: "metres" },
+          parameters: evaluation.parameters,
+          examined: evaluation.examined,
+          checkResults: evaluation.checkResults,
+          verdict: evaluation.verdict,
+          issueCounts: evaluation.issueCounts,
+          computedAt: now(),
+          issues: evaluation.issues,
+        },
+      };
+    },
   );
-  if (!scope.ok) return scope;
-  const dataset = scope.value;
-  // One read of the dataset per run (§6.3): each table once,
-  // split by status in memory. Scope per D-64 — active points and
-  // observations are judged; archived records are counted in the
-  // examined context and their point ids ride along so
-  // observation-consistency can tell "points at an archived point"
-  // from "points at nothing" (§5.2). ALL traverse runs are judged
-  // (D-57): each is an independent historical verdict.
-  const [points, observations, traverseRuns] = await Promise.all([
-    dbInstance.points.where("datasetId").equals(datasetId).toArray(),
-    dbInstance.observations.where("datasetId").equals(datasetId).toArray(),
-    dbInstance.traverses.where("datasetId").equals(datasetId).toArray(),
-  ]);
-  const snapshot: QaDatasetSnapshot = {
-    datasetCrs: dataset.crs?.id ?? null,
-    points: points.filter((point) => point.status === "active"),
-    observations: observations.filter(
-      (observation) => observation.status === "active",
-    ),
-    traverseRuns,
-    archivedPointIds: points
-      .filter((point) => point.status === "archived")
-      .map((point) => point.id),
-    archivedCounts: {
-      points: points.filter((point) => point.status === "archived").length,
-      observations: observations.filter(
-        (observation) => observation.status === "archived",
-      ).length,
-    },
-  };
-  let evaluation;
-  try {
-    evaluation = runQaChecks(snapshot, parameters);
-  } catch (caught) {
-    // An invalid parameter is a named error (§5.3), not a storage
-    // failure: convert to a Result error before any check ran.
-    // Anything else is re-thrown for `withStorageErrors`.
-    if (caught instanceof QaError) {
-      return { ok: false, errors: [caught.message] };
-    }
-    throw caught;
-  }
-  return {
-    ok: true,
-    value: {
-      datasetId,
-      // The version the verdict was computed on (§4.1, D-61): the
-      // dataset as read by the scope gate. Same data + same
-      // version + same parameters = same verdict (AC-02).
-      datasetVersion: dataset.version,
-      crs: snapshot.datasetCrs,
-      units: { distance: "metres" },
-      parameters: evaluation.parameters,
-      examined: evaluation.examined,
-      checkResults: evaluation.checkResults,
-      verdict: evaluation.verdict,
-      issueCounts: evaluation.issueCounts,
-      computedAt: now(),
-      issues: evaluation.issues,
-    },
-  };
 }
 
 export const runQaQc = withStorageErrors("runQaQc", runQaQcImpl);

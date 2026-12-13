@@ -19,6 +19,7 @@ import type {
   QaIssueStatus,
   QaMeasured,
   QaMeasuredValue,
+  QaParameters,
   QaSeverity,
   QaVerdict,
 } from "./qa-types";
@@ -89,7 +90,12 @@ export function formatQaMeasuredValue(
   if (Array.isArray(value)) return value.join(", ");
   if (typeof value !== "number") return String(value);
   if (key === "relativePrecision") {
-    return `1:${Math.round(value).toLocaleString("en-US")}`;
+    // §5.4 display is the integer ratio; full precision shows
+    // the stored ratio itself (P-07 m2 — rounding first made
+    // "Show full precision" a lie for this key).
+    return fullPrecision
+      ? `1:${value}`
+      : `1:${Math.round(value).toLocaleString("en-US")}`;
   }
   if (fullPrecision) return String(value);
   const decimals = decimalsForKey(key);
@@ -135,4 +141,26 @@ export function qaStalenessText(
     return `computed on dataset v${runDatasetVersion}`;
   }
   return `computed on dataset v${runDatasetVersion} — dataset is now v${currentDatasetVersion}`;
+}
+
+/**
+ * The parameters that produced a verdict, as one audit line
+ * (§4.1, P-07 m2): a saved run's context is stored in the
+ * record, and the panel must show it — a reviewer should not
+ * need to inspect storage to audit the verdict.
+ */
+export function formatQaParameters(parameters: QaParameters): string {
+  const enabled = parameters.enabledChecks
+    .map((checkId) => QA_CHECK_LABELS[checkId])
+    .join(", ");
+  return [
+    `checks: ${enabled}`,
+    `proximity radius ${parameters.proximityRadiusM} m`,
+    `z threshold ${parameters.zOutlierThreshold}`,
+    `z min sample ${parameters.zOutlierMinSample}`,
+    `horizontal sigma limit ${parameters.accuracyHorizontalLimitM} m`,
+    `vertical sigma limit ${parameters.accuracyVerticalLimitM} m`,
+    `closure angular ${parameters.closureAngularArcsecPerSqrtN}″√n`,
+    `closure linear 1:${parameters.closureLinearRatio.toLocaleString("en-US")}`,
+  ].join(" • ");
 }

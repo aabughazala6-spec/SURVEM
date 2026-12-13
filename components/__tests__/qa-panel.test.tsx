@@ -171,7 +171,7 @@ describe("QA panel — evaluate and display (P-04, §5.4)", () => {
       target: { value: "QA-01" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save QA run" }));
-    await screen.findByText("Saved as QA-01");
+    await screen.findByText(/Saved as QA-01/);
     await screen.findByText(/QA-01 — verdict: Fail/);
 
     fireEvent.click(screen.getByRole("button", { name: "View QA run" }));
@@ -203,7 +203,7 @@ describe("QA panel — evaluate and display (P-04, §5.4)", () => {
       target: { value: "QA-01" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save QA run" }));
-    await screen.findByText("Saved as QA-01");
+    await screen.findByText(/Saved as QA-01/);
 
     // A material data change bumps the dataset version; the saved
     // run must then read as stale, never as current.

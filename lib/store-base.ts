@@ -81,3 +81,20 @@ export function createMemoryStorage(): StateStorage {
     },
   };
 }
+
+/**
+ * The selection list plus the active record when it is archived
+ * (m7): `listDatasets` hides archived datasets, but an archived
+ * ACTIVE dataset must stay derivable by `selectActiveDataset`.
+ * Creation order is preserved.
+ */
+export function withActiveRecord(
+  datasets: Dataset[],
+  active: Dataset[][number] | null,
+): Dataset[] {
+  if (active === null || datasets.some((d) => d.id === active.id)) {
+    return datasets.map((d) => (d.id === active?.id ? active : d));
+  }
+  return [...datasets, active].sort((a, b) => a.createdAt - b.createdAt);
+}
+

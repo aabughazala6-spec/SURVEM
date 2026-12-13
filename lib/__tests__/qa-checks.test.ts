@@ -274,6 +274,106 @@ describe("accuracy-verdict (§5.2, D-56)", () => {
     );
     expect(resultOf(evaluation, "accuracy-verdict").status).toBe("skipped");
   });
+
+  // PS-06 P-07 review M1: incomplete or invalid accuracy must
+  // never produce an unqualified pass (invariant 6). These are
+  // the reviewer's four reproductions, verbatim.
+  it("one horizontal component alone is incomplete, never a pass (M1)", () => {
+    const evaluation = runQaChecks(
+      snapshot({
+        points: [point({ code: "HALF", accuracy: { sigmaE: 0.04 } })],
+      }),
+      only("accuracy-verdict", "attribute-completeness"),
+    );
+    // sigmaE 0.04 alone is under the 0.05 limit, but with an
+    // unrecorded sigmaN of 0.04 the combined sigma would be
+    // 0.0566 — the missing component is not zero.
+    expect(resultOf(evaluation, "accuracy-verdict").status).toBe("warning");
+    expect(evaluation.verdict).toBe("pass-with-warnings");
+    const issue = evaluation.issues.find(
+      (i) => i.checkId === "accuracy-verdict",
+    );
+    expect(issue?.severity).toBe("warning");
+    expect(issue?.measured.partialHorizontalSigma).toBe(true);
+    expect(issue?.measured.missingSigmaKeys).toEqual(["sigmaN"]);
+    expect(issue?.measured.reasons).toEqual([
+      "horizontal-sigma-incomplete",
+    ]);
+  });
+
+  it("a fix label alone is not judged accuracy (M1)", () => {
+    const evaluation = runQaChecks(
+      snapshot({
+        points: [point({ code: "FIXONLY", accuracy: { fix: "fixed" } })],
+      }),
+      only("accuracy-verdict", "attribute-completeness"),
+    );
+    expect(resultOf(evaluation, "accuracy-verdict").status).toBe("warning");
+    expect(evaluation.verdict).toBe("pass-with-warnings");
+    const byCheck = new Map(evaluation.issues.map((i) => [i.checkId, i]));
+    expect(byCheck.get("accuracy-verdict")?.measured.reasons).toEqual([
+      "no-sigma-recorded",
+    ]);
+    // Completeness agrees: a fix label is not recorded accuracy.
+    expect(byCheck.get("attribute-completeness")?.measured.reasons).toEqual([
+      "missing-accuracy",
+    ]);
+  });
+
+  it("invalid sigmas error in the accuracy check itself (M1)", () => {
+    for (const accuracy of [
+      { sigmaE: Number.NaN, sigmaN: 0 },
+      { sigmaE: 150, sigmaN: 0 },
+      { sigmaE: -0.01, sigmaN: 0.01 },
+    ]) {
+      // unit-crs disabled: accuracy alone must not pass these.
+      const evaluation = runQaChecks(
+        snapshot({ points: [point({ code: "BAD", accuracy })] }),
+        only("accuracy-verdict", "attribute-completeness"),
+      );
+      expect(resultOf(evaluation, "accuracy-verdict").status).toBe("fail");
+      expect(evaluation.verdict).toBe("fail");
+      const issue = evaluation.issues.find(
+        (i) => i.checkId === "accuracy-verdict",
+      );
+      expect(issue?.severity).toBe("error");
+      // The valid sigmaN half is also declared partial (M1).
+      expect(issue?.measured.reasons).toEqual([
+        "sigmaE-invalid-sigma",
+        "horizontal-sigma-incomplete",
+      ]);
+      expect(issue?.measured.invalidSigmaKeys).toEqual(["sigmaE"]);
+    }
+  });
+
+  it("partial sigma already over the limit is a certain exceedance (M1)", () => {
+    const evaluation = runQaChecks(
+      snapshot({
+        points: [point({ code: "HALFOVER", accuracy: { sigmaE: 0.2 } })],
+      }),
+      only("accuracy-verdict"),
+    );
+    expect(evaluation.verdict).toBe("fail");
+    const issue = evaluation.issues[0];
+    expect(issue.severity).toBe("error");
+    expect(issue.measured.reasons).toEqual([
+      "horizontal-sigma-incomplete",
+      "horizontal-sigma-exceeds-limit",
+    ]);
+  });
+
+  it("sigmaH alone leaves the horizontal verdict unjudged (M1)", () => {
+    const evaluation = runQaChecks(
+      snapshot({
+        points: [point({ code: "VERT", accuracy: { sigmaH: 0.02 } })],
+      }),
+      only("accuracy-verdict"),
+    );
+    expect(resultOf(evaluation, "accuracy-verdict").status).toBe("warning");
+    expect(evaluation.issues[0].measured.reasons).toEqual([
+      "horizontal-sigma-missing",
+    ]);
+  });
 });
 
 describe("unit-crs (§5.2, D-63)", () => {
@@ -327,13 +427,11 @@ describe("aggregation, skips, determinism (D-53, AC-02, AC-06)", () => {
       archivedPoints: 0,
       archivedObservations: 0,
     });
+    // §5.3 degenerate table: empty = ALL checks skipped (P-07 m1 —
+    // unit-crs included when the CRS is declared).
     for (const result of evaluation.checkResults) {
-      if (result.checkId === "unit-crs") {
-        expect(result.status).toBe("pass"); // dataset itself examined
-      } else {
-        expect(result.status, result.checkId).toBe("skipped");
-        expect(result.skipReason, result.checkId).toBeTruthy();
-      }
+      expect(result.status, result.checkId).toBe("skipped");
+      expect(result.skipReason, result.checkId).toBeTruthy();
     }
   });
 

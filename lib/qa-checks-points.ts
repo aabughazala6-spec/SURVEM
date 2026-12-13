@@ -14,37 +14,24 @@
  * above the limit — a value exactly on the limit is not an issue.
  */
 import { findCrsById } from "./crs";
+import {
+  CRS_RANGES,
+  ELEVATION_RANGE,
+  SIGMA_MAX_METRES,
+} from "./validation-points";
 import type {
   QaCheckOutcome,
   QaDatasetSnapshot,
   QaIssueDraft,
   QaParameters,
 } from "./qa-types";
-import type { CrsFamily, SurveyPoint } from "./types";
+import type { SurveyPoint } from "./types";
 
-/**
- * Broad CRS range guards — PS-02 §5.3, duplicated here because
- * `lib/validation-points.ts` does not export them and P-02 adds
- * new files only. These are BROAD guards, not geodetic facts
- * (same warning as PS-02): outside = certainly wrong, inside is
- * NOT asserted correct. If PS-02's guards ever move, these must
- * move with them — coordinate-range is defense in depth over the
- * same numbers the write paths enforce.
- */
-const CRS_RANGES: Record<
-  CrsFamily,
-  { easting: readonly [number, number]; northing: readonly [number, number] }
-> = {
-  "wgs84-geographic": { easting: [-180, 180], northing: [-90, 90] },
-  utm: { easting: [100_000, 900_000], northing: [0, 10_000_000] },
-  "egypt-1907": { easting: [0, 1_000_000], northing: [0, 2_000_000] },
-};
-
-/** Elevation guard, metres — PS-02 §5.3 (duplicated, see above). */
-const ELEVATION_RANGE: readonly [number, number] = [-500, 9000];
-
-/** Accuracy sigma recording guard, metres — PS-02 §4.1 (duplicated). */
-const SIGMA_MAX_METRES = 100;
+// CRS family ranges, the elevation guard and the sigma recording
+// guard are imported from `lib/validation-points.ts` — the exact
+// numbers the PS-02 write paths enforce (§5.3). QA is defense in
+// depth over the same guards, never a copy that can drift
+// (PS-06 P-07 m4).
 
 function isFiniteNumber(value: number): boolean {
   return Number.isFinite(value);
@@ -146,14 +133,33 @@ export function checkCoordinateRange(
 // attribute-completeness (§5.2) — documentation, severity info
 // ---------------------------------------------------------------------------
 
-/** Accuracy counts as recorded only if it carries a sigma or a fix label. */
+/**
+ * Accuracy counts as recorded for completeness only if it carries
+ * at least one sigma. A `fix` label alone is not recorded
+ * accuracy: no sigma was judged, so calling it complete would be
+ * a false pass (invariant 6, PS-06 P-07 M1).
+ */
 function hasRecordedAccuracy(point: SurveyPoint): boolean {
   const accuracy = point.accuracy;
   if (accuracy === undefined) return false;
   return (
     accuracy.sigmaE !== undefined ||
     accuracy.sigmaN !== undefined ||
-    accuracy.sigmaH !== undefined ||
+    accuracy.sigmaH !== undefined
+  );
+}
+
+/**
+ * Points the accuracy check examines: any point carrying an
+ * accuracy record with a sigma or a fix label. A fix-only point
+ * is examined precisely so it can be flagged as not judged,
+ * instead of silently passing (M1).
+ */
+function hasAccuracyRecord(point: SurveyPoint): boolean {
+  const accuracy = point.accuracy;
+  if (accuracy === undefined) return false;
+  return (
+    hasRecordedAccuracy(point) ||
     (accuracy.fix !== undefined && accuracy.fix.trim().length > 0)
   );
 }
@@ -230,52 +236,94 @@ export function checkAccuracyVerdict(
   snapshot: QaDatasetSnapshot,
   parameters: QaParameters,
 ): QaCheckOutcome {
-  const withAccuracy = snapshot.points.filter(hasRecordedAccuracy);
+  const withAccuracy = snapshot.points.filter(hasAccuracyRecord);
   if (withAccuracy.length === 0) {
     return skipped("no points with recorded accuracy to examine");
   }
   const issues: QaIssueDraft[] = [];
   for (const point of withAccuracy) {
     const accuracy = point.accuracy;
-    if (accuracy === undefined) continue; // narrowed by hasRecordedAccuracy
-    // Invalid sigmas (non-finite, negative, above the recording
-    // guard) are unit-crs's defense-in-depth issue; this check
-    // judges only valid recorded sigmas against the QA limits.
+    if (accuracy === undefined) continue; // narrowed by hasAccuracyRecord
+    // A sigma is judgeable only when finite, non-negative and
+    // within the PS-02 recording guard. An invalid sigma is an
+    // error HERE, in the accuracy check itself — disabling
+    // unit-crs must not turn invalid input into a pass (M1).
     const valid = (sigma: number | undefined): sigma is number =>
       sigma !== undefined &&
       isFiniteNumber(sigma) &&
       sigma >= 0 &&
       sigma <= SIGMA_MAX_METRES;
     const reasons: string[] = [];
+    let severity: QaIssueDraft["severity"] = "warning";
     const measured: Record<string, number | string | boolean | null | string[]> =
       {};
-    if (valid(accuracy.sigmaE) || valid(accuracy.sigmaN)) {
-      // Combined horizontal sigma √(σE² + σN²) (D-56). A missing
-      // component contributes 0 — the recorded half is still
-      // judged, and `partialHorizontalSigma` declares it.
-      const horizontal = Math.hypot(
-        valid(accuracy.sigmaE) ? accuracy.sigmaE : 0,
-        valid(accuracy.sigmaN) ? accuracy.sigmaN : 0,
-      );
+    const invalidKeys = (["sigmaE", "sigmaN", "sigmaH"] as const).filter(
+      (key) => accuracy[key] !== undefined && !valid(accuracy[key]),
+    );
+    if (invalidKeys.length > 0) {
+      reasons.push(...invalidKeys.map((key) => `${key}-invalid-sigma`));
+      measured.invalidSigmaKeys = [...invalidKeys];
+      measured.sigmaGuardM = SIGMA_MAX_METRES;
+      severity = "error";
+    }
+    const sigmaE = valid(accuracy.sigmaE) ? accuracy.sigmaE : undefined;
+    const sigmaN = valid(accuracy.sigmaN) ? accuracy.sigmaN : undefined;
+    if (sigmaE !== undefined && sigmaN !== undefined) {
+      // Combined horizontal sigma √(σE² + σN²) (D-56).
+      const horizontal = Math.hypot(sigmaE, sigmaN);
       measured.horizontalSigmaM = horizontal;
       measured.horizontalLimitM = parameters.accuracyHorizontalLimitM;
-      measured.partialHorizontalSigma = !(
-        valid(accuracy.sigmaE) && valid(accuracy.sigmaN)
-      );
+      measured.partialHorizontalSigma = false;
       if (horizontal > parameters.accuracyHorizontalLimitM) {
         reasons.push("horizontal-sigma-exceeds-limit");
+        severity = "error";
       }
+    } else if (sigmaE !== undefined || sigmaN !== undefined) {
+      // One horizontal component only: the recorded half is a
+      // LOWER BOUND on the combined sigma, never the combined
+      // sigma itself — treating the missing component as 0 was
+      // the false pass (M1). Incomplete accuracy is a warning
+      // even when the partial value is under the limit, so the
+      // partial declaration always exists; if the lower bound
+      // alone exceeds the limit, the exceedance is certain and
+      // the issue is an error.
+      const partial = sigmaE ?? sigmaN ?? 0;
+      measured.horizontalSigmaM = partial;
+      measured.horizontalLimitM = parameters.accuracyHorizontalLimitM;
+      measured.partialHorizontalSigma = true;
+      measured.missingSigmaKeys = [
+        sigmaE === undefined ? "sigmaE" : "sigmaN",
+      ];
+      reasons.push("horizontal-sigma-incomplete");
+      if (partial > parameters.accuracyHorizontalLimitM) {
+        reasons.push("horizontal-sigma-exceeds-limit");
+        severity = "error";
+      }
+    } else if (invalidKeys.length === 0) {
+      // No horizontal sigma at all (fix-only, or sigmaH only):
+      // the horizontal verdict was not judged — declared as a
+      // warning, never an unqualified pass (M1). (When a
+      // horizontal sigma is present but invalid, the invalid
+      // error above already says it.)
+      measured.partialHorizontalSigma = true;
+      measured.missingSigmaKeys = ["sigmaE", "sigmaN"];
+      reasons.push(
+        valid(accuracy.sigmaH)
+          ? "horizontal-sigma-missing"
+          : "no-sigma-recorded",
+      );
     }
     if (valid(accuracy.sigmaH)) {
       measured.verticalSigmaM = accuracy.sigmaH;
       measured.verticalLimitM = parameters.accuracyVerticalLimitM;
       if (accuracy.sigmaH > parameters.accuracyVerticalLimitM) {
         reasons.push("vertical-sigma-exceeds-limit");
+        severity = "error";
       }
     }
     if (reasons.length > 0) {
       measured.reasons = reasons;
-      issues.push(pointIssue("accuracy-verdict", "error", point, measured));
+      issues.push(pointIssue("accuracy-verdict", severity, point, measured));
     }
   }
   return outcome(issues);
@@ -286,12 +334,21 @@ export function checkAccuracyVerdict(
 // ---------------------------------------------------------------------------
 
 export function checkUnitCrs(snapshot: QaDatasetSnapshot): QaCheckOutcome {
-  // This check examines the dataset itself, so it runs even on an
-  // empty dataset: an undeclared CRS is an error issue (D-63),
-  // not a skip. (The §5.3 empty-dataset row's "verdict pass"
-  // presumes a declared CRS; empty + undeclared fails here.)
   const issues: QaIssueDraft[] = [];
   const { datasetCrs, points } = snapshot;
+  // Empty dataset with a declared, catalogued CRS: nothing to
+  // examine — skipped like every other check (§5.3 degenerate
+  // table: empty = ALL checks skipped, verdict pass; PS-06 P-07
+  // m1). Empty + undeclared/unknown CRS still fails below: D-63
+  // makes the missing declaration itself the error, which is
+  // more specific than the empty-row shorthand.
+  if (
+    points.length === 0 &&
+    datasetCrs !== null &&
+    findCrsById(datasetCrs) !== undefined
+  ) {
+    return skipped("no active points to examine");
+  }
   if (datasetCrs === null) {
     issues.push({
       checkId: "unit-crs",

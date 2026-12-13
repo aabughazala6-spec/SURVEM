@@ -292,5 +292,42 @@ describe("observation-consistency (§5.2)", () => {
         "values-missing-required-keys",
       ]);
     }
+    // P-07 m3: the measured record names the actual missing keys
+    // and the schema they were judged against (§4.3).
+    const byId = new Map(evaluation.issues.map((i) => [i.affected[0].id, i]));
+    expect(byId.get("obs-partial")?.measured.missingValueKeys).toEqual([
+      "slopeDist",
+      "vAngle",
+    ]);
+    expect(byId.get("obs-partial")?.measured.requiredValueKeys).toEqual([
+      "hzAngle",
+      "vAngle",
+      "slopeDist",
+    ]);
+    expect(byId.get("obs-level")?.measured.missingValueKeys).toEqual([
+      "foresight",
+    ]);
+  });
+
+  it("non-finite values name their keys in measured (m3)", () => {
+    const evaluation = runQaChecks(
+      snapshot({
+        points: [point()],
+        observations: [
+          observation({
+            id: "obs-nan",
+            values: { hzAngle: Number.NaN, vAngle: 90, slopeDist: 10 },
+          }),
+        ],
+      }),
+      only("observation-consistency"),
+    );
+    expect(evaluation.issues).toHaveLength(1);
+    expect(evaluation.issues[0].measured.reasons).toEqual([
+      "values-not-finite",
+    ]);
+    expect(evaluation.issues[0].measured.nonFiniteValueKeys).toEqual([
+      "hzAngle",
+    ]);
   });
 });

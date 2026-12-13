@@ -12,7 +12,7 @@
  */
 import "fake-indexeddb/auto";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { archiveDataset, getDatasetById } from "../datasets";
 import { SurvemDb } from "../db";
 import { canWriteQa } from "../qa-store";
@@ -22,6 +22,7 @@ import {
   type SurvemStore,
 } from "../store";
 import {
+  TEST_CRS,
   createTestDb,
   destroyTestDb,
 } from "./db-helpers";
@@ -29,6 +30,7 @@ import {
   ADMIN_ID,
   FIELD_ID,
   OUTSIDER_ID,
+  makeDatasetAs,
 } from "./permissions-helpers";
 import {
   savedRun,
@@ -325,5 +327,84 @@ describe("QA store — gates (P-04, §6.5)", () => {
     expect(state.qaSelectedRun).toBeNull();
     expect(state.qaRole).toBe("admin");
     expect(state.qaRoleLoaded).toBe(true);
+  });
+});
+
+describe("QA store — stale context + filter/save hygiene (P-07 m6)", () => {
+  let testDb: SurvemDb;
+  let store: SurvemStore;
+
+  beforeEach(() => {
+    testDb = createTestDb();
+    store = createSurvemStore(testDb, createMemoryStorage());
+  });
+
+  afterEach(async () => {
+    await destroyTestDb(testDb);
+  });
+
+  it("a slow evaluation from the previous dataset does not repopulate the new context", async () => {
+    const { project, dataset } = await seedQaDataset(testDb);
+    const other = await makeDatasetAs(
+      testDb,
+      project.id,
+      ADMIN_ID,
+      "Dataset B",
+      "field",
+      TEST_CRS,
+    );
+    await selectWorkspace(store, project.id, dataset.id);
+
+    // Delay the evaluation's read transaction so the dataset
+    // switch lands first; without the context guard the stale
+    // result would be written into dataset B's QA state.
+    const original = testDb.transaction.bind(testDb);
+    const spy = vi
+      .spyOn(testDb, "transaction")
+      .mockImplementation((async (...args: unknown[]) => {
+        if (args[0] === "r") {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        return (original as (...a: unknown[]) => Promise<unknown>)(...args);
+      }) as typeof testDb.transaction);
+    try {
+      const evaluating = store.getState().evaluateQa();
+      await store.getState().selectDataset(other.id);
+      await evaluating;
+    } finally {
+      spy.mockRestore();
+    }
+    const state = store.getState();
+    expect(state.activeDatasetId).toBe(other.id);
+    expect(state.qaResult).toBeNull();
+    expect(state.qaError).toBeNull();
+  });
+
+  it("a resolved issue leaves the open filter instead of lingering", async () => {
+    const { project, dataset, run, issue } = await seedWithIssue(testDb);
+    await selectWorkspace(store, project.id, dataset.id);
+    await store.getState().loadQaRuns();
+    await store.getState().selectQaRun(run);
+    await store.getState().setQaIssueStatusFilter("open");
+    expect(store.getState().qaIssues.map((i) => i.id)).toEqual([issue.id]);
+
+    store.getState().openQaResolve(store.getState().qaIssues[0]);
+    await store.getState().resolveQaIssueAction();
+    expect(store.getState().qaError).toBeNull();
+    expect(store.getState().qaIssues).toEqual([]);
+  });
+
+  it("editing the save name after saving does not re-arm the save", async () => {
+    const { project, dataset } = await seedQaDataset(testDb);
+    await selectWorkspace(store, project.id, dataset.id);
+    await store.getState().evaluateQa();
+    store.getState().setQaSaveName("QA-01");
+    await store.getState().saveQaRunAction();
+    expect(store.getState().qaSavedRun?.name).toBe("QA-01");
+
+    store.getState().setQaSaveName("QA-02");
+    // The saved marker survives the name edit, so the view stays
+    // disarmed for this result (m6).
+    expect(store.getState().qaSavedRun?.name).toBe("QA-01");
   });
 });

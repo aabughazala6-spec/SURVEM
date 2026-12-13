@@ -9,12 +9,13 @@
  * the COGO, Traverse and QA/QC panels live here (PS-02–PS-06): Map lands in a
  * later spec.
  *
- * A dataset id that does not exist, is archived, or belongs to another
- * project fails with a clear error (FR-10, §8 failure cases) — the
- * page never shows another project's dataset in this project's
- * context. While the parent project or the dataset is archived, all
- * point/observation writes are disabled (F-03/F-08) — the data layer
- * is the real guard; the disabled state just explains why.
+ * A dataset id that does not exist or belongs to another project
+ * fails with a clear error (FR-10, §8 failure cases) — the page
+ * never shows another project's dataset in this project's
+ * context. An archived dataset opens read-only (PS-06 P-07 m7):
+ * QA/QC evaluation and saved-run reading work (§3.2), while all
+ * writes are disabled (F-03/F-08) — the data layer is the real
+ * guard; the disabled state just explains why.
  */
 
 "use client";

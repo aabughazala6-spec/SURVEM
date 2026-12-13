@@ -129,18 +129,22 @@ export function checkObservationConsistency(
     // on a non-empty values map — empty stays allowed for every
     // method, so an empty map is not an inconsistency.
     const valueKeys = Object.keys(observation.values);
+    // The measured record names the actual keys (§4.3: the value
+    // measured AND what it was judged against — PS-06 P-07 m3),
+    // sorted so the issue content is deterministic.
+    let missingKeys: string[] = [];
     if (valueKeys.length > 0) {
       const required = OBSERVATION_VALUE_SCHEMAS[observation.method].required;
-      const missing = required.filter(
-        (key) => !(key in observation.values),
-      );
-      if (missing.length > 0) {
+      missingKeys = required
+        .filter((key) => !(key in observation.values))
+        .sort();
+      if (missingKeys.length > 0) {
         reasons.push("values-missing-required-keys");
       }
     }
-    const nonFiniteKeys = valueKeys.filter(
-      (key) => !Number.isFinite(observation.values[key]),
-    );
+    const nonFiniteKeys = valueKeys
+      .filter((key) => !Number.isFinite(observation.values[key]))
+      .sort();
     if (nonFiniteKeys.length > 0) {
       reasons.push("values-not-finite");
     }
@@ -158,6 +162,17 @@ export function checkObservationConsistency(
       measured: {
         targetCode: observation.targetCode,
         method: observation.method,
+        ...(missingKeys.length > 0
+          ? {
+              missingValueKeys: missingKeys,
+              requiredValueKeys: [
+                ...OBSERVATION_VALUE_SCHEMAS[observation.method].required,
+              ],
+            }
+          : {}),
+        ...(nonFiniteKeys.length > 0
+          ? { nonFiniteValueKeys: nonFiniteKeys }
+          : {}),
         reasons,
       },
     });

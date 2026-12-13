@@ -191,14 +191,18 @@ describe("Acceptance journey — AC-01 + AC-04 (§3.2, §8)", () => {
     );
     expect(archived.ok).toBe(true);
     await store.getState().selectDataset(design.id);
+    // Archived dataset opens read-only (PS-06 P-07 m7): selection
+    // succeeds, writes stay frozen by the data layer.
     await store.getState().selectDataset(field.id);
-    expect(store.getState().error).toMatch(/archived/);
-    expect(selectActiveDataset(store.getState())?.id).toBe(design.id);
+    expect(store.getState().error).toBeNull();
+    expect(selectActiveDataset(store.getState())?.id).toBe(field.id);
+    expect(selectActiveDataset(store.getState())?.status).toBe("archived");
     await store.getState().refreshDatasets();
     expect(store.getState().datasets.map((d) => d.id)).toEqual([
+      field.id,
       design.id,
     ]);
-    expect(selectActiveDataset(store.getState())?.id).toBe(design.id);
+    expect(selectActiveDataset(store.getState())?.id).toBe(field.id);
   });
 });
 

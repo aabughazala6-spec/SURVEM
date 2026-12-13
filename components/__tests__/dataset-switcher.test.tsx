@@ -2,8 +2,9 @@
  * Dataset Switcher component tests — SURVEM-PS-01 P-05 (FR-06, FR-07).
  *
  * Covers: the switcher renders name, type, status and version for
- * every dataset; archived datasets are shown but disabled; switching
- * through the switcher changes the store's active dataset.
+ * every dataset; archived datasets are shown marked and selectable
+ * (PS-06 P-07 m7 — openable for QA/reads, writes frozen);
+ * switching through the switcher changes the active dataset.
  */
 import "./ui-setup";
 
@@ -87,7 +88,7 @@ describe("DatasetSwitcher (P-05, FR-06)", () => {
     );
   });
 
-  it("shows archived datasets as disabled and refuses to select them", async () => {
+  it("shows archived datasets marked and selectable (m7)", async () => {
     const { project, second } = await seed();
     render(<DatasetSwitcher />);
     await screen.findByRole("option", { name: /Design B/ });
@@ -98,11 +99,17 @@ describe("DatasetSwitcher (P-05, FR-06)", () => {
 
     const option = await waitFor(() => {
       const found = screen.getByRole("option", { name: /Design B/ });
-      if (!(found as HTMLOptionElement).disabled) {
-        throw new Error("option not disabled yet");
+      if (!found.textContent?.includes("archived")) {
+        throw new Error("option not marked archived yet");
       }
       return found;
     });
-    expect(option.textContent).toContain("archived");
+    expect((option as HTMLOptionElement).disabled).toBe(false);
+    fireEvent.change(screen.getByRole("combobox"), {
+      target: { value: second.id },
+    });
+    await waitFor(() =>
+      expect(useSurvemStore.getState().activeDatasetId).toBe(second.id),
+    );
   });
 });

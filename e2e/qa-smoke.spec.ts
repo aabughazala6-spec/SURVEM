@@ -126,7 +126,7 @@ test("QA/QC panel works end to end in the browser (AC-04)", async ({
   // Save the run: it appears in the saved-runs list (AC-04).
   await page.getByLabel("QA run name").fill("QA-01");
   await page.getByRole("button", { name: "Save QA run" }).click();
-  await expect(page.getByText("Saved as QA-01")).toBeVisible();
+  await expect(page.getByText(/Saved as QA-01/)).toBeVisible();
   await expect(
     page.getByText(/QA-01 — verdict: Pass with warnings/),
   ).toBeVisible();

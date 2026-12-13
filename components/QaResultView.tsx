@@ -6,17 +6,25 @@
  * the verdict (D-53), the per-check summary (status + exact
  * counts; skipped checks with their declared reason, never
  * counted as passed — invariant 6), the storage-cap declaration
- * (FR-07), and for a fresh evaluation its issues grouped by check.
+ * (FR-07), the parameters that produced the verdict (§4.1 audit
+ * context, P-07 m2), and for a fresh evaluation its issues
+ * grouped by check — rendered one bounded page at a time with
+ * an honest declaration (P-07 M3: 50,000 fresh issues must not
+ * become 50,000 DOM subtrees after a passing evaluation).
  * Display is rounded per §5.4; the full value shows on request.
- * The save form lives here, like the traverse result view.
+ * The save form lives here, like the traverse result view; once
+ * saved it disarms — the same result cannot be saved again
+ * under a changed name (P-07 m6).
  */
 
 "use client";
 
+import { useEffect, useState } from "react";
 import {
   QA_CHECK_LABELS,
   QA_CHECK_STATUS_LABELS,
   QA_VERDICT_LABELS,
+  formatQaParameters,
   qaStalenessText,
 } from "../lib/qa-result";
 import type { ComputedQaRun } from "../lib/qa-runs";
@@ -25,6 +33,9 @@ import QaIssueCard from "./QaIssueCard";
 
 /** A fresh evaluation or a saved run — both carry the same summary. */
 export type QaResultDisplay = ComputedQaRun | QaRun;
+
+/** Fresh-issue render page (M3) — same 100/page as stored issues. */
+export const QA_FRESH_ISSUES_PAGE_SIZE = 100;
 
 export default function QaResultView({
   run,
@@ -62,6 +73,16 @@ export default function QaResultView({
   const capped = run.checkResults.filter(
     (result) => result.storedIssueCount < result.issueCount,
   );
+  // Fresh issues render one bounded page at a time (M3), grouped
+  // by check in catalogue order; the declaration below the list
+  // states exactly how many of how many are shown.
+  const [freshVisible, setFreshVisible] = useState(
+    QA_FRESH_ISSUES_PAGE_SIZE,
+  );
+  useEffect(() => {
+    setFreshVisible(QA_FRESH_ISSUES_PAGE_SIZE);
+  }, [run]);
+  const freshTotal = isSavedRun ? 0 : run.issues.length;
   return (
     <div className="mt-4 rounded border border-neutral-700 p-3">
       <h3 className="text-base font-semibold">
@@ -81,6 +102,9 @@ export default function QaResultView({
         {run.examined.archivedPoints} archived points,{" "}
         {run.examined.archivedObservations} archived observations not
         judged)
+      </p>
+      <p className="mt-1 text-sm text-neutral-400">
+        Parameters: {formatQaParameters(run.parameters)}
       </p>
       <p className="mt-1 text-sm">
         Issues: {run.issueCounts.error} error, {run.issueCounts.warning}{" "}
@@ -146,33 +170,65 @@ export default function QaResultView({
       </button>
 
       {!isSavedRun &&
-        QA_CHECK_IDS.map((checkId) => {
-          const issues = run.issues.filter(
-            (issue) => issue.checkId === checkId,
-          );
-          if (issues.length === 0) return null;
-          return (
-            <div key={checkId}>
-              <h4 className="mt-4 text-sm font-semibold">
-                {QA_CHECK_LABELS[checkId]} issues ({issues.length})
-              </h4>
-              <ul className="mt-2 space-y-2">
-                {issues.map((issue, i) => (
-                  <QaIssueCard
-                    key={`${i}-${issue.severity}`}
-                    checkId={issue.checkId}
-                    severity={issue.severity}
-                    affected={issue.affected}
-                    measured={issue.measured}
-                    fullPrecision={fullPrecision}
-                  />
-                ))}
-              </ul>
-            </div>
-          );
-        })}
+        (() => {
+          let remaining = freshVisible;
+          return QA_CHECK_IDS.map((checkId) => {
+            const issues = run.issues.filter(
+              (issue) => issue.checkId === checkId,
+            );
+            if (issues.length === 0 || remaining <= 0) return null;
+            const shown = issues.slice(0, remaining);
+            remaining -= shown.length;
+            return (
+              <div key={checkId}>
+                <h4 className="mt-4 text-sm font-semibold">
+                  {QA_CHECK_LABELS[checkId]} issues ({issues.length})
+                </h4>
+                <ul className="mt-2 space-y-2">
+                  {shown.map((issue, i) => (
+                    <QaIssueCard
+                      key={`${i}-${issue.severity}`}
+                      checkId={issue.checkId}
+                      severity={issue.severity}
+                      affected={issue.affected}
+                      measured={issue.measured}
+                      fullPrecision={fullPrecision}
+                    />
+                  ))}
+                </ul>
+              </div>
+            );
+          });
+        })()}
 
-      {showSave && canSave && !saveFrozen && (
+      {!isSavedRun && freshTotal > freshVisible && (
+        <>
+          <p className="mt-3 text-sm text-amber-300">
+            Showing {freshVisible.toLocaleString("en-US")} of{" "}
+            {freshTotal.toLocaleString("en-US")} fresh issues —
+            rendering is paged so the panel stays responsive; the
+            counts above are exact.
+          </p>
+          <button
+            type="button"
+            className="mt-2 rounded border border-neutral-600 px-3 py-1 text-sm text-neutral-300"
+            onClick={() =>
+              setFreshVisible((count) => count + QA_FRESH_ISSUES_PAGE_SIZE)
+            }
+          >
+            Show more fresh QA issues
+          </button>
+        </>
+      )}
+
+      {showSave && canSave && !saveFrozen && savedRun !== null && (
+        <p className="mt-4 text-sm text-green-400">
+          Saved as {savedRun.name} — evaluate again to save another
+          run.
+        </p>
+      )}
+
+      {showSave && canSave && !saveFrozen && savedRun === null && (
         <div className="mt-4">
           <label
             htmlFor="qa-run-name"
@@ -196,11 +252,6 @@ export default function QaResultView({
           >
             Save QA run
           </button>
-          {savedRun !== null && (
-            <p className="mt-2 text-sm text-green-400">
-              Saved as {savedRun.name}
-            </p>
-          )}
         </div>
       )}
 

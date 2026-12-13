@@ -5,10 +5,11 @@
  * project's datasets with name, type, status and version, and switches
  * the active dataset through the P-04 store (`selectDataset`, FR-07).
  *
- * Archived datasets are shown, marked as archived, and cannot be
- * selected: their options are disabled. The switch itself refuses an
- * archived dataset too (P-04), so the disabled option and the store
- * guard agree.
+ * Archived datasets are shown, marked as archived, and CAN be
+ * selected (PS-06 P-07 m7): opening one is a read — QA
+ * evaluation and saved-run reading work (§3.2), while every
+ * write stays frozen (workspace disabled state + data-layer
+ * F-03/F-08 guards).
  *
  * The store's `datasets` list is the active-selection list (archived
  * hidden, AC-06), so the switcher reads the FULL list — archived
@@ -104,18 +105,15 @@ export default function DatasetSwitcher() {
           Select a dataset
         </option>
         {allDatasets.map((dataset) => (
-          <option
-            key={dataset.id}
-            value={dataset.id}
-            disabled={dataset.status === "archived"}
-          >
+          <option key={dataset.id} value={dataset.id}>
             {optionLabel(dataset)}
           </option>
         ))}
       </select>
       <p className="mt-1 text-xs text-neutral-400">
         The switcher shows name, type, status and version for every
-        dataset (FR-06). Archived datasets cannot be selected.
+        dataset (FR-06). Archived datasets can be opened for QA/QC
+        evaluation and reading; their writes stay frozen.
       </p>
       {error !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">

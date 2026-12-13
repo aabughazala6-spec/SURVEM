@@ -147,8 +147,10 @@ describe("Acceptance journey — AC-01 + AC-04 (§3.2, §8)", () => {
     expect(selectActiveProject(reloaded.getState())?.id).toBe(project.id);
     expect(selectActiveDataset(reloaded.getState())?.id).toBe(design.id);
 
-    // §8 failure case: the active dataset's sibling is archived
-    // mid-session — switching to it fails and the context stays on B.
+    // Archived sibling (PS-06 P-07 m7): switching to it now
+    // OPENS it read-only (QA evaluation / saved-run reading);
+    // writes stay frozen by the data layer. Refresh keeps the
+    // archived record derivable alongside the active list.
     const archived = await archiveDataset(
       project.id,
       field.id,
@@ -157,11 +159,15 @@ describe("Acceptance journey — AC-01 + AC-04 (§3.2, §8)", () => {
     );
     expect(archived.ok).toBe(true);
     await store.getState().selectDataset(field.id);
-    expect(store.getState().error).toMatch(/archived/);
-    expect(selectActiveDataset(store.getState())?.id).toBe(design.id);
+    expect(store.getState().error).toBeNull();
+    expect(selectActiveDataset(store.getState())?.id).toBe(field.id);
+    expect(selectActiveDataset(store.getState())?.status).toBe("archived");
     await store.getState().refreshDatasets();
-    expect(store.getState().datasets.map((d) => d.id)).toEqual([design.id]);
-    expect(selectActiveDataset(store.getState())?.id).toBe(design.id);
+    expect(store.getState().datasets.map((d) => d.id)).toEqual([
+      field.id,
+      design.id,
+    ]);
+    expect(selectActiveDataset(store.getState())?.id).toBe(field.id);
   });
 });
 

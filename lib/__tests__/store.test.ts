@@ -138,7 +138,7 @@ describe("SurvemStore (P-04)", () => {
     expect(s.error).toBeNull();
   });
 
-  it("switching to a dataset archived mid-session fails and keeps the previous context", async () => {
+  it("switching to an archived dataset opens it read-only (PS-06 P-07 m7)", async () => {
     const a = await makeProjectWithDatasets(testDb, "A");
     await store.getState().loadProjects();
     await store.getState().selectProject(a.project.id);
@@ -147,14 +147,17 @@ describe("SurvemStore (P-04)", () => {
     const archived = await archiveDataset(a.project.id, a.second.id, testDb);
     expect(archived.ok).toBe(true);
 
+    // Selection is a read: the archived dataset opens (QA
+    // evaluation / saved-run reading, §3.2); writes stay frozen
+    // by the workspace disabled state + data-layer guards.
     await store.getState().selectDataset(a.second.id);
     const s = store.getState();
-    expect(s.error).toMatch(/archived/);
-    expect(s.activeDatasetId).toBe(a.first.id);
-    expect(selectActiveDataset(s)?.id).toBe(a.first.id);
+    expect(s.error).toBeNull();
+    expect(s.activeDatasetId).toBe(a.second.id);
+    expect(selectActiveDataset(s)?.status).toBe("archived");
   });
 
-  it("refresh after archiving the active dataset deselects it (AC-06)", async () => {
+  it("refresh after archiving the active dataset keeps it open (m7)", async () => {
     const a = await makeProjectWithDatasets(testDb, "A");
     await store.getState().loadProjects();
     await store.getState().selectProject(a.project.id);
@@ -163,10 +166,12 @@ describe("SurvemStore (P-04)", () => {
     await archiveDataset(a.project.id, a.first.id, testDb);
     await store.getState().refreshDatasets();
     const s = store.getState();
-    expect(s.activeDatasetId).toBeNull();
-    expect(selectActiveDataset(s)).toBeNull();
-    expect(s.datasets.map((d) => d.id)).toEqual([a.second.id]);
-    expect(s.error).toMatch(/no longer available/);
+    // Archived is openable (m7): selection survives the refresh,
+    // the record stays derivable, no error.
+    expect(s.activeDatasetId).toBe(a.first.id);
+    expect(selectActiveDataset(s)?.status).toBe("archived");
+    expect(s.datasets.map((d) => d.id)).toEqual([a.first.id, a.second.id]);
+    expect(s.error).toBeNull();
   });
 
   it("selecting a dataset of another project is rejected", async () => {
@@ -215,7 +220,7 @@ describe("SurvemStore (P-04)", () => {
     expect(s.error).toBeNull();
   });
 
-  it("restore drops a saved dataset that was archived meanwhile", async () => {
+  it("restore reopens a saved dataset archived meanwhile (m7)", async () => {
     const a = await makeProjectWithDatasets(testDb, "A");
     await store.getState().loadProjects();
     await store.getState().selectProject(a.project.id);
@@ -225,10 +230,13 @@ describe("SurvemStore (P-04)", () => {
     const reloaded = createSurvemStore(testDb, storage);
     await reloaded.getState().restore();
     const s = reloaded.getState();
+    // Archived is openable (m7): the saved context restores with
+    // the archived record derivable; writes stay frozen.
     expect(s.activeProjectId).toBe(a.project.id);
-    expect(s.activeDatasetId).toBeNull();
-    expect(s.datasets.map((d) => d.id)).toEqual([a.second.id]);
-    expect(s.error).toMatch(/no longer available/);
+    expect(s.activeDatasetId).toBe(a.first.id);
+    expect(selectActiveDataset(s)?.status).toBe("archived");
+    expect(s.datasets.map((d) => d.id)).toEqual([a.first.id, a.second.id]);
+    expect(s.error).toBeNull();
   });
 
   it("restore clears saved ids when the saved project is no longer available", async () => {

@@ -108,7 +108,7 @@ describe("QA panel — cancellation (§8)", () => {
     // The same evaluation is not consumed: saving it now lands.
     fireEvent.change(nameInput, { target: { value: "QA-01" } });
     fireEvent.click(screen.getByRole("button", { name: "Save QA run" }));
-    await screen.findByText("Saved as QA-01");
+    await screen.findByText(/Saved as QA-01/);
     expect(await db.qaRuns.count()).toBe(1);
     expect(await db.qaIssues.count()).toBe(1);
   });
@@ -125,7 +125,7 @@ describe("QA panel — cancellation (§8)", () => {
       target: { value: "QA-01" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Save QA run" }));
-    await screen.findByText("Saved as QA-01");
+    await screen.findByText(/Saved as QA-01/);
     fireEvent.click(
       await screen.findByRole("button", { name: "View QA run" }),
     );

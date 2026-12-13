@@ -16,10 +16,15 @@
  * assigned member.
  *
  * Judgment calls (spec-silent — see the P-03 report):
- * - It does NOT re-check the dataset version (a run computed on an
- *   older version stays saveable — the version travels in the
- *   record and staleness is displayed, D-61; same as
- *   saveTraverseRun) and does not re-run the pure checks.
+ * - It does NOT re-run the pure checks, and a run computed on an
+ *   older dataset version stays saveable — the version travels
+ *   in the record and staleness is displayed (D-61; same as
+ *   saveTraverseRun). Since the P-07 review (M4) it DOES validate
+ *   the computed run's internal consistency
+ *   (`lib/qa-run-validation.ts`): parameters, summaries, counts,
+ *   verdict and drafts must agree with each other, and the
+ *   recorded version must not exceed the dataset's current
+ *   version — stale is genuine, self-contradictory is not.
  * - The freeze message names "points": PS-06 §5.3/AC-05 require
  *   only a clear F-03/F-08 freeze refusal and name no QA-specific
  *   noun or exact string, so the established F-08 wording is kept
@@ -42,6 +47,7 @@ import {
   type QaIssue,
   type QaRun,
 } from "./qa-types";
+import { validateComputedQaRun } from "./qa-run-validation";
 import type { SaveQaRunInput, SaveQaRunResult } from "./qa-runs";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
@@ -92,6 +98,14 @@ async function saveQaRunImpl(
       ok: false,
       errors: ["run name must be 1–64 characters"],
     };
+  }
+  // Internal-consistency validation (P-07 M4): the stored record
+  // is the verdict itself, so a fabricated or self-contradictory
+  // computed run is rejected with zero writes. A stale but
+  // self-consistent run passes here and saves (D-61).
+  const consistencyErrors = validateComputedQaRun(input.run);
+  if (consistencyErrors.length > 0) {
+    return { ok: false, errors: consistencyErrors };
   }
   const stamp = now();
   const { issues: drafts, ...computed } = input.run;
@@ -158,6 +172,18 @@ async function saveQaRunImpl(
         "points",
       );
       if (!dataset.ok) return dataset;
+      // A run cannot have been computed on a future dataset
+      // version (M4): older is stale-but-genuine and saves
+      // (D-61); newer than current is fabricated. Checked against
+      // the in-transaction dataset record.
+      if (input.run.datasetVersion > dataset.value.version) {
+        return {
+          ok: false,
+          errors: [
+            `QA run is internally inconsistent: datasetVersion ${input.run.datasetVersion} exceeds the dataset's current version ${dataset.value.version}`,
+          ],
+        };
+      }
       // Membership + role re-check inside the transaction (M2):
       // the actor may have been removed or demoted after the
       // pre-transaction gate. Same wording as the gate.

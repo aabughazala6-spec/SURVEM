@@ -20,6 +20,14 @@
  * `resolveQaIssue` rows, P-05), and surfaces data-layer
  * errors inline. QA writes never bump the dataset version
  * (D-61), so no dataset reload follows a save or a resolve.
+ *
+ * Every async action captures its (project, dataset) context
+ * and re-checks it after each await (PS-06 P-07 m6): switching
+ * project/dataset clears the QA state, and a slow action from
+ * the previous context must not repopulate the new context
+ * with the old dataset's result, runs, issues or error. The
+ * data layer already prevents cross-dataset writes; this is
+ * the display/isolation half of the same rule.
  */
 
 import type { StoreApi } from "zustand";
@@ -65,6 +73,19 @@ export function createQaState(
     return { projectId: activeProjectId, datasetId: activeDatasetId };
   }
 
+  /** True while the captured context is still the active one (m6). */
+  function isCurrent(context: {
+    projectId: string;
+    datasetId: string;
+  }): boolean {
+    const current = activeContext();
+    return (
+      current !== null &&
+      current.projectId === context.projectId &&
+      current.datasetId === context.datasetId
+    );
+  }
+
   /**
    * Clear the QA flow while KEEPING the loaded role: the role
    * belongs to the (project, actor) context, not to one run — same
@@ -107,6 +128,7 @@ export function createQaState(
       dbInstance,
       get().actingUserId,
     );
+    if (!isCurrent(context)) return; // stale context (m6)
     if (!result.ok) {
       set({
         qaIssues: [],
@@ -161,6 +183,14 @@ export function createQaState(
         actingUserId,
         dbInstance,
       );
+      // A project/actor switch mid-load must not install the
+      // previous project's role (m6).
+      if (
+        get().activeProjectId !== activeProjectId ||
+        get().actingUserId !== actingUserId
+      ) {
+        return;
+      }
       set({ qaRole: role, qaRoleLoaded: true });
     },
 
@@ -177,6 +207,7 @@ export function createQaState(
         dbInstance,
         get().actingUserId,
       );
+      if (!isCurrent(context)) return; // stale context (m6)
       if (!result.ok) {
         set({
           qaRuns: [],
@@ -203,6 +234,7 @@ export function createQaState(
         dbInstance,
         get().actingUserId,
       );
+      if (!isCurrent(context)) return; // stale context (m6)
       if (!result.ok) {
         set({ qaError: result.errors.join("; ") });
         return;
@@ -235,6 +267,7 @@ export function createQaState(
         dbInstance,
         get().actingUserId,
       );
+      if (!isCurrent(context)) return; // stale context (m6)
       if (!result.ok) {
         // Named data-layer error (invalid parameter / AC-07),
         // surfaced verbatim — no internal details to leak.
@@ -255,7 +288,11 @@ export function createQaState(
     },
 
     setQaSaveName: (name) => {
-      set({ qaSaveName: name, qaSavedRun: null });
+      // Deliberately does NOT clear qaSavedRun: after a
+      // successful save the form is disarmed, and editing the
+      // name must not re-arm saving the same result (m6). A new
+      // evaluation clears the saved marker (evaluateQa).
+      set({ qaSaveName: name });
     },
 
     saveQaRunAction: async () => {
@@ -283,6 +320,7 @@ export function createQaState(
         dbInstance,
         get().actingUserId,
       );
+      if (!isCurrent(context)) return; // stale context (m6)
       if (!result.ok) {
         set({ qaWorking: false, qaError: result.errors.join("; ") });
         return;
@@ -347,6 +385,7 @@ export function createQaState(
         dbInstance,
         get().actingUserId,
       );
+      if (!isCurrent(context)) return; // stale context (m6)
       if (!result.ok) {
         set({ qaError: result.errors.join("; ") });
         return;
@@ -408,16 +447,25 @@ export function createQaState(
         dbInstance,
         get().actingUserId,
       );
+      if (!isCurrent(context)) return; // stale context (m6)
       if (!result.ok) {
         set({ qaWorking: false, qaError: result.errors.join("; ") });
         return;
       }
       // Reflect the moved issue in place (content untouched, D-59);
-      // no version bump to reflect (D-61).
+      // no version bump to reflect (D-61). If a status filter is
+      // active and the issue moved out of it, it leaves the list
+      // instead of lingering under the wrong filter (m6).
+      const statusFilter = get().qaIssueStatusFilter;
       set({
-        qaIssues: get().qaIssues.map((issue) =>
-          issue.id === result.value.id ? result.value : issue,
-        ),
+        qaIssues:
+          statusFilter !== "all" && result.value.status !== statusFilter
+            ? get().qaIssues.filter(
+                (issue) => issue.id !== result.value.id,
+              )
+            : get().qaIssues.map((issue) =>
+                issue.id === result.value.id ? result.value : issue,
+              ),
         qaResolveIssueId: null,
         qaResolveNote: "",
         qaWorking: false,

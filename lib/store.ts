@@ -32,9 +32,13 @@
  *
  * - Failures are visible, never silent (spec §8 failure cases): a
  *   failed switch sets `error` and leaves the previous valid context
- *   untouched. Switching to a dataset archived mid-session, selecting a
- *   dataset of another project, or selecting without an active project
- *   all fail this way.
+ *   untouched. Selecting a dataset of another project, or selecting
+ *   without an active project, fails this way.
+ *
+ * - An ARCHIVED dataset is selectable (PS-06 P-07 m7, §3.2 QA
+ *   journey): selection is a read; writes stay frozen exactly as
+ *   before. The `datasets` list is the non-archived selection
+ *   list plus the active archived record when one is selected.
  *
  * - The store is a factory (`createSurvemStore`) so tests can pass
  *   their own Dexie instance and storage. The app singleton
@@ -62,6 +66,7 @@ import {
   initialData,
   selectActiveDataset,
   selectActiveProject,
+  withActiveRecord,
   type SurvemStateData,
 } from "./store-base";
 import {
@@ -132,18 +137,20 @@ export interface SurvemState
   selectProject: (projectId: string) => Promise<void>;
   /**
    * Switch the active dataset (FR-07). Re-reads the dataset from the
-   * data layer first, so a dataset archived mid-session is caught and
-   * the switch fails with a clear error instead of silently landing on
-   * an archived dataset. Also rejects a dataset of another project and
-   * a switch with no active project. On failure the previous valid
-   * context is untouched.
+   * data layer first. An archived dataset IS selectable (PS-06
+   * P-07 m7 — QA evaluation and saved-run reading on archived
+   * data, §3.2); its writes stay frozen by the workspace disabled
+   * state and the data-layer freeze guards. Rejects a dataset of
+   * another project and a switch with no active project. On
+   * failure the previous valid context is untouched.
    */
   selectDataset: (datasetId: string) => Promise<void>;
   /**
    * Reload the active project's datasets (call after an archive, or
-   * whenever the list may be stale). A dataset that disappeared from
-   * the active selection — archived meanwhile — is deselected and the
-   * error says why (AC-06).
+   * whenever the list may be stale). An active dataset archived
+   * meanwhile stays selected (m7 — archived is openable, writes
+   * frozen); one that disappeared entirely (missing or membership
+   * lost) is deselected and the error says why (AC-06).
    */
   refreshDatasets: () => Promise<void>;
   /**
@@ -283,16 +290,16 @@ export function createSurvemStore(
             set({ loading: false, error: dataset.errors.join("; ") });
             return;
           }
-          if (dataset.value.status === "archived") {
-            // A dataset archived mid-session cannot be selected (spec
-            // §8 failure case). Previous context stays untouched.
-            set({
-              loading: false,
-              error: `dataset ${datasetId} is archived — it cannot be selected`,
-            });
-            return;
-          }
-          set({ activeDatasetId: datasetId, loading: false, error: null });
+          // Archived is selectable (m7): QA evaluation and
+          // saved-run reading work on archived data (§3.2);
+          // every write stays frozen (workspace disabled props,
+          // data-layer F-03/F-08). Keep the record derivable.
+          set({
+            datasets: withActiveRecord(get().datasets, dataset.value),
+            activeDatasetId: datasetId,
+            loading: false,
+            error: null,
+          });
           // A new dataset means new points: clear the old selection and
           // list, then load the dataset's first page and observations
           // (PS-02 §6.4, FR-12, AC-04). The import state goes with it:
@@ -324,11 +331,27 @@ export function createSurvemStore(
             set({ loading: false, error: datasets.errors.join("; ") });
             return;
           }
-          const stillSelectable =
-            activeDatasetId !== null &&
-            datasets.value.some((d) => d.id === activeDatasetId);
+          // Missing from the fresh (non-archived) list may mean
+          // archived now (still selectable, m7) or gone entirely
+          // (deselect, AC-06); one scoped read distinguishes them
+          // without leaking existence (same not-found either way).
+          let activeRecord =
+            activeDatasetId === null
+              ? null
+              : (datasets.value.find((d) => d.id === activeDatasetId) ??
+                null);
+          if (activeDatasetId !== null && activeRecord === null) {
+            const found = await getDatasetById(
+              activeProjectId,
+              activeDatasetId,
+              dbInstance,
+              get().actingUserId,
+            );
+            activeRecord = found.ok ? found.value : null;
+          }
+          const stillSelectable = activeRecord !== null;
           set({
-            datasets: datasets.value,
+            datasets: withActiveRecord(datasets.value, activeRecord),
             activeDatasetId: stillSelectable ? activeDatasetId : null,
             loading: false,
             error:
@@ -380,12 +403,29 @@ export function createSurvemStore(
             set({ loading: false, error: datasets.errors.join("; ") });
             return;
           }
-          const datasetStillThere =
-            activeDatasetId !== null &&
-            datasets.value.some((d) => d.id === activeDatasetId);
+          // A saved dataset archived meanwhile still restores
+          // (m7 — archived is openable for QA/reads, writes
+          // frozen); only a missing / foreign / membership-lost
+          // dataset is dropped, with the same generic wording
+          // either way (P-08 F-04).
+          let activeRecord =
+            activeDatasetId === null
+              ? null
+              : (datasets.value.find((d) => d.id === activeDatasetId) ??
+                null);
+          if (activeDatasetId !== null && activeRecord === null) {
+            const found = await getDatasetById(
+              activeProjectId,
+              activeDatasetId,
+              dbInstance,
+              actor,
+            );
+            activeRecord = found.ok ? found.value : null;
+          }
+          const datasetStillThere = activeRecord !== null;
           set({
             activeProjectId,
-            datasets: datasets.value,
+            datasets: withActiveRecord(datasets.value, activeRecord),
             activeDatasetId: datasetStillThere ? activeDatasetId : null,
             loading: false,
             error:

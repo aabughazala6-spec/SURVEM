@@ -154,3 +154,44 @@ every individual app-layer run under the bar in both runs),
 with the ~1.4× app-layer margin, the read-dominated cost
 split, and the quadratic stress shape documented above —
 not hidden.
+
+## P-07 review-fix re-run (2026-12-13, after M2/m8)
+
+The P-07 review rejected the quadratic stress shape above
+against FR-02 (M2) and the full archived-record
+materialization (m8). Fixes: proximity components are now
+discovered by dual-tree traversal over a hand-written
+kd-tree index with exact closest-pair per cluster
+(`lib/qa-proximity-clusters.ts`; **rbush removed** — spec
+§10.4), and evaluation reads active records by index with
+archived ids/counts only, inside one read transaction
+(M5/m8). The benchmark stress section now times **both**
+5,000 and 50,000 points in the 0.04 m patch and asserts the
+correct answer (one cluster, exact member count) at both
+sizes. Two post-fix runs, same day, alone:
+
+| Points | Layer | Run 1 median (range) | Run 2 median (range) | Bar |
+|---|---|---|---|---|
+| 1,000 | pure | — | 24.99 ms (6.46–28.49) | — |
+| 1,000 | app-layer | — | 37.25 ms (25.00–73.55) | — |
+| 5,000 | pure | — | 38.86 ms (29.00–67.01) | — |
+| 5,000 | app-layer | 131.20 ms (76.90–179.78) | 156.59 ms (132.48–215.00) | — |
+| 10,000 | pure | 43.06 ms (32.36–52.60) | 59.84 ms (45.03–69.22) | — |
+| 10,000 | app-layer | 165.45 ms (149.25–177.16) | 250.00 ms (205.74–368.86) | — |
+| 50,000 | pure | 232.40 ms (222.57–346.68) | 270.90 ms (269.16–413.66) | < 2,000 ms PASS |
+| 50,000 | app-layer | 991.16 ms (942.52–1,307.86) | 1,224.82 ms (1,137.88–1,586.79) | < 2,000 ms PASS |
+| 5,000 stress | pure | 35.41 ms (23.44–47.43) | 48.76 ms (25.60–85.95) | documented shape |
+| 50,000 stress | pure | 237.50 ms (235.02–275.78) | 340.81 ms (323.68–350.24) | documented shape |
+
+Stress shape, before → after: 5,000 points in the patch
+1,558.88 / 1,669.03 ms → 35.41 / 48.76 ms (~35×); the
+50,000-point shape that extrapolated to ~100 s now measures
+237.50 / 340.81 ms pure — inside the same 2,000 ms line,
+though no bar is claimed for it. The realistic 50,000-point
+app-layer median moved 1,399.34 / 1,384.99 ms → 991.16 /
+1,224.82 ms (margin ~1.6–2×; the benchmark has no archived
+records, so the m8 indexed-read change is not what moved
+this number — run-to-run VM noise and the proximity rewrite
+are; reported as measured, not attributed beyond that).
+AC-09 remains **met on the median**, now with the stress
+shape measured at full size instead of extrapolated.
