@@ -1,0 +1,395 @@
+/**
+ * Export assessment — SURVEM-PS-07 P-02 (§5.6, D-68/D-75/D-77).
+ *
+ * Eligibility, representability, declared warnings, and exact
+ * counts for one snapshot + parameters, without generating
+ * anything: the pure half of `previewExport` (P-03 adds scope/role
+ * gating). `requireExportable` is the writer gate — first problem
+ * thrown as a named `ExportError`, whole generation refused
+ * (FR-10). Selection and parameter validation live in
+ * `lib/export-shared.ts`.
+ */
+import type { SurveyPoint } from "./types";
+import {
+  dxfEscape,
+  hasControlChars,
+  hasInvalidXmlChars,
+  isValidTimestamp,
+} from "./export-format";
+import {
+  selectExportRecords,
+  selectionArchivedCount,
+  selectionRecordCount,
+  parameterProblems,
+  validateExportParameters as _unused,
+  type ExportSelection,
+} from "./export-shared";
+import {
+  ExportError,
+  type ExportAssessment,
+  type ExportParameters,
+  type ExportProblem,
+  type ExportSnapshot,
+  type ExportWarning,
+} from "./export-types";
+
+// ---------------------------------------------------------------------------
+// Assessment (§5.6, D-68/D-75/D-77): eligibility, representability, warnings
+// ---------------------------------------------------------------------------
+
+function eligibilityProblems(
+  snapshot: ExportSnapshot,
+  parameters: ExportParameters,
+): ExportProblem[] {
+  const problems: ExportProblem[] = [];
+  const crs = snapshot.crs;
+  if (parameters.format === "kml" && crs?.id !== "EPSG:4326") {
+    problems.push({
+      code: "export-crs-ineligible",
+      message:
+        crs === null
+          ? "KML export requires a declared WGS84 geographic CRS (EPSG:4326); this dataset has no declared CRS and export never converts coordinates"
+          : `KML export requires WGS84 geographic coordinates (EPSG:4326); this dataset is ${crs.id} and export never converts coordinates`,
+    });
+  }
+  if (
+    parameters.format === "dxf" &&
+    (crs === null || crs.family === "wgs84-geographic")
+  ) {
+    problems.push({
+      code: "export-crs-ineligible",
+      message:
+        crs === null
+          ? "DXF export requires a declared projected CRS in metres; this dataset has no declared CRS"
+          : `DXF export requires a projected CRS in metres; this dataset is geographic (${crs.id})`,
+    });
+  }
+  if (parameters.runId !== undefined) {
+    const pool =
+      parameters.kind === "traverse-runs"
+        ? snapshot.traverseRuns
+        : snapshot.qaRuns;
+    if (!pool.some((run) => run.id === parameters.runId)) {
+      problems.push({
+        code: "export-source-run-not-found",
+        message: `source run ${parameters.runId} was not found in this dataset`,
+      });
+    }
+  }
+  return problems;
+}
+
+function problem(
+  message: string,
+  offenders: string[],
+): ExportProblem | null {
+  if (offenders.length === 0) return null;
+  return {
+    code: "export-unrepresentable",
+    message: `${message}: ${offenders.length} record(s), first: ${offenders
+      .slice(0, 3)
+      .join(", ")}`,
+    count: offenders.length,
+    examples: offenders.slice(0, 3),
+  };
+}
+
+function pointProblems(
+  points: SurveyPoint[],
+  parameters: ExportParameters,
+): ExportProblem[] {
+  const nonFinite: string[] = [];
+  const xyzMissingElevation: string[] = [];
+  const xyzSpaceCode: string[] = [];
+  const kmlOutOfRange: string[] = [];
+  const kmlInvalidText: string[] = [];
+  const dxfInvalidText: string[] = [];
+  for (const point of points) {
+    const sigmaBad = [point.accuracy?.sigmaE, point.accuracy?.sigmaN, point.accuracy?.sigmaH]
+      .some((sigma) => sigma !== undefined && !Number.isFinite(sigma));
+    if (
+      !Number.isFinite(point.easting) ||
+      !Number.isFinite(point.northing) ||
+      (point.elevation !== null && !Number.isFinite(point.elevation)) ||
+      sigmaBad ||
+      !isValidTimestamp(point.createdAt) ||
+      !isValidTimestamp(point.updatedAt)
+    ) {
+      nonFinite.push(point.code);
+    }
+    if (parameters.format === "xyz") {
+      if (point.elevation === null) xyzMissingElevation.push(point.code);
+      if (/\s/.test(point.code)) xyzSpaceCode.push(point.code);
+    }
+    if (parameters.format === "kml") {
+      if (
+        point.easting < -180 ||
+        point.easting > 180 ||
+        point.northing < -90 ||
+        point.northing > 90
+      ) {
+        kmlOutOfRange.push(point.code);
+      }
+      if (
+        hasInvalidXmlChars(point.code) ||
+        hasInvalidXmlChars(point.description ?? "") ||
+        hasInvalidXmlChars(point.accuracy?.fix ?? "")
+      ) {
+        kmlInvalidText.push(point.code);
+      }
+    }
+    if (parameters.format === "dxf") {
+      // XDATA strings cap at 255 bytes (§5.3): an escaped code past
+      // the cap cannot be carried honestly, so it is declared
+      // unrepresentable rather than truncated.
+      if (hasControlChars(point.code) || dxfEscape(point.code).length > 250) {
+        dxfInvalidText.push(point.code);
+      }
+    }
+  }
+  return [
+    problem("points with non-finite values cannot be exported", nonFinite),
+    problem("XYZ requires an elevation on every point", xyzMissingElevation),
+    problem("XYZ cannot carry a point code containing whitespace", xyzSpaceCode),
+    problem("coordinates outside longitude/latitude range cannot be written to KML", kmlOutOfRange),
+    problem("text with characters XML cannot carry cannot be written to KML", kmlInvalidText),
+    problem("point codes DXF text/XDATA cannot carry", dxfInvalidText),
+  ].filter((entry): entry is ExportProblem => entry !== null);
+}
+
+function hasNonFiniteNumber(value: unknown): boolean {
+  if (typeof value === "number") return !Number.isFinite(value);
+  if (Array.isArray(value)) return value.some(hasNonFiniteNumber);
+  if (value !== null && typeof value === "object") {
+    return Object.values(value).some(hasNonFiniteNumber);
+  }
+  return false;
+}
+
+function representabilityProblems(
+  selection: ExportSelection,
+  parameters: ExportParameters,
+): ExportProblem[] {
+  switch (selection.kind) {
+    case "points":
+      return pointProblems(selection.points, parameters);
+    case "observations": {
+      const bad = selection.observations
+        .filter(
+          (o) =>
+            hasNonFiniteNumber(o.values) ||
+            !isValidTimestamp(o.measuredAt) ||
+            !isValidTimestamp(o.createdAt),
+        )
+        .map((o) => o.targetCode);
+      const found = problem(
+        "observations with non-finite values cannot be exported",
+        bad,
+      );
+      return found === null ? [] : [found];
+    }
+    case "traverse-runs": {
+      const bad: string[] = [];
+      for (const run of selection.runs) {
+        const lengthsMatch =
+          run.adjustedCoordinates.length === run.unadjustedCoordinates.length &&
+          run.adjustedCoordinates.length === run.corrections.length &&
+          run.adjustedCoordinates.every(
+            (station, i) =>
+              station.stationCode ===
+                run.unadjustedCoordinates[i]?.stationCode &&
+              station.stationCode === run.corrections[i]?.stationCode,
+          );
+        const numbersBad =
+          hasNonFiniteNumber(run.adjustedCoordinates) ||
+          hasNonFiniteNumber(run.unadjustedCoordinates) ||
+          hasNonFiniteNumber(run.corrections) ||
+          !Number.isFinite(run.linearMisclosure) ||
+          (run.angularMisclosure !== null &&
+            !Number.isFinite(run.angularMisclosure)) ||
+          (run.relativePrecision !== null &&
+            !Number.isFinite(run.relativePrecision));
+        if (!lengthsMatch || numbersBad) bad.push(run.name);
+      }
+      const found = problem(
+        "traverse runs with inconsistent or non-finite station data cannot be exported",
+        bad,
+      );
+      return found === null ? [] : [found];
+    }
+    case "qa-runs": {
+      const bad = selection.runs
+        .filter(
+          (run) =>
+            hasNonFiniteNumber(run.issueCounts) ||
+            hasNonFiniteNumber(run.checkResults) ||
+            !Number.isFinite(run.datasetVersion),
+        )
+        .map((run) => run.name);
+      const found = problem(
+        "QA runs with non-finite counts cannot be exported",
+        bad,
+      );
+      return found === null ? [] : [found];
+    }
+    case "qa-issues": {
+      const problems: ExportProblem[] = [];
+      const orphan = problem(
+        "QA issues whose source run is missing cannot be exported",
+        selection.orphans.map((issue) => issue.id),
+      );
+      if (orphan !== null) problems.push(orphan);
+      const bad: string[] = [];
+      for (const group of selection.groups) {
+        for (const issue of group.issues) {
+          if (
+            hasNonFiniteNumber(issue.measured) ||
+            !isValidTimestamp(issue.createdAt) ||
+            (issue.resolvedAt !== undefined &&
+              !isValidTimestamp(issue.resolvedAt))
+          ) {
+            bad.push(`${group.run.name}/${issue.checkId}`);
+          }
+        }
+      }
+      const found = problem(
+        "QA issues with non-finite measured values cannot be exported",
+        bad,
+      );
+      if (found !== null) problems.push(found);
+      return problems;
+    }
+  }
+}
+
+function exportWarnings(
+  snapshot: ExportSnapshot,
+  parameters: ExportParameters,
+  selection: ExportSelection,
+  recordCount: number,
+): ExportWarning[] {
+  const warnings: ExportWarning[] = [];
+  if (recordCount === 0) {
+    warnings.push({
+      code: "empty-export",
+      message: `no ${parameters.kind} records to export; the file will be valid and empty`,
+      count: 0,
+    });
+  }
+  const tabular =
+    parameters.format === "csv" ||
+    parameters.format === "txt" ||
+    parameters.format === "xyz";
+  if (tabular && snapshot.crs === null) {
+    warnings.push({
+      code: "undeclared-crs",
+      message:
+        "dataset CRS is undeclared; the file carries an empty crs context",
+    });
+  }
+  if (parameters.format === "dxf" && selection.kind === "points") {
+    const missing = selection.points.filter(
+      (p) => p.elevation === null,
+    ).length;
+    if (missing > 0) {
+      warnings.push({
+        code: "dxf-missing-elevation",
+        message: `${missing} point(s) have no elevation; DXF writes Z=0 with an explicit elevation-missing flag in XDATA`,
+        count: missing,
+      });
+    }
+    const described = selection.points.filter(
+      (p) => (p.description ?? "") !== "",
+    ).length;
+    if (described > 0) {
+      warnings.push({
+        code: "dxf-description-omitted",
+        message: `free descriptions are not carried in DXF (${described} point(s) have one); export tabular for full descriptions`,
+        count: described,
+      });
+    }
+  }
+  if (parameters.format === "kml" && selection.kind === "points") {
+    const nonOrthometric = selection.points.filter(
+      (p) => p.elevation !== null && p.heightKind !== "orthometric",
+    ).length;
+    if (nonOrthometric > 0) {
+      warnings.push({
+        code: "kml-height-kind",
+        message: `${nonOrthometric} elevated point(s) are not orthometric; KML altitude is written as recorded with heightKind declared, no geoid conversion`,
+        count: nonOrthometric,
+      });
+    }
+  }
+  if (selection.kind === "qa-issues") {
+    let cappedTotal = 0;
+    let cappedStored = 0;
+    for (const group of selection.groups) {
+      const total =
+        group.run.issueCounts.error +
+        group.run.issueCounts.warning +
+        group.run.issueCounts.info;
+      if (total > group.issues.length) {
+        cappedTotal += total;
+        cappedStored += group.issues.length;
+      }
+    }
+    if (cappedTotal > cappedStored) {
+      warnings.push({
+        code: "qa-issues-capped",
+        message: `stored issues are capped per check (D-52): exporting ${cappedStored} stored issue(s) of ${cappedTotal} total; exact totals are in the qa-runs export`,
+        count: cappedTotal - cappedStored,
+      });
+    }
+  }
+  return warnings;
+}
+
+/**
+ * Assess an export without generating it (§5.6, D-77): parameter
+ * and combination problems, CRS eligibility (D-68), source-run
+ * existence, representability (D-75), declared warnings, and exact
+ * counts. Never throws for data/parameter problems — the preview
+ * displays them; the writers throw the first error instead.
+ */
+export function assessExport(
+  snapshot: ExportSnapshot,
+  parameters: ExportParameters,
+): ExportAssessment {
+  const paramProblems = parameterProblems(parameters);
+  if (paramProblems.length > 0) {
+    return { errors: paramProblems, warnings: [], recordCount: 0, archivedCount: 0 };
+  }
+  const selection = selectExportRecords(snapshot, parameters);
+  const recordCount = selectionRecordCount(selection);
+  // Eligibility first: when the format cannot carry this CRS at
+  // all, representability detail (e.g. projected coordinates out
+  // of longitude range) is noise on top of the blocking reason.
+  const eligibility = eligibilityProblems(snapshot, parameters);
+  const errors =
+    eligibility.length > 0
+      ? eligibility
+      : representabilityProblems(selection, parameters);
+  return {
+    errors,
+    warnings: exportWarnings(snapshot, parameters, selection, recordCount),
+    recordCount,
+    archivedCount: selectionArchivedCount(selection),
+  };
+}
+
+/**
+ * Writer gate: assess, then throw the first problem as a named
+ * `ExportError` (FR-10 — whole generation refused, no partial
+ * file). Returns the assessment + selection the writer serializes.
+ */
+export function requireExportable(
+  snapshot: ExportSnapshot,
+  parameters: ExportParameters,
+): { assessment: ExportAssessment; selection: ExportSelection } {
+  const assessment = assessExport(snapshot, parameters);
+  const first = assessment.errors[0];
+  if (first !== undefined) throw new ExportError(first.code, first.message);
+  return { assessment, selection: selectExportRecords(snapshot, parameters) };
+}
+
