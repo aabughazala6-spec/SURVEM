@@ -58,6 +58,13 @@ import { db, type SurvemDb } from "./db";
 import { getDatasetById, listDatasets } from "./datasets";
 import { LOCAL_USER_ID } from "./local-user";
 import {
+  createMemoryStorage,
+  initialData,
+  selectActiveDataset,
+  selectActiveProject,
+  type SurvemStateData,
+} from "./store-base";
+import {
   createCogoState,
   initialCogoData,
   type CogoState,
@@ -90,33 +97,18 @@ import {
   type TraverseState,
 } from "./traverse-store";
 import { getProjectById, listProjects } from "./projects";
-import type { Dataset, Project } from "./types";
+import {
+  createQaState,
+  initialQaData,
+  type QaState,
+} from "./qa-store";
 
-/** The data part of the store (ids + lists + status flags). */
-export interface SurvemStateData {
-  /** All projects, creation order (loaded via P-03 listProjects). */
-  projects: Project[];
-  /** Explicit active project id, or null when none is selected. */
-  activeProjectId: string | null;
-  /** Datasets of the active project, creation order, archived hidden. */
-  datasets: Dataset[];
-  /** Explicit active dataset id, or null when none is selected. */
-  activeDatasetId: string | null;
-  /**
-   * The user whose memberships scope every data-layer call the store
-   * makes. `LOCAL_USER_ID` while signed out (the local-only mode);
-   * the session user's id while signed in (set by AuthProvider from
-   * the Supabase session). Never persisted — the session re-resolves
-   * it on every load, so a stale id can never survive a reload.
-   * Every store action passes this value explicitly to the data layer
-   * instead of relying on the data layer's own default.
-   */
-  actingUserId: string;
-  /** True while an async load / switch is in flight. */
-  loading: boolean;
-  /** Last failure message, or null. Cleared by clearError() and by the next action. */
-  error: string | null;
-}
+export {
+  createMemoryStorage,
+  selectActiveDataset,
+  selectActiveProject,
+  type SurvemStateData,
+} from "./store-base";
 
 /** Full store state: data plus the actions that change it. */
 export interface SurvemState
@@ -127,7 +119,8 @@ export interface SurvemState
     ImportFileStateActions,
     ImportReportsStateActions,
     CogoState,
-    TraverseState {
+    TraverseState,
+    QaState {
   /** Load all projects into `projects`. */
   loadProjects: () => Promise<void>;
   /**
@@ -187,52 +180,6 @@ export interface SurvemState
 
 export type SurvemStore = ReturnType<typeof createSurvemStore>;
 
-function initialData(): SurvemStateData {
-  return {
-    projects: [],
-    activeProjectId: null,
-    datasets: [],
-    activeDatasetId: null,
-    actingUserId: LOCAL_USER_ID,
-    loading: false,
-    error: null,
-  };
-}
-
-/** The active project record, or null when none is selected. */
-export function selectActiveProject(state: SurvemStateData): Project | null {
-  if (state.activeProjectId === null) {
-    return null;
-  }
-  return (
-    state.projects.find((p) => p.id === state.activeProjectId) ?? null
-  );
-}
-
-/** The active dataset record, or null when none is selected. */
-export function selectActiveDataset(state: SurvemStateData): Dataset | null {
-  if (state.activeDatasetId === null) {
-    return null;
-  }
-  return (
-    state.datasets.find((d) => d.id === state.activeDatasetId) ?? null
-  );
-}
-
-/** In-memory StateStorage: used in tests and as the SSR fallback. */
-export function createMemoryStorage(): StateStorage {
-  const map = new Map<string, string>();
-  return {
-    getItem: (name: string) => map.get(name) ?? null,
-    setItem: (name: string, value: string) => {
-      map.set(name, value);
-    },
-    removeItem: (name: string) => {
-      map.delete(name);
-    },
-  };
-}
-
 /**
  * Build a SURVEM store bound to one Dexie instance and one storage.
  * The store persists ONLY the two active ids (never the data) under
@@ -250,6 +197,7 @@ export function createSurvemStore(
         ...initialImportData(),
         ...initialCogoData(),
         ...initialTraverseData(),
+        ...initialQaData(),
         ...createPointsState(dbInstance, set, get),
         ...createImportState(dbInstance, set, get),
         ...createImportCrsState(dbInstance, set, get),
@@ -257,6 +205,7 @@ export function createSurvemStore(
         ...createImportReportsState(dbInstance, set, get),
         ...createCogoState(dbInstance, set, get),
         ...createTraverseState(dbInstance, set, get),
+        ...createQaState(dbInstance, set, get),
 
         loadProjects: async () => {
           set({ loading: true, error: null });
@@ -309,6 +258,7 @@ export function createSurvemStore(
           get().clearImport();
           get().clearCogo();
           get().clearTraverse();
+          get().clearQa();
         },
 
         selectDataset: async (datasetId) => {
@@ -352,6 +302,7 @@ export function createSurvemStore(
           get().clearImport();
           get().clearCogo();
           get().clearTraverse();
+          get().clearQa();
           await get().loadPoints(0, false);
           await get().loadObservations(null);
         },
@@ -389,6 +340,7 @@ export function createSurvemStore(
             get().clearPoints();
             get().clearCogo();
             get().clearTraverse();
+            get().clearQa();
           }
         },
 
@@ -471,6 +423,7 @@ export function createSurvemStore(
             ...initialImportData(),
             ...initialCogoData(),
             ...initialTraverseData(),
+            ...initialQaData(),
             actingUserId,
           });
         },

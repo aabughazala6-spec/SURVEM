@@ -6,7 +6,7 @@
  * and then the dataset from the route ids, shows the Dataset Switcher
  * (FR-06), and displays the active dataset's details. The Points
  * table and forms, the Observations section, the Import wizard and
- * the COGO panel live here (PS-02, PS-03, PS-04): Map lands in a
+ * the COGO, Traverse and QA/QC panels live here (PS-02–PS-06): Map lands in a
  * later spec.
  *
  * A dataset id that does not exist, is archived, or belongs to another
@@ -28,6 +28,7 @@ import EditPointForm from "../../../../../components/EditPointForm";
 import ImportWizard from "../../../../../components/ImportWizard";
 import ObservationsSection from "../../../../../components/ObservationsSection";
 import PointsTable from "../../../../../components/PointsTable";
+import QaPanel from "../../../../../components/QaPanel";
 import TraversePanel from "../../../../../components/TraversePanel";
 import {
   selectActiveDataset,
@@ -225,6 +226,14 @@ export default function DatasetWorkspacePage({
 
       <div className="mt-6">
         <TraversePanel
+          disabled={
+            project.status === "archived" || dataset.status === "archived"
+          }
+        />
+      </div>
+
+      <div className="mt-6">
+        <QaPanel
           disabled={
             project.status === "archived" || dataset.status === "archived"
           }
