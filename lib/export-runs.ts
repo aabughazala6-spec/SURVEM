@@ -22,12 +22,10 @@
  * reads live in `lib/export-records.ts` (500-line split). A
  * non-member gets exactly the dataset not-found error (AC-07).
  *
- * Permission rows are REUSED in P-03 (the PS-05/PS-06 P-03
- * pattern): `createPoint` (admin/engineer) gates preview +
- * generate and `viewPoint` (all members) gates the record
- * reads, matching D-72's role sets exactly. The named rows
- * (`exportDataset` / `viewExport`, §6.5) land in P-05;
- * `lib/permissions.ts` is untouched here.
+ * Permission rows are the named §6.5 rows since P-05:
+ * `exportDataset` (admin/engineer) gates preview + generate
+ * and `viewExport` (all members) gates the record reads,
+ * matching D-72's role sets exactly.
  *
  * Archiving does NOT freeze export (invariant 4, D-71): an
  * archived dataset/project still exports and the record is
@@ -212,15 +210,14 @@ async function readExportSnapshot(
     async (): Promise<
       ValidationResult<{ dataset: Dataset; snapshot: ExportSnapshot }>
     > => {
-      // Preview + generate: admin/engineer (D-72; reused
-      // `createPoint` row until P-05 names `exportDataset`).
-      // Archived datasets stay exportable (D-71) — no freeze
-      // gate here, by design.
+      // Preview + generate: admin/engineer (D-72, the named
+      // `exportDataset` row since P-05). Archived datasets stay
+      // exportable (D-71) — no freeze gate here, by design.
       const scope = await requireDatasetRole(
         projectId,
         datasetId,
         actor,
-        "createPoint",
+        "exportDataset",
         dbInstance,
       );
       if (!scope.ok) return scope;
@@ -403,7 +400,7 @@ async function generateExportImpl(
         projectId,
         datasetId,
         actor,
-        "createPoint",
+        "exportDataset",
       );
       if (!membership.ok) return membership;
       const current = await dbInstance.datasets.get(datasetId);

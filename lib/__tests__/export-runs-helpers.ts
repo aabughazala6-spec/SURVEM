@@ -36,11 +36,11 @@ export function datasetNotFound(projectId: string, datasetId: string): string {
 }
 
 /**
- * Exact denial a Field member gets from preview/generate in P-03
- * (reused `createPoint` row; named `exportDataset` lands in P-05).
+ * Exact denial a Field member gets from preview/generate
+ * (the named `exportDataset` row since P-05).
  */
 export const GENERATE_DENIED =
-  "permission denied: createPoint requires admin or engineer";
+  "permission denied: exportDataset requires admin or engineer";
 
 /** Export parameters with defaults + overrides. */
 export function params(

@@ -9,8 +9,8 @@
  * not-found error (AC-07); a foreign record id reads as
  * not-found, never as another dataset's record (AC-03).
  *
- * Permission rows are REUSED in P-03: `viewPoint` (all members)
- * until P-05 names `viewExport` (§6.5).
+ * The named `viewExport` row (§6.5) gates these reads since
+ * P-05.
  */
 
 import Dexie from "dexie";
@@ -34,7 +34,7 @@ async function listExportRecordsImpl(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "viewExport",
     dbInstance,
   );
   if (!scope.ok) return scope;
@@ -71,7 +71,7 @@ async function getExportRecordImpl(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "viewExport",
     dbInstance,
   );
   if (!scope.ok) return scope;

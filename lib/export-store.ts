@@ -18,7 +18,7 @@
  * (PS-01 P-07 lesson). The slice enforces no roles itself
  * (P-05's job): it passes the acting user explicitly, loads the
  * role for display gating only (`canGenerateExport`, on the
- * reused `createPoint` row until P-05 names `exportDataset`),
+ * named `exportDataset` row since P-05),
  * and surfaces data-layer errors inline. Export never bumps the
  * dataset version (D-73), so no dataset reload follows a
  * generation — only the records list gains a record.

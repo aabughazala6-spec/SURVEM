@@ -108,6 +108,11 @@ describe("the §6.3 matrix as data", () => {
       saveQaRun: ["admin", "engineer"],
       resolveQaIssue: ["admin", "engineer"],
       viewQaRun: ["admin", "engineer", "field"],
+      // PS-07 §6.5 extension (decided 2026-12-13, D-72): preview
+      // + generate is data leaving the system, admin/engineer
+      // only; reading export records is any assigned member.
+      exportDataset: ["admin", "engineer"],
+      viewExport: ["admin", "engineer", "field"],
     });
   });
 });

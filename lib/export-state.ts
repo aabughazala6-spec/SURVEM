@@ -120,11 +120,11 @@ export function initialExportData(): ExportStateData {
  * True when the acting user may preview and generate an export
  * (Admin/Engineer, §6.5/D-72 — export is data leaving the
  * system). Display gating only — the data layer is the real
- * guard. The reused `createPoint` row carries D-72's role set
- * until P-05 names `exportDataset` (§6.5); reading the records
- * list stays open to every member, Field included.
+ * guard. The named `exportDataset` row (§6.5, since P-05)
+ * carries D-72's role set; reading the records list stays open
+ * to every member, Field included.
  */
 export function canGenerateExport(role: ProjectRole | null): boolean {
   if (role === null) return false;
-  return canPerform("createPoint", role);
+  return canPerform("exportDataset", role);
 }
