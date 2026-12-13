@@ -24,7 +24,7 @@ import {
 } from "./permissions-helpers";
 import {
   ARCHIVED_DATASET,
-  WRITE_DENIED,
+  RESOLVE_DENIED,
   datasetNotFound,
   datasetVersion,
   seedQaDataset,
@@ -179,7 +179,7 @@ describe("resolveQaIssue — lifecycle (D-59)", () => {
     );
     expect(asField.ok).toBe(false);
     if (!asField.ok) {
-      expect(asField.errors).toEqual([WRITE_DENIED]);
+      expect(asField.errors).toEqual([RESOLVE_DENIED]);
     }
     const asOutsider = await resolveQaIssue(
       project.id,
@@ -278,7 +278,7 @@ describe("resolveQaIssue — in-transaction re-checks (PS-04 P-07 M2)", () => {
     );
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.errors).toEqual([WRITE_DENIED]);
+      expect(result.errors).toEqual([RESOLVE_DENIED]);
     }
     expect((await db.qaIssues.get(issue.id))?.status).toBe("open");
   });

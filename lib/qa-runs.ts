@@ -13,13 +13,10 @@
  * traverse-runs/traverse-save/traverse-apply pattern (500-line
  * rule).
  *
- * Gates (§6.5, D-60): evaluation and reads are any assigned member;
- * saving a run and resolving an issue are admin/engineer. The
- * named QA rows (`runQaQc` / `saveQaRun` / `resolveQaIssue` /
- * `viewQaRun`) land in P-05 — until then this layer reuses the
- * existing rows with the same role sets (`viewPoint` for
- * evaluate/list/get, `createPoint` for save/resolve), exactly the
- * PS-05 P-03 pattern. A non-member gets exactly the dataset
+ * Gates (§6.5, D-60, P-05): evaluation (`runQaQc`) and reads
+ * (`viewQaRun`) are any assigned member; saving a run
+ * (`saveQaRun`) and resolving an issue (`resolveQaIssue`) are
+ * admin/engineer. A non-member gets exactly the dataset
  * not-found error (AC-07). An archived dataset/project freezes
  * saves and resolutions (F-03/F-08) but NOT evaluation — the
  * freeze gates writes, not reads (§5.1 invariant 4).
@@ -118,8 +115,8 @@ async function runQaQcImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<ComputedQaRun>> {
   const actor = resolveActingUserId(actingUserId);
-  // Evaluation is a read: any assigned member (D-60 — the
-  // `viewPoint` row until the named `runQaQc` row lands in P-05).
+  // Evaluation is a read: any assigned member (D-60, the named
+  // `runQaQc` row, P-05).
   // Archived datasets stay evaluable — the freeze gates writes,
   // not reads (§5.1 invariant 4). QA/QC also judges datasets with
   // no declared CRS or a geographic CRS: those are findings and
@@ -129,7 +126,7 @@ async function runQaQcImpl(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "runQaQc",
     dbInstance,
   );
   if (!scope.ok) return scope;

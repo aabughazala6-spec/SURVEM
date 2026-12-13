@@ -11,10 +11,9 @@
  * transaction (PS-03 P-08 M1 / PS-04 P-07 M2 lesson), not only at
  * the pre-transaction gates.
  *
- * Gates (§6.5, D-60): resolving is admin/engineer, reading issues
- * is any assigned member. The named QA rows land in P-05 — until
- * then this layer reuses `createPoint` / `viewPoint`, the existing
- * rows with the same role sets (PS-05 P-03 pattern).
+ * Gates (§6.5, D-60, P-05): resolving (`resolveQaIssue`) is
+ * admin/engineer, reading issues (`viewQaRun`) is any assigned
+ * member.
  *
  * Judgment calls (spec-silent — see the P-03 report):
  * - Transitions: any move to a DIFFERENT status is allowed
@@ -64,14 +63,13 @@ async function resolveQaIssueImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<QaIssue>> {
   const actor = resolveActingUserId(actingUserId);
-  // Resolving an issue is a write: admin/engineer only (D-60 —
-  // the `createPoint` row until the named `resolveQaIssue` row
-  // lands in P-05).
+  // Resolving an issue is a write: admin/engineer only (D-60,
+  // the named `resolveQaIssue` row, P-05).
   const scope = await requireDatasetRole(
     projectId,
     datasetId,
     actor,
-    "createPoint",
+    "resolveQaIssue",
     dbInstance,
   );
   if (!scope.ok) return scope;
@@ -129,7 +127,7 @@ async function resolveQaIssueImpl(
         projectId,
         datasetId,
         actor,
-        "createPoint",
+        "resolveQaIssue",
       );
       if (!membership.ok) return membership;
       // Re-read the issue inside the transaction: the transition
@@ -231,7 +229,7 @@ async function listQaIssuesImpl(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "viewQaRun",
     dbInstance,
   );
   if (!scope.ok) return scope;
@@ -286,7 +284,7 @@ async function getQaIssueImpl(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "viewQaRun",
     dbInstance,
   );
   if (!scope.ok) return scope;

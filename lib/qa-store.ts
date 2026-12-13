@@ -16,8 +16,8 @@
  * and leave the panel out of its "working" state (PS-01 P-07
  * lesson). The slice enforces no roles itself (P-05's job): it
  * passes the acting user explicitly, loads the role for display
- * gating only (`canWriteQa`, on the reused `createPoint` row
- * until the named QA rows land in P-05), and surfaces data-layer
+ * gating only (`canWriteQa`, on the named `saveQaRun` /
+ * `resolveQaIssue` rows, P-05), and surfaces data-layer
  * errors inline. QA writes never bump the dataset version
  * (D-61), so no dataset reload follows a save or a resolve.
  */

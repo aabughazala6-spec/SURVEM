@@ -35,9 +35,13 @@ export function datasetNotFound(projectId: string, datasetId: string): string {
   return `dataset ${datasetId} not found in project ${projectId}`;
 }
 
-/** Exact denial a Field member gets from save/resolve (reused row). */
-export const WRITE_DENIED =
-  "permission denied: createPoint requires admin or engineer";
+/** Exact denial a Field member gets from saveQaRun (§6.5). */
+export const SAVE_DENIED =
+  "permission denied: saveQaRun requires admin or engineer";
+
+/** Exact denial a Field member gets from resolveQaIssue (§6.5). */
+export const RESOLVE_DENIED =
+  "permission denied: resolveQaIssue requires admin or engineer";
 
 /** Exact freeze error for a write into an archived dataset (F-08). */
 export const ARCHIVED_DATASET =

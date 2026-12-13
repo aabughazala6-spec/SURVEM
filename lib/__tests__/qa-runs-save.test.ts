@@ -27,7 +27,7 @@ import {
 import {
   ARCHIVED_DATASET,
   ARCHIVED_PROJECT,
-  WRITE_DENIED,
+  SAVE_DENIED,
   datasetNotFound,
   datasetVersion,
   evaluatedRun,
@@ -204,7 +204,7 @@ describe("saveQaRun — persist run + issues (D-52/D-61)", () => {
     );
     expect(asField.ok).toBe(false);
     if (!asField.ok) {
-      expect(asField.errors).toEqual([WRITE_DENIED]);
+      expect(asField.errors).toEqual([SAVE_DENIED]);
     }
     const asOutsider = await saveQaRun(
       project.id,
@@ -388,7 +388,7 @@ describe("saveQaRun — in-transaction re-checks (PS-04 P-07 M2)", () => {
     );
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.errors).toEqual([WRITE_DENIED]);
+      expect(result.errors).toEqual([SAVE_DENIED]);
     }
     expect(await db.qaRuns.count()).toBe(0);
     expect(await db.qaIssues.count()).toBe(0);

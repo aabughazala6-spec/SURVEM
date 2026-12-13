@@ -153,12 +153,12 @@ export function initialQaData(): QaStateData {
 /**
  * True when the acting user may save a run or resolve an issue
  * (Admin/Engineer, §6.5/D-60). Display gating only — the data
- * layer is the real guard. The named QA rows (`saveQaRun` /
- * `resolveQaIssue`) land in P-05; until then this reuses the
- * `createPoint` row with the same role set, exactly the P-03 data
- * layer's gate.
+ * layer is the real guard. Both named write rows (`saveQaRun`,
+ * `resolveQaIssue`, P-05) must allow the role: the two rows carry
+ * the same role set today, and checking both keeps the gate honest
+ * if a later spec ever splits them (traverse-state pattern).
  */
 export function canWriteQa(role: ProjectRole | null): boolean {
   if (role === null) return false;
-  return canPerform("createPoint", role);
+  return canPerform("saveQaRun", role) && canPerform("resolveQaIssue", role);
 }

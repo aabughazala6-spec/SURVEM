@@ -11,19 +11,19 @@
  * transaction (PS-03 P-08 M1 / PS-04 P-07 M2 lesson), not only at
  * the pre-transaction gates.
  *
- * Gates (§6.5, D-60): saving is admin/engineer, reading run
- * records is any assigned member. The named QA rows land in P-05 —
- * until then this layer reuses `createPoint` / `viewPoint`, the
- * existing rows with the same role sets (PS-05 P-03 pattern).
+ * Gates (§6.5, D-60, P-05): saving (`saveQaRun`) is
+ * admin/engineer, reading run records (`viewQaRun`) is any
+ * assigned member.
  *
  * Judgment calls (spec-silent — see the P-03 report):
  * - It does NOT re-check the dataset version (a run computed on an
  *   older version stays saveable — the version travels in the
  *   record and staleness is displayed, D-61; same as
  *   saveTraverseRun) and does not re-run the pure checks.
- * - The freeze message names "points" (the only nouns
- *   `requireDatasetWritable` offers): extending that union is a
- *   change to an existing file, deferred to P-05.
+ * - The freeze message names "points": PS-06 §5.3/AC-05 require
+ *   only a clear F-03/F-08 freeze refusal and name no QA-specific
+ *   noun or exact string, so the established F-08 wording is kept
+ *   (P-05 judgment call) rather than inventing a new string.
  */
 
 import Dexie from "dexie";
@@ -58,14 +58,13 @@ async function saveQaRunImpl(
   actingUserId?: string,
 ): Promise<ValidationResult<SaveQaRunResult>> {
   const actor = resolveActingUserId(actingUserId);
-  // Saving a run is a write: admin/engineer only (D-60 — the
-  // `createPoint` row until the named `saveQaRun` row lands in
-  // P-05).
+  // Saving a run is a write: admin/engineer only (D-60, the
+  // named `saveQaRun` row, P-05).
   const scope = await requireDatasetRole(
     projectId,
     datasetId,
     actor,
-    "createPoint",
+    "saveQaRun",
     dbInstance,
   );
   if (!scope.ok) return scope;
@@ -167,7 +166,7 @@ async function saveQaRunImpl(
         projectId,
         datasetId,
         actor,
-        "createPoint",
+        "saveQaRun",
       );
       if (!membership.ok) return membership;
       // Run-name uniqueness within the dataset (§4.2, D-04 pattern,
@@ -220,7 +219,7 @@ async function listQaRunsImpl(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "viewQaRun",
     dbInstance,
   );
   if (!scope.ok) return scope;
@@ -255,7 +254,7 @@ async function getQaRunImpl(
     projectId,
     datasetId,
     actor,
-    "viewPoint",
+    "viewQaRun",
     dbInstance,
   );
   if (!scope.ok) return scope;

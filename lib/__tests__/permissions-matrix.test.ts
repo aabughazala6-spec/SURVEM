@@ -100,6 +100,14 @@ describe("the §6.3 matrix as data", () => {
       saveTraverseRun: ["admin", "engineer"],
       applyTraverse: ["admin", "engineer"],
       viewTraverseRun: ["admin", "engineer", "field"],
+      // PS-06 §6.5 extension (decided 2026-12-13, D-60): QA
+      // evaluation and run/issue reads are any assigned member;
+      // saving a run and resolving an issue are writes,
+      // admin/engineer only.
+      runQaQc: ["admin", "engineer", "field"],
+      saveQaRun: ["admin", "engineer"],
+      resolveQaIssue: ["admin", "engineer"],
+      viewQaRun: ["admin", "engineer", "field"],
     });
   });
 });
