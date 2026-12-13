@@ -6,7 +6,7 @@
  * and then the dataset from the route ids, shows the Dataset Switcher
  * (FR-06), and displays the active dataset's details. The Points
  * table and forms, the Observations section, the Import wizard and
- * the COGO, Traverse and QA/QC panels live here (PS-02–PS-06): Map lands in a
+ * the COGO, Traverse, QA/QC and Export panels live here (PS-02–PS-07): Map lands in a
  * later spec.
  *
  * A dataset id that does not exist or belongs to another project
@@ -25,6 +25,7 @@ import { useEffect, useState } from "react";
 import CogoPanel from "../../../../../components/CogoPanel";
 import CreatePointForm from "../../../../../components/CreatePointForm";
 import DatasetSwitcher from "../../../../../components/DatasetSwitcher";
+import ExportPanel from "../../../../../components/ExportPanel";
 import EditPointForm from "../../../../../components/EditPointForm";
 import ImportWizard from "../../../../../components/ImportWizard";
 import ObservationsSection from "../../../../../components/ObservationsSection";
@@ -239,6 +240,13 @@ export default function DatasetWorkspacePage({
             project.status === "archived" || dataset.status === "archived"
           }
         />
+      </div>
+
+      <div className="mt-6">
+        {/* No freeze prop: an archived dataset still exports and
+            records (PS-07 D-71) — archiving freezes changing the
+            data, not issuing its picture. */}
+        <ExportPanel />
       </div>
 
 

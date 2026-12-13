@@ -69,44 +69,20 @@ import {
   withActiveRecord,
   type SurvemStateData,
 } from "./store-base";
-import {
-  createCogoState,
-  initialCogoData,
-  type CogoState,
-} from "./cogo-store";
-import {
-  createImportCrsState,
-  type ImportCrsStateActions,
-} from "./import-crs-store";
-import {
-  createImportState,
-  initialImportData,
-  type ImportState,
-} from "./import-store";
-import {
-  createImportFileState,
-  type ImportFileStateActions,
-} from "./import-file-store";
-import {
-  createImportReportsState,
-  type ImportReportsStateActions,
-} from "./import-reports-store";
-import {
-  createPointsState,
-  initialPointsData,
-  type PointsState,
-} from "./points-store";
-import {
-  createTraverseState,
-  initialTraverseData,
-  type TraverseState,
-} from "./traverse-store";
+import type { CogoState } from "./cogo-store";
+import type { ExportState } from "./export-store";
+import type { ImportCrsStateActions } from "./import-crs-store";
+import type { ImportState } from "./import-store";
+import type { ImportFileStateActions } from "./import-file-store";
+import type { ImportReportsStateActions } from "./import-reports-store";
+import type { PointsState } from "./points-store";
+import type { TraverseState } from "./traverse-store";
 import { getProjectById, listProjects } from "./projects";
+import type { QaState } from "./qa-store";
 import {
-  createQaState,
-  initialQaData,
-  type QaState,
-} from "./qa-store";
+  createFeatureSlices,
+  initialFeatureData,
+} from "./store-slices";
 
 export {
   createMemoryStorage,
@@ -125,7 +101,8 @@ export interface SurvemState
     ImportReportsStateActions,
     CogoState,
     TraverseState,
-    QaState {
+    QaState,
+    ExportState {
   /** Load all projects into `projects`. */
   loadProjects: () => Promise<void>;
   /**
@@ -200,19 +177,8 @@ export function createSurvemStore(
     persist(
       (set, get) => ({
         ...initialData(),
-        ...initialPointsData(),
-        ...initialImportData(),
-        ...initialCogoData(),
-        ...initialTraverseData(),
-        ...initialQaData(),
-        ...createPointsState(dbInstance, set, get),
-        ...createImportState(dbInstance, set, get),
-        ...createImportCrsState(dbInstance, set, get),
-        ...createImportFileState(set, get),
-        ...createImportReportsState(dbInstance, set, get),
-        ...createCogoState(dbInstance, set, get),
-        ...createTraverseState(dbInstance, set, get),
-        ...createQaState(dbInstance, set, get),
+        ...initialFeatureData(),
+        ...createFeatureSlices(dbInstance, set, get),
 
         loadProjects: async () => {
           set({ loading: true, error: null });
@@ -266,6 +232,7 @@ export function createSurvemStore(
           get().clearCogo();
           get().clearTraverse();
           get().clearQa();
+          get().clearExport();
         },
 
         selectDataset: async (datasetId) => {
@@ -310,6 +277,7 @@ export function createSurvemStore(
           get().clearCogo();
           get().clearTraverse();
           get().clearQa();
+          get().clearExport();
           await get().loadPoints(0, false);
           await get().loadObservations(null);
         },
@@ -364,6 +332,7 @@ export function createSurvemStore(
             get().clearCogo();
             get().clearTraverse();
             get().clearQa();
+            get().clearExport();
           }
         },
 
@@ -459,11 +428,7 @@ export function createSurvemStore(
           const { actingUserId } = get();
           set({
             ...initialData(),
-            ...initialPointsData(),
-            ...initialImportData(),
-            ...initialCogoData(),
-            ...initialTraverseData(),
-            ...initialQaData(),
+            ...initialFeatureData(),
             actingUserId,
           });
         },

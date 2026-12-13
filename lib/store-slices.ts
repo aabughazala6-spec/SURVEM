@@ -1,0 +1,71 @@
+/**
+ * Feature-slice composition — extracted from `lib/store.ts` in
+ * SURVEM-PS-07 P-04 by the 500-line rule (the store-base
+ * pattern): `lib/store.ts` was at 496 lines and wiring the
+ * export slice would cross the limit. Pure move — the initial
+ * data spreads and the slice-factory spreads that
+ * `createSurvemStore` and `reset` used inline now live here;
+ * behavior is unchanged.
+ */
+
+import type { StoreApi } from "zustand";
+import {
+  createCogoState,
+  initialCogoData,
+} from "./cogo-store";
+import type { SurvemDb } from "./db";
+import {
+  createExportState,
+  initialExportData,
+} from "./export-store";
+import { createImportCrsState } from "./import-crs-store";
+import { createImportFileState } from "./import-file-store";
+import { createImportReportsState } from "./import-reports-store";
+import {
+  createImportState,
+  initialImportData,
+} from "./import-store";
+import {
+  createPointsState,
+  initialPointsData,
+} from "./points-store";
+import {
+  createQaState,
+  initialQaData,
+} from "./qa-store";
+import type { SurvemState } from "./store";
+import {
+  createTraverseState,
+  initialTraverseData,
+} from "./traverse-store";
+
+/** Initial data of every feature slice (store creation + reset). */
+export function initialFeatureData() {
+  return {
+    ...initialPointsData(),
+    ...initialImportData(),
+    ...initialCogoData(),
+    ...initialTraverseData(),
+    ...initialQaData(),
+    ...initialExportData(),
+  };
+}
+
+/** Every feature slice's actions, bound to the shared set/get. */
+export function createFeatureSlices(
+  dbInstance: SurvemDb,
+  set: StoreApi<SurvemState>["setState"],
+  get: StoreApi<SurvemState>["getState"],
+) {
+  return {
+    ...createPointsState(dbInstance, set, get),
+    ...createImportState(dbInstance, set, get),
+    ...createImportCrsState(dbInstance, set, get),
+    ...createImportFileState(set, get),
+    ...createImportReportsState(dbInstance, set, get),
+    ...createCogoState(dbInstance, set, get),
+    ...createTraverseState(dbInstance, set, get),
+    ...createQaState(dbInstance, set, get),
+    ...createExportState(dbInstance, set, get),
+  };
+}

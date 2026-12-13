@@ -52,7 +52,7 @@ afterEach(async () => {
   useSurvemStore.getState().reset();
   // Wipe the data but keep the database open: db.delete() closes the
   // shared singleton, and the next test would fail with
-  // DatabaseClosedError. Clearing all nine tables is enough isolation —
+  // DatabaseClosedError. Clearing all ten tables is enough isolation —
   // the store state is reset above and the persisted ids with it.
   await db.projects.clear();
   await db.datasets.clear();
@@ -63,4 +63,5 @@ afterEach(async () => {
   await db.traverses.clear();
   await db.qaRuns.clear();
   await db.qaIssues.clear();
+  await db.exports.clear();
 });
