@@ -145,6 +145,7 @@ const ENTITY_KEYS: Record<string, MessageKey> = {
   observations: "error.entity.observations",
   imports: "error.entity.imports",
   traverses: "error.entity.traverses",
+  levelingRuns: "error.entity.levelingRuns",
   qaRuns: "error.entity.qaRuns",
   qaIssues: "error.entity.qaIssues",
   exports: "error.entity.exports",
