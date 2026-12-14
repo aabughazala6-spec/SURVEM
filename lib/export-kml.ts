@@ -4,8 +4,11 @@
  *
  * Pure serializer: snapshot + parameters in, KML 2.2 (OGC) content
  * out. No Dexie, no scope/role checks (§6.3). WGS84 geographic
- * datasets only (D-68 — the assessment refuses projected/undeclared
- * CRS, so projected coordinates can never be written as degrees).
+ * content only: a geographic dataset as stored (D-68), or a
+ * projected dataset explicitly converted to EPSG:4326
+ * (SURVEM-PS-09 D-95 amends D-68 in exactly this part; Egypt
+ * 1907 conversion stays blocked, D-99) — projected coordinates
+ * are never written as degrees.
  * One Placemark per point, `Active` folder plus `Archived` when
  * archived records are included (D-67), ExtendedData lineage, and
  * altitude exactly as recorded with its heightKind declared — no
@@ -20,6 +23,13 @@ import {
 } from "./export-types";
 import { requireExportable } from "./export-assess";
 import {
+  conversionHeaderLine,
+  convertExportPoints,
+  formatConvertedAxes,
+  resolveExportConversion,
+} from "./export-convert";
+import type { ExportConversionContext } from "./export-types";
+import {
   formatExportNumber,
   xmlEscape,
 } from "./export-format";
@@ -30,17 +40,30 @@ function dataEntry(name: string, value: string): string {
   return `<Data name="${name}"><value>${xmlEscape(value)}</value></Data>`;
 }
 
-function placemark(point: SurveyPoint): string {
+function placemark(
+  point: SurveyPoint,
+  convertedAxes?: [string, string],
+  conversion?: ExportConversionContext,
+): string {
   const lines: string[] = ["<Placemark>"];
   lines.push(`<name>${xmlEscape(point.code)}</name>`);
   if ((point.description ?? "") !== "") {
     lines.push(`<description>${xmlEscape(point.description ?? "")}</description>`);
   }
-  const data: string[] = [
+  const data: string[] =
+    conversion === undefined
+      ? []
+      : [
+          dataEntry("sourceCrs", conversion.sourceCrs),
+          dataEntry("targetCrs", conversion.targetCrs),
+          dataEntry("parameterSetVersion", conversion.parameterSetVersion),
+          dataEntry("validationStatus", conversion.validationStatus),
+        ];
+  data.push(
     dataEntry("origin", point.origin),
     dataEntry("status", point.status),
     dataEntry("heightKind", point.heightKind),
-  ];
+  );
   const accuracy = point.accuracy;
   if (accuracy?.sigmaE !== undefined) {
     data.push(dataEntry("sigmaE", formatExportNumber(accuracy.sigmaE)));
@@ -56,9 +79,11 @@ function placemark(point: SurveyPoint): string {
   }
   lines.push(`<ExtendedData>${data.join("")}</ExtendedData>`);
   // easting = longitude, northing = latitude on EPSG:4326 (§4.5);
-  // KML coordinate order is longitude,latitude[,altitude].
-  const lon = formatExportNumber(point.easting);
-  const lat = formatExportNumber(point.northing);
+  // KML coordinate order is longitude,latitude[,altitude] —
+  // converted coordinates arrive already in that axis order at
+  // declared 8-decimal precision (PS-09 §5.3).
+  const lon = convertedAxes?.[0] ?? formatExportNumber(point.easting);
+  const lat = convertedAxes?.[1] ?? formatExportNumber(point.northing);
   if (point.elevation === null) {
     lines.push(
       `<Point><altitudeMode>clampToGround</altitudeMode><coordinates>${lon},${lat}</coordinates></Point>`,
@@ -72,11 +97,18 @@ function placemark(point: SurveyPoint): string {
   return lines.join(LF);
 }
 
-function folder(name: string, points: SurveyPoint[]): string {
+function folder(
+  name: string,
+  points: SurveyPoint[],
+  axesByCode: Map<string, [string, string]> | null,
+  conversion?: ExportConversionContext,
+): string {
   return [
     "<Folder>",
     `<name>${name}</name>`,
-    ...points.map(placemark),
+    ...points.map((point) =>
+      placemark(point, axesByCode?.get(point.code), conversion),
+    ),
     "</Folder>",
   ].join(LF);
 }
@@ -99,20 +131,50 @@ export function serializeKmlExport(
   const points = selection.kind === "points" ? selection.points : [];
   const active = points.filter((p) => p.status === "active");
   const archived = points.filter((p) => p.status === "archived");
+  const conversion = resolveExportConversion(snapshot, parameters);
+  const axesByCode =
+    conversion.kind === "converted"
+      ? new Map(
+          convertExportPoints(points, conversion.context).converted.map(
+            (entry) => [
+              entry.point.code,
+              formatConvertedAxes(
+                entry.coordinate,
+                conversion.context.targetCrs,
+              ),
+            ],
+          ),
+        )
+      : null;
   const context =
-    `crs: ${snapshot.crs?.id ?? ""}; units: degrees (elevation metres); ` +
+    `crs: ${parameters.targetCrs ?? snapshot.crs?.id ?? ""}; units: degrees (elevation metres); ` +
     `datasetVersion: ${snapshot.datasetVersion}; kind: ${parameters.kind}; ` +
-    `recordCount: ${assessment.recordCount}`;
+    `recordCount: ${assessment.recordCount}` +
+    (conversion.kind === "converted"
+      ? `; ${conversionHeaderLine(conversion.context)}`
+      : "");
   const lines: string[] = [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<kml xmlns="http://www.opengis.net/kml/2.2">`,
     "<Document>",
     `<name>${xmlEscape(snapshot.datasetName)}</name>`,
     `<description>${xmlEscape(context)}</description>`,
-    folder("Active", active),
+    folder(
+      "Active",
+      active,
+      axesByCode,
+      conversion.kind === "converted" ? conversion.context : undefined,
+    ),
   ];
   if (parameters.includeArchived) {
-    lines.push(folder("Archived", archived));
+    lines.push(
+      folder(
+        "Archived",
+        archived,
+        axesByCode,
+        conversion.kind === "converted" ? conversion.context : undefined,
+      ),
+    );
   }
   lines.push("</Document>", "</kml>");
   return {

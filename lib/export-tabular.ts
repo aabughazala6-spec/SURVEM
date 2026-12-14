@@ -25,6 +25,12 @@ import {
 } from "./export-shared";
 import { requireExportable } from "./export-assess";
 import {
+  conversionHeaderLine,
+  convertExportPoints,
+  formatConvertedAxes,
+  resolveExportConversion,
+} from "./export-convert";
+import {
   formatExportNumber,
   formatExportTimestamp,
   sanitizeTabularText,
@@ -63,11 +69,17 @@ function num(value: number | undefined | null): string {
     : formatExportNumber(value);
 }
 
-function pointRow(point: SurveyPoint, datasetCrs: string | null): string[] {
+function pointRow(
+  point: SurveyPoint,
+  datasetCrs: string | null,
+  convertedAxes?: [string, string],
+): string[] {
   return [
     txt(point.code),
-    formatExportNumber(point.easting),
-    formatExportNumber(point.northing),
+    // Converted coordinates at declared §5.3 precision
+    // (PS-09); stored coordinates at full precision (D-70).
+    convertedAxes?.[0] ?? formatExportNumber(point.easting),
+    convertedAxes?.[1] ?? formatExportNumber(point.northing),
     num(point.elevation),
     txt(point.heightKind),
     txt(point.description ?? ""),
@@ -267,15 +279,40 @@ function qaIssueRow(runName: string, issue: QaIssue): string[] {
 function tableFor(
   snapshot: ExportSnapshot,
   selection: ExportSelection,
+  parameters: ExportParameters,
 ): { header: string[]; rows: string[][] } {
   switch (selection.kind) {
-    case "points":
+    case "points": {
+      const conversion = resolveExportConversion(snapshot, parameters);
+      if (conversion.kind === "converted") {
+        const batch = convertExportPoints(
+          selection.points,
+          conversion.context,
+        );
+        const axesByCode = new Map(
+          batch.converted.map((entry) => [
+            entry.point.code,
+            formatConvertedAxes(entry.coordinate, conversion.context.targetCrs),
+          ]),
+        );
+        return {
+          header: [...EXPORT_POINT_COLUMNS],
+          rows: selection.points.map((point) =>
+            pointRow(
+              point,
+              conversion.context.targetCrs,
+              axesByCode.get(point.code),
+            ),
+          ),
+        };
+      }
       return {
         header: [...EXPORT_POINT_COLUMNS],
         rows: selection.points.map((point) =>
           pointRow(point, snapshot.crs?.id ?? null),
         ),
       };
+    }
     case "observations":
       return observationTable(selection.observations);
     case "traverse-runs":
@@ -314,24 +351,51 @@ export function serializeTabularExport(
     );
   }
   const { assessment, selection } = requireExportable(snapshot, parameters);
+  const conversion = resolveExportConversion(snapshot, parameters);
   let content: string;
   if (parameters.format === "xyz") {
     // Points only, no header, no BOM (§5.2); elevation presence and
-    // whitespace-free codes were proven by the assessment.
+    // whitespace-free codes were proven by the assessment. XYZ
+    // has no header to carry conversion context (§4.3) — the
+    // stored export record carries it; coordinates convert at
+    // declared precision.
     const points = selection.kind === "points" ? selection.points : [];
+    const axesByCode =
+      conversion.kind === "converted"
+        ? new Map(
+            convertExportPoints(points, conversion.context).converted.map(
+              (entry) => [
+                entry.point.code,
+                formatConvertedAxes(
+                  entry.coordinate,
+                  conversion.context.targetCrs,
+                ),
+              ],
+            ),
+          )
+        : null;
     content = points
-      .map(
-        (point) =>
-          `${point.code} ${formatExportNumber(point.easting)} ${formatExportNumber(point.northing)} ${formatExportNumber(point.elevation ?? 0)}${CRLF}`,
-      )
+      .map((point) => {
+        const axes = axesByCode?.get(point.code);
+        const first = axes?.[0] ?? formatExportNumber(point.easting);
+        const second = axes?.[1] ?? formatExportNumber(point.northing);
+        return `${point.code} ${first} ${second} ${formatExportNumber(point.elevation ?? 0)}${CRLF}`;
+      })
       .join("");
   } else {
     const delimiter = parameters.format === "csv" ? "," : "\t";
-    const { header, rows } = tableFor(snapshot, selection);
+    const { header, rows } = tableFor(snapshot, selection, parameters);
     const lines = [header, ...rows].map((row) =>
       row.map((cell) => tabularCell(cell, delimiter)).join(delimiter),
     );
-    content = `${BOM}${lines.join(CRLF)}${CRLF}`;
+    // Converted files declare their conversion in a leading
+    // comment line (§4.3); the import parser skips leading
+    // `#` lines, so a converted CSV re-imports cleanly.
+    const headerComment =
+      conversion.kind === "converted"
+        ? `# SURVEM ${conversionHeaderLine(conversion.context)}${CRLF}`
+        : "";
+    content = `${BOM}${headerComment}${lines.join(CRLF)}${CRLF}`;
   }
   return {
     content,

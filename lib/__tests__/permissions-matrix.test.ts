@@ -116,6 +116,7 @@ describe("the §6.3 matrix as data", () => {
       // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map
       // is a read surface — any assigned member, Field included.
       viewMap: ["admin", "engineer", "field"],
+      viewConverted: ["admin", "engineer", "field"],
     });
   });
 });

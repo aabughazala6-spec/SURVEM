@@ -60,7 +60,8 @@ export type PermissionOperation =
   | "viewQaRun"
   | "exportDataset"
   | "viewExport"
-  | "viewMap";
+  | "viewMap"
+  | "viewConverted";
 
 /**
  * The approved §6.3 matrix (decision D-04, 2026-12-03), as data,
@@ -149,6 +150,15 @@ export const PERMISSION_MATRIX: Record<
   // included. The row name is the §6.5 operation name itself:
   // `viewMap` (snapshot load + freshness check).
   viewMap: ["admin", "engineer", "field"],
+  // PS-09 §6.5 extension (decided 2026-12-14, D-102): converted
+  // readout is a read surface over data every member already
+  // sees and nothing leaves the system from it, so it follows
+  // the read rule (D-60/D-31/D-85), Field included. Converted
+  // EXPORT stays on the existing `exportDataset` row
+  // (admin/engineer, D-72) — data leaving the system — and the
+  // Egypt 1907 block (D-99) sits above every role, Admin
+  // included; it is an engineering block, not a permission.
+  viewConverted: ["admin", "engineer", "field"],
 };
 
 /**

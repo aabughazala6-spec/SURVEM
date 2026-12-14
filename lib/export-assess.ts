@@ -28,6 +28,11 @@ import {
   type ExportSelection,
 } from "./export-shared";
 import {
+  EXPORT_CONVERSION_BLOCKED_MESSAGE,
+  conversionFailureProblems,
+  resolveExportConversion,
+} from "./export-convert";
+import {
   ExportError,
   type ExportAssessment,
   type ExportParameters,
@@ -46,13 +51,32 @@ function eligibilityProblems(
 ): ExportProblem[] {
   const problems: ExportProblem[] = [];
   const crs = snapshot.crs;
-  if (parameters.format === "kml" && crs?.id !== "EPSG:4326") {
+  // Converted export (PS-09 D-95/D-99): the Egypt 1907 block
+  // and the undeclared-source refusal are eligibility, judged
+  // before representability detail.
+  const conversion = resolveExportConversion(snapshot, parameters);
+  if (conversion.kind === "blocked") {
+    problems.push({
+      code: "export-conversion-blocked",
+      message: EXPORT_CONVERSION_BLOCKED_MESSAGE,
+    });
+    return problems;
+  }
+  if (conversion.kind === "undeclared-source") {
+    problems.push({
+      code: "export-crs-ineligible",
+      message: `converted export to ${conversion.targetCrs} requires a declared dataset CRS; this dataset has no declared CRS and no CRS is guessed from coordinate magnitude`,
+    });
+    return problems;
+  }
+  const effectiveCrs = parameters.targetCrs ?? crs?.id;
+  if (parameters.format === "kml" && effectiveCrs !== "EPSG:4326") {
     problems.push({
       code: "export-crs-ineligible",
       message:
         crs === null
-          ? "KML export requires a declared WGS84 geographic CRS (EPSG:4326); this dataset has no declared CRS and export never converts coordinates"
-          : `KML export requires WGS84 geographic coordinates (EPSG:4326); this dataset is ${crs.id} and export never converts coordinates`,
+          ? "KML export requires WGS84 geographic coordinates (EPSG:4326); this dataset has no declared CRS, so there is nothing to convert from"
+          : `KML export requires WGS84 geographic coordinates (EPSG:4326); this dataset is ${crs.id} — choose target CRS EPSG:4326 for an explicit converted export`,
     });
   }
   if (
@@ -125,11 +149,16 @@ function pointProblems(
       if (/\s/.test(point.code)) xyzSpaceCode.push(point.code);
     }
     if (parameters.format === "kml") {
+      // Range is judged on the coordinates the file will carry:
+      // stored values when unconverted; converted values are
+      // in-range by engine validity (PS-09 §5.5) and their
+      // failures are conversion problems, not range problems.
       if (
-        point.easting < -180 ||
-        point.easting > 180 ||
-        point.northing < -90 ||
-        point.northing > 90
+        parameters.targetCrs === undefined &&
+        (point.easting < -180 ||
+          point.easting > 180 ||
+          point.northing < -90 ||
+          point.northing > 90)
       ) {
         kmlOutOfRange.push(point.code);
       }
@@ -211,7 +240,10 @@ function representabilityProblems(
   const specific = ((): ExportProblem[] => {
   switch (selection.kind) {
     case "points":
-      return pointProblems(selection.points, parameters);
+      return [
+        ...conversionFailureProblems(snapshot, selection.points, parameters),
+        ...pointProblems(selection.points, parameters),
+      ];
     case "observations": {
       const bad = selection.observations
         .filter(
@@ -321,11 +353,18 @@ function exportWarnings(
     parameters.format === "csv" ||
     parameters.format === "txt" ||
     parameters.format === "xyz";
-  if (tabular && snapshot.crs === null) {
+  if (tabular && snapshot.crs === null && parameters.targetCrs === undefined) {
     warnings.push({
       code: "undeclared-crs",
       message:
         "dataset CRS is undeclared; the file carries an empty crs context",
+    });
+  }
+  const conversion = resolveExportConversion(snapshot, parameters);
+  if (conversion.kind === "identity") {
+    warnings.push({
+      code: "conversion-identity",
+      message: `target CRS ${conversion.crs} is the dataset CRS — same system, no conversion; the file carries stored coordinates`,
     });
   }
   if (parameters.format === "dxf" && selection.kind === "points") {

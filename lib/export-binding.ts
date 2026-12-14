@@ -59,7 +59,8 @@ function parametersEqual(
     a.includeArchived === b.includeArchived &&
     a.includeLabels === b.includeLabels &&
     a.labelHeightM === b.labelHeightM &&
-    a.runId === b.runId
+    a.runId === b.runId &&
+    a.targetCrs === b.targetCrs
   );
 }
 

@@ -45,6 +45,7 @@ import { assessExport, serializeExport } from "./export";
 import {
   ExportError,
   type ExportAssessment,
+  type ExportConversionContext,
   type ExportParameters,
   type ExportRecord,
   type ExportSnapshot,
@@ -56,6 +57,10 @@ import {
   type ExportPreviewBinding,
 } from "./export-binding";
 import { exportFileName } from "./export-filename";
+import {
+  effectiveExportUnits,
+  resolveExportConversion,
+} from "./export-convert";
 import { normalizeExportParameters } from "./export-shared";
 import { resolveActingUserId } from "./permissions";
 import { orderQaIssues } from "./qa-issues";
@@ -81,8 +86,17 @@ export interface ExportPreview {
   datasetVersion: number;
   /** Dataset CRS id at snapshot time; null when undeclared. */
   crs: string | null;
-  /** Units the file would declare (§4.1): degrees only for KML. */
+  /** Units the file would declare (§4.1; target units when converting, PS-09). */
   units: "metres" | "degrees";
+  /**
+   * Conversion context the record would carry (PS-09 §4.3), or
+   * null when unconverted/identity/blocked. The preview shows
+   * source → target, parameter version, and validation status
+   * before anything is generated (FR-06).
+   */
+  conversion: ExportConversionContext | null;
+  /** True when target equals dataset CRS — declared no-conversion. */
+  conversionIdentity: boolean;
   /** Deterministic file name (D-76). */
   fileName: string;
   assessment: ExportAssessment;
@@ -303,6 +317,7 @@ async function previewExportImpl(
       fileSizeBytes: bytes.byteLength,
     };
   }
+  const conversion = resolveExportConversion(snapshot, parameters);
   return {
     ok: true,
     value: {
@@ -310,7 +325,10 @@ async function previewExportImpl(
       binding,
       datasetVersion: dataset.version,
       crs: dataset.crs?.id ?? null,
-      units: parameters.format === "kml" ? "degrees" : "metres",
+      units: effectiveExportUnits(snapshot, parameters),
+      conversion:
+        conversion.kind === "converted" ? conversion.context : null,
+      conversionIdentity: conversion.kind === "identity",
       fileName,
       assessment,
     },
@@ -384,12 +402,21 @@ async function generateExportImpl(
       return { ok: false, errors: [EXPORT_PREVIEW_STALE_MESSAGE] };
     }
   }
+  // Recorded conversion context (PS-09 §4.3): computed here
+  // from the snapshot + parameters that produced the file —
+  // never caller-supplied (normalization strips any supplied
+  // value). Blocked conversions never reach this line: the
+  // writer refused them by name above (FR-05).
+  const conversion = resolveExportConversion(snapshot, parameters);
   const record: ExportRecord = {
     id: crypto.randomUUID(),
     datasetId,
     format: parameters.format,
     kind: parameters.kind,
-    parameters,
+    parameters:
+      conversion.kind === "converted"
+        ? { ...parameters, conversion: conversion.context }
+        : parameters,
     datasetVersion: dataset.version,
     crs: dataset.crs?.id ?? null,
     fileName,

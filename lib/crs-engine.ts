@@ -74,6 +74,21 @@ function converterFor(source: CrsId, target: CrsId): Converter {
   return converter;
 }
 
+/**
+ * Stored point axes in their dataset CRS, named (D-100):
+ * geographic datasets store longitude in `easting` and
+ * latitude in `northing` (PS-02 model); this is the one place
+ * that mapping is named, so no call site re-derives it.
+ */
+export function pointCoordinate(
+  point: { easting: number; northing: number },
+  crs: CrsId,
+): CrsCoordinate {
+  return crs === "EPSG:4326"
+    ? { kind: "geographic", longitude: point.easting, latitude: point.northing }
+    : { kind: "projected", easting: point.easting, northing: point.northing };
+}
+
 /** Resolve a CRS id string or refuse by name (FR-09, §5.6). */
 export function requireCrsId(id: string): CrsId {
   if (!isCrsId(id)) {

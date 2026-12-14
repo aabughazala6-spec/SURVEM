@@ -125,13 +125,13 @@ describe("export acceptance — CRS eligibility end to end (AC-05)", () => {
       project.id,
       utm.id,
       "kml",
-      "KML export requires WGS84 geographic coordinates (EPSG:4326); this dataset is EPSG:32636 and export never converts coordinates",
+      "KML export requires WGS84 geographic coordinates (EPSG:4326); this dataset is EPSG:32636 — choose target CRS EPSG:4326 for an explicit converted export",
     );
     await expectRefused(
       project.id,
       undeclared.id,
       "kml",
-      "KML export requires a declared WGS84 geographic CRS (EPSG:4326); this dataset has no declared CRS and export never converts coordinates",
+      "KML export requires WGS84 geographic coordinates (EPSG:4326); this dataset has no declared CRS, so there is nothing to convert from",
     );
     await expectRefused(
       project.id,

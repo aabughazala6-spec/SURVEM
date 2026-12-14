@@ -20,6 +20,7 @@
  * skip or an invented value (D-68/D-75, invariant 9).
  */
 import type { CrsDescriptor, Observation, SurveyPoint } from "./types";
+import type { CrsId, CrsValidationStatus } from "./crs-types";
 import type { TraverseRun } from "./traverse-types";
 import type { QaIssue, QaRun } from "./qa-types";
 
@@ -76,6 +77,41 @@ export interface ExportParameters {
   includeLabels: boolean;
   /** DXF label text height in drawing units (metres). Default 1. */
   labelHeightM: number;
+  /**
+   * Converted-export target CRS (SURVEM-PS-09 §4.3, D-95):
+   * points kind only, KML/tabular only. Absent = export in the
+   * dataset CRS exactly as PS-07 (no conversion). A target
+   * equal to the dataset CRS is identity — declared, not a
+   * conversion (§5.3). A non-identity conversion touching
+   * Egypt 1907 is blocked before ground-truth validation
+   * (FR-05, D-99).
+   */
+  targetCrs?: CrsId;
+  /**
+   * Conversion context recorded with the export (PS-09 §4.3),
+   * filled by the application layer at generation from the
+   * parameters that actually produced the file. Absent on
+   * unconverted and identity exports. Callers never set this:
+   * a supplied value is overwritten by the computed context,
+   * so the record can never claim parameters that did not
+   * produce the file.
+   */
+  conversion?: ExportConversionContext;
+}
+
+/**
+ * Recorded conversion context (PS-09 §4.3): source, target,
+ * parameter-set version, validation status at generation, and
+ * the failed-point count (zero documented, never absent — a
+ * converted export with any failure is refused whole in the
+ * preview, D-103, so a stored record always carries 0).
+ */
+export interface ExportConversionContext {
+  sourceCrs: CrsId;
+  targetCrs: CrsId;
+  parameterSetVersion: string;
+  validationStatus: CrsValidationStatus;
+  failedCount: number;
 }
 
 /** Default parameters (§4.3). */
@@ -156,6 +192,7 @@ export const EXPORT_WARNING_CODES = [
   "kml-height-kind",
   "qa-issues-capped",
   "tabular-formula-sanitized",
+  "conversion-identity",
 ] as const;
 export type ExportWarningCode = (typeof EXPORT_WARNING_CODES)[number];
 
@@ -249,6 +286,8 @@ export const EXPORT_ERROR_CODES = [
   "export-crs-ineligible",
   "export-source-run-not-found",
   "export-unrepresentable",
+  "export-conversion-blocked",
+  "export-conversion-failed",
 ] as const;
 export type ExportErrorCode = (typeof EXPORT_ERROR_CODES)[number];
 

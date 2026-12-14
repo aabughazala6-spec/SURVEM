@@ -320,6 +320,15 @@ export function parseImportFile(
     );
   }
 
+  // Leading `#` comment lines are skipped (SURVEM-PS-09 §4.3):
+  // a converted CSV/TXT export declares its conversion context
+  // in a `# SURVEM converted export: ...` first line, and that
+  // file must re-import cleanly. Only lines before any data are
+  // comments — a `#` inside the data is data.
+  if (format !== "xyz") {
+    text = text.replace(/^(?:#[^\r\n]*(?:\r\n|\n|\r))+/,"");
+  }
+
   let scanned: ScannedRow[];
   let usedDelimiter: string | null = null;
   try {

@@ -1,0 +1,218 @@
+/**
+ * Converted-export pure helper — SURVEM-PS-09 P-04 (§4.3/§5.6,
+ * D-95/D-99/D-103, approved 2026-12-14).
+ *
+ * Resolves what a `targetCrs` choice means for one snapshot —
+ * no conversion, identity, a real conversion, or the Egypt
+ * 1907 ground-truth block — and converts the selected points
+ * through the pure CRS engine. The assessment, the writers,
+ * and the application layer all resolve through here, so the
+ * preview, the file, and the stored record can never disagree
+ * about whether a conversion happened or under which
+ * parameters (FR-06).
+ *
+ * The block (FR-05, D-99): a non-identity conversion touching
+ * EPSG:22992 is refused in the preview — no file, no record,
+ * no override, Admin included — until owner ground-truth
+ * validation (§5.4) is approved. That has NOT happened: no
+ * control points have been supplied, so the block is live.
+ * Converted coordinates are written at the declared §5.3
+ * precision (projected 3 decimals, geographic 8); unconverted
+ * exports keep PS-07 full precision (D-70) untouched.
+ */
+import {
+  CRS_DEFINITIONS,
+  CRS_PARAMETER_SET_VERSION,
+  crsValidationStatus,
+  formatCrsValue,
+  isConvertedExportBlocked,
+} from "./crs-definitions";
+import { convertBatch, pointCoordinate } from "./crs-engine";
+import type { CrsCoordinate, CrsId } from "./crs-types";
+import type {
+  ExportConversionContext,
+  ExportParameters,
+  ExportProblem,
+  ExportSnapshot,
+} from "./export-types";
+import type { SurveyPoint } from "./types";
+
+/** What a target-CRS choice resolves to for one snapshot. */
+export type ExportConversionResolution =
+  | { kind: "none" }
+  | { kind: "identity"; crs: CrsId }
+  | { kind: "converted"; context: ExportConversionContext }
+  | { kind: "blocked"; sourceCrs: CrsId; targetCrs: CrsId }
+  | { kind: "undeclared-source"; targetCrs: CrsId };
+
+/** Named block message (FR-05) — shown in preview and refusal. */
+export const EXPORT_CONVERSION_BLOCKED_MESSAGE =
+  "Egypt 1907 parameters are not ground-truth validated — " +
+  "converted export touching EPSG:22992 is blocked for every " +
+  "role until owner ground-truth validation is approved (D-99); " +
+  "converted readout remains available with a permanent warning";
+
+/**
+ * Resolve the conversion for a snapshot + parameters. Pure and
+ * total: every combination lands in exactly one declared kind.
+ */
+export function resolveExportConversion(
+  snapshot: ExportSnapshot,
+  parameters: ExportParameters,
+): ExportConversionResolution {
+  const target = parameters.targetCrs;
+  if (target === undefined) return { kind: "none" };
+  if (snapshot.crs === null) {
+    return { kind: "undeclared-source", targetCrs: target };
+  }
+  const source = snapshot.crs.id as CrsId;
+  if (source === target) return { kind: "identity", crs: target };
+  if (isConvertedExportBlocked(source, target)) {
+    return { kind: "blocked", sourceCrs: source, targetCrs: target };
+  }
+  return {
+    kind: "converted",
+    context: {
+      sourceCrs: source,
+      targetCrs: target,
+      parameterSetVersion: CRS_PARAMETER_SET_VERSION,
+      validationStatus: crsValidationStatus(source, target),
+      failedCount: 0,
+    },
+  };
+}
+
+/** Effective CRS of the file content (target when converting). */
+export function effectiveExportCrs(
+  snapshot: ExportSnapshot,
+  parameters: ExportParameters,
+): string | null {
+  return parameters.targetCrs ?? snapshot.crs?.id ?? null;
+}
+
+/** Units the file declares: target units when converting. */
+export function effectiveExportUnits(
+  snapshot: ExportSnapshot,
+  parameters: ExportParameters,
+): "metres" | "degrees" {
+  if (parameters.format === "kml") return "degrees";
+  const target = parameters.targetCrs;
+  if (target !== undefined && snapshot.crs !== null) {
+    return CRS_DEFINITIONS[target].units;
+  }
+  return "metres";
+}
+
+/** One point with its converted coordinate (original untouched). */
+export interface ConvertedExportPoint {
+  point: SurveyPoint;
+  coordinate: CrsCoordinate;
+}
+
+/** Batch outcome for the selected points (§5.6, D-103). */
+export interface ConvertedExportBatch {
+  converted: ConvertedExportPoint[];
+  failures: { code: string; message: string }[];
+}
+
+/**
+ * Convert the selected points. Only called for a `converted`
+ * resolution; failures are declared by code and count — the
+ * assessment refuses the whole export when any exist (D-103:
+ * a departing file is complete or it does not exist).
+ */
+export function convertExportPoints(
+  points: readonly SurveyPoint[],
+  context: ExportConversionContext,
+): ConvertedExportBatch {
+  const batch = convertBatch(
+    points.map((point) => ({
+      code: point.code,
+      coordinate: pointCoordinate(point, context.sourceCrs),
+    })),
+    context.sourceCrs,
+    context.targetCrs,
+  );
+  const byCode = new Map(points.map((point) => [point.code, point]));
+  return {
+    converted: batch.successes.flatMap((success) => {
+      const point = byCode.get(success.code);
+      return point === undefined
+        ? []
+        : [{ point, coordinate: success.coordinate }];
+    }),
+    failures: batch.failures.map((failure) => ({
+      code: failure.code,
+      message: failure.message,
+    })),
+  };
+}
+
+/**
+ * Converted coordinate as file text at declared precision
+ * (§5.3): [first axis, second axis] — easting/northing
+ * projected, longitude/latitude geographic.
+ */
+export function formatConvertedAxes(
+  coordinate: CrsCoordinate,
+  targetCrs: CrsId,
+): [string, string] {
+  const units = CRS_DEFINITIONS[targetCrs].units;
+  return coordinate.kind === "geographic"
+    ? [
+        formatCrsValue(coordinate.longitude, units),
+        formatCrsValue(coordinate.latitude, units),
+      ]
+    : [
+        formatCrsValue(coordinate.easting, units),
+        formatCrsValue(coordinate.northing, units),
+      ];
+}
+
+/**
+ * Conversion context line carried in the file header (§4.3):
+ * whoever receives the file outside the system can see it was
+ * converted, from where to where, under which parameters.
+ */
+export function conversionHeaderLine(
+  context: ExportConversionContext,
+): string {
+  const units = CRS_DEFINITIONS[context.targetCrs].units;
+  return (
+    `converted export: sourceCrs=${context.sourceCrs}; ` +
+    `targetCrs=${context.targetCrs}; units=${units}; ` +
+    `parameterSetVersion=${context.parameterSetVersion}; ` +
+    `validationStatus=${context.validationStatus}; ` +
+    `elevation as recorded in metres, not converted`
+  );
+}
+
+/**
+ * Assessment half of D-103: conversion failures as a named
+ * preview problem (count + first codes), or none.
+ */
+export function conversionFailureProblems(
+  snapshot: ExportSnapshot,
+  points: SurveyPoint[],
+  parameters: ExportParameters,
+): ExportProblem[] {
+  const conversion = resolveExportConversion(snapshot, parameters);
+  if (conversion.kind !== "converted") return [];
+  const batch = convertExportPoints(points, conversion.context);
+  if (batch.failures.length === 0) return [];
+  // D-103: one failed point refuses the whole converted
+  // export, declared by count and first codes — a departing
+  // file is complete or it does not exist.
+  return [
+    {
+      code: "export-conversion-failed",
+      message: `points that cannot be converted from ${conversion.context.sourceCrs} to ${conversion.context.targetCrs}: ${batch.failures.length} record(s), first: ${batch.failures
+        .slice(0, 3)
+        .map((failure) => failure.code)
+        .join(", ")} — ${batch.failures[0]?.message ?? ""}`,
+      count: batch.failures.length,
+      examples: batch.failures.slice(0, 3).map((failure) => failure.code),
+    },
+  ];
+}
+

@@ -20,6 +20,7 @@ import {
   compareText,
   stableStringify,
 } from "./export-format";
+import { isCrsId } from "./crs-types";
 import {
   DEFAULT_EXPORT_PARAMETERS,
   EXPORT_FORMATS,
@@ -164,8 +165,13 @@ export function normalizeExportParameters(
   const archivedApplies =
     parameters.kind === "points" || parameters.kind === "observations";
   const labelsApply = parameters.format === "dxf";
+  // The recorded conversion context (PS-09 §4.3) is computed by
+  // the application layer from the file actually produced; a
+  // caller-supplied value never survives normalization, so a
+  // record cannot claim parameters that did not produce it.
+  const { conversion: _supplied, ...rest } = parameters;
   return {
-    ...parameters,
+    ...rest,
     includeArchived: archivedApplies ? parameters.includeArchived : false,
     includeLabels: labelsApply
       ? parameters.includeLabels
@@ -215,6 +221,31 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
       code: "invalid-export-combination",
       message: `${format.toUpperCase()} export carries points only; ${kind} exports tabular (CSV/TXT) only`,
     });
+  }
+  // Converted export (PS-09 D-95): points only, KML/tabular
+  // only. DXF stays in the dataset CRS and non-point kinds
+  // carry no coordinates to convert — an explicit target there
+  // is a named invalid combination, never silently dropped.
+  if (parameters.targetCrs !== undefined) {
+    if (!isCrsId(parameters.targetCrs)) {
+      problems.push({
+        code: "invalid-export-parameter",
+        message: `unknown target CRS "${String(parameters.targetCrs)}" — the catalog is EPSG:4326, EPSG:32636, EPSG:22992`,
+      });
+    }
+    if (kind !== "points") {
+      problems.push({
+        code: "invalid-export-combination",
+        message: `converted export carries points only; ${kind} has no coordinates to convert`,
+      });
+    }
+    if (format === "dxf") {
+      problems.push({
+        code: "invalid-export-combination",
+        message:
+          "DXF export stays in the dataset CRS; choose KML or tabular (CSV/TXT/XYZ) for a converted export",
+      });
+    }
   }
   const runKind =
     kind === "traverse-runs" || kind === "qa-runs" || kind === "qa-issues";
@@ -287,7 +318,7 @@ export function contentBoundTextCells(
             point.heightKind,
             point.origin,
             point.status,
-            snapshot.crs?.id,
+            parameters.targetCrs ?? snapshot.crs?.id,
           );
         }
       }
