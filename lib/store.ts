@@ -81,6 +81,7 @@ import type { PointsState } from "./points-store";
 import type { TraverseState } from "./traverse-store";
 import { getProjectById, listProjects } from "./projects";
 import type { QaState } from "./qa-store";
+import type { SyncState } from "./sync-store";
 import {
   createFeatureSlices,
   initialFeatureData,
@@ -106,7 +107,8 @@ export interface SurvemState
     QaState,
     ExportState,
     MapState,
-    CrsState {
+    CrsState,
+    SyncState {
   /** Load all projects into `projects`. */
   loadProjects: () => Promise<void>;
   /**

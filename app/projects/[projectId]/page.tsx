@@ -19,7 +19,9 @@
 
 import Link from "next/link";
 import { use, useEffect, useState, type FormEvent } from "react";
+import AuditPanel from "../../../components/AuditPanel";
 import DatasetSwitcher from "../../../components/DatasetSwitcher";
+import SyncPanel from "../../../components/SyncPanel";
 import { listDatasets } from "../../../lib/datasets";
 import {
   archiveProject,
@@ -332,6 +334,10 @@ export default function ProjectOverviewPage({
           </Link>
         </p>
       </section>
+
+      <SyncPanel />
+
+      <AuditPanel />
 
       <ProjectEditForm
         project={project}

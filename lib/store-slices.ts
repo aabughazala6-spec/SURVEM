@@ -36,6 +36,7 @@ import {
   initialQaData,
 } from "./qa-store";
 import type { SurvemState } from "./store";
+import { createSyncState, initialSyncData } from "./sync-store";
 import {
   createTraverseState,
   initialTraverseData,
@@ -52,6 +53,7 @@ export function initialFeatureData() {
     ...initialExportData(),
     ...initialMapData(),
     ...initialCrsData(),
+    ...initialSyncData(),
   };
 }
 
@@ -73,5 +75,6 @@ export function createFeatureSlices(
     ...createExportState(dbInstance, set, get),
     ...createMapState(dbInstance, set, get),
     ...createCrsState(dbInstance, set, get),
+    ...createSyncState(dbInstance, set, get),
   };
 }

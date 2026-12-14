@@ -1,0 +1,445 @@
+/**
+ * Push batch execution — SURVEM-PS-10 P-05 (§5.2, §5.8, FR-03/FR-10/
+ * FR-11, decisions D-109/D-110/D-119/D-120).
+ *
+ * Executes a planner-built push plan against the injected
+ * cloud client, in foreign-key order, in batches of 500, with
+ * progress and cancellation between batches. The rules that
+ * make this more than an upsert loop, each declared in the
+ * report rather than silently absorbed:
+ *
+ * - Outbox intents clear ONLY after cloud confirmation; a
+ *   failed batch marks its intents with the named refusal and
+ *   stops the project push (§5.8), leaving the rest pending
+ *   for a resumable retry. Re-pushing a record the cloud
+ *   already holds identically is confirmed without a rewrite
+ *   (idempotent resume, FR-03).
+ * - Insert vs update is decided from the pre-push snapshot:
+ *   cloud insert policies require created_by/actor =
+ *   auth.uid(), so a record created by another user can only
+ *   be first-pushed by its creator. Such records (and audit
+ *   rows of another actor) are HELD with that reason, never
+ *   sent to fail and never dropped. Existing cloud records
+ *   update normally whoever created them.
+ * - Archived sequencing (FR-11): records created before an
+ *   archive must not silently fail against the cloud freeze.
+ *   A locally archived project/dataset whose children are
+ *   still pending pushes its children first and its archived
+ *   state LAST. The mirror case — archived in the cloud with
+ *   pending local child writes and still archived locally —
+ *   is a named hold, because unarchiving someone else's
+ *   freeze to sneak writes in is exactly what F-03 forbids.
+ *   Exports and audit rows are exempt from the freeze (D-71,
+ *   append-only accountability) and still push.
+ * - Project creation is RPC-only (§5.2, F-R1/F-R3); membership
+ *   identity is (project, user), so a membership the RPC
+ *   created cloud-side is updated by its cloud id and the
+ *   local row adopts that id. A membership-delete for a
+ *   membership that never reached the cloud is a declared
+ *   no-op.
+ * - Project/membership writes are admin-only cloud-side; an
+ *   engineer pushing a project with such intents pending sees
+ *   them held by name while their data records still push.
+ */
+
+import type { SurvemDb } from "./db";
+import { LOCAL_USER_ID } from "./local-user";
+import { describeCloudError, type SyncCloudClient } from "./sync-client";
+import { toCloudRecord, type CloudRow } from "./sync-convert";
+import { cloudRowsById, type CloudProjectSnapshot } from "./sync-fetch";
+import {
+  clearIntents,
+  cloudRowsEqual,
+  localRecordsByEntity,
+  markAuditSynced,
+  markIntentsFailed,
+  type LocalProjectData,
+} from "./sync-local";
+import type { PushBatch, PushPlanItem, SyncPlan } from "./sync-planner";
+import type { SyncReport, SyncRunOptions } from "./sync-report";
+import {
+  SYNC_CLOUD_TABLES,
+  SyncError,
+  type AuditEntry,
+  type LocalSyncRecord,
+  type SyncEntity,
+} from "./sync-types";
+import type { ProjectRole } from "./types";
+
+export interface PushContext {
+  dbInstance: SurvemDb;
+  client: SyncCloudClient;
+  projectId: string;
+  actorId: string;
+  role: ProjectRole;
+  local: LocalProjectData;
+  cloud: CloudProjectSnapshot;
+  plan: SyncPlan;
+  report: SyncReport;
+  options: SyncRunOptions;
+  stamp: number;
+}
+
+const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
+  "points",
+  "observations",
+  "imports",
+  "traverses",
+  "qaRuns",
+  "exports",
+]);
+
+const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
+  "exports",
+  "auditLog",
+]);
+
+interface DeferredArchive {
+  entity: "projects" | "datasets";
+  item: PushPlanItem;
+}
+
+// Split from lib/sync-push.ts by the 500-line rule (P-05):
+// generic entity batches + audit flush.
+
+export interface GenericHelpers {
+  localByEntity: Record<SyncEntity, Map<string, LocalSyncRecord>>;
+  cloudByEntity: Map<SyncEntity, Map<string, CloudRow>>;
+  projectFreezeActive: boolean;
+  freezeChildren: Map<string, number>;
+  deferred: DeferredArchive[];
+  datasetFreezeHeld: Set<string>;
+  hold: (entity: SyncEntity, item: PushPlanItem, reason: string) => void;
+  failBatch: (
+    entity: SyncEntity,
+    items: PushPlanItem[],
+    message: string,
+  ) => Promise<{ stopped: boolean }>;
+  cancelled: () => boolean;
+  advance: (count: number) => void;
+}
+
+export async function pushGenericBatch(
+  ctx: PushContext,
+  batch: PushBatch,
+  helpers: GenericHelpers,
+): Promise<{ stopped: boolean }> {
+  const { report } = ctx;
+  const entity = batch.entity;
+  const table = SYNC_CLOUD_TABLES[entity];
+  const inserts: { item: PushPlanItem; row: CloudRow }[] = [];
+  const updates: { item: PushPlanItem; row: CloudRow; cloudId: string }[] =
+    [];
+
+  for (const item of batch.items) {
+    const record = helpers.localByEntity[entity]?.get(item.recordId);
+    if (record === undefined) {
+      helpers.hold(
+        entity,
+        item,
+        "local record is missing — intent kept, nothing sent",
+      );
+      continue;
+    }
+    if (entity === "memberships" && ctx.role !== "admin") {
+      helpers.hold(
+        entity,
+        item,
+        "membership changes require an admin to push (cloud memberships policy)",
+      );
+      continue;
+    }
+    const membership = record as { userId?: string };
+    if (entity === "memberships" && membership.userId === LOCAL_USER_ID) {
+      helpers.hold(
+        entity,
+        item,
+        "local-user membership cannot sync — adopt the project first (D-112)",
+      );
+      continue;
+    }
+    // Archived freezes (FR-11), exports/audit exempt.
+    if (!FREEZE_EXEMPT.has(entity) && entity !== "memberships") {
+      if (helpers.projectFreezeActive) {
+        helpers.hold(
+          entity,
+          item,
+          "project is archived in the cloud — child writes are frozen and refused by name (FR-11); unarchive locally and sync as admin to lift it",
+        );
+        continue;
+      }
+      if (
+        item.datasetId !== undefined &&
+        entity !== "datasets" &&
+        helpers.datasetFreezeHeld.has(item.datasetId)
+      ) {
+        helpers.hold(
+          entity,
+          item,
+          "dataset is archived in the cloud — child writes are frozen and refused by name (FR-11)",
+        );
+        continue;
+      }
+    }
+    if (entity === "datasets") {
+      const dataset = record as { status: string; ownerId: string };
+      const cloudDataset = helpers.cloudByEntity
+        .get("datasets")
+        ?.get(item.recordId);
+      if (dataset.ownerId === LOCAL_USER_ID) {
+        helpers.hold(
+          entity,
+          item,
+          "dataset owner is still local-user — adopt the project first (D-112)",
+        );
+        continue;
+      }
+      if (
+        cloudDataset?.status === "archived" &&
+        dataset.status === "archived" &&
+        (helpers.freezeChildren.get(item.recordId) ?? 0) > 0
+      ) {
+        helpers.datasetFreezeHeld.add(item.recordId);
+      }
+    }
+    if (entity === "auditLog") {
+      const entry = record as AuditEntry;
+      if (entry.localOnly === true || entry.actorId === LOCAL_USER_ID) {
+        helpers.hold(
+          entity,
+          item,
+          "pre-adoption audit row stays local-only (D-114) — never pushed under another actor",
+        );
+        continue;
+      }
+      if (entry.actorId !== ctx.actorId) {
+        helpers.hold(
+          entity,
+          item,
+          `audit row actor is ${entry.actorId}; cloud policy requires actor = the signed-in user, so only its author can push it`,
+        );
+        continue;
+      }
+    }
+
+    let row: CloudRow;
+    try {
+      row = toCloudRecord(entity, record);
+    } catch (caught) {
+      const message =
+        caught instanceof SyncError
+          ? caught.message
+          : `sync push ${entity} record ${item.recordId}: local record cannot be serialized`;
+      report.errors.push(message);
+      helpers.hold(entity, item, message);
+      continue;
+    }
+
+    // Membership identity is (project, user), not the row id.
+    if (entity === "memberships") {
+      const cloudMember = ctx.cloud.memberships.find(
+        (candidate) => String(candidate.user_id) === membership.userId,
+      );
+      if (cloudMember !== undefined) {
+        if (String(cloudMember.id) !== item.recordId) {
+          // Adopt the cloud membership id locally (the RPC
+          // generated it) so one row identity survives.
+          await ctx.dbInstance.transaction(
+            "rw",
+            ctx.dbInstance.memberships,
+            async () => {
+              await ctx.dbInstance.memberships.delete(item.recordId);
+              await ctx.dbInstance.memberships.put({
+                ...(record as object),
+                id: String(cloudMember.id),
+              } as never);
+            },
+          );
+        }
+        if (String(cloudMember.role) === String(row.role)) {
+          await clearIntents(ctx.dbInstance, item.outboxIds);
+          report.pushed.memberships += 1;
+          helpers.advance(1);
+        } else {
+          updates.push({
+            item,
+            row: { role: row.role, updated_at: row.updated_at },
+            cloudId: String(cloudMember.id),
+          });
+        }
+        continue;
+      }
+      inserts.push({ item, row });
+      continue;
+    }
+
+    const existing = helpers.cloudByEntity.get(entity)?.get(item.recordId);
+    if (existing !== undefined && cloudRowsEqual(row, existing)) {
+      await clearIntents(ctx.dbInstance, item.outboxIds);
+      if (entity === "auditLog") {
+        await markAuditSynced(ctx.dbInstance, [item.recordId], ctx.stamp);
+      }
+      report.pushed[entity] += 1;
+      helpers.advance(1);
+      continue;
+    }
+    if (existing === undefined && CREATOR_GATED.has(entity)) {
+      const createdBy = (record as { createdBy?: string }).createdBy;
+      if (createdBy !== ctx.actorId) {
+        helpers.hold(
+          entity,
+          item,
+          createdBy === LOCAL_USER_ID
+            ? "record was created by local-user — adopt the project first (D-112)"
+            : `record was created by ${createdBy ?? "another user"}; cloud insert policy requires created_by = the signed-in user, so only its creator can first-push it`,
+        );
+        continue;
+      }
+    }
+    if (entity === "datasets") {
+      const dataset = record as { status: string };
+      const cloudDataset = existing;
+      if (
+        dataset.status === "archived" &&
+        cloudDataset?.status !== "archived" &&
+        (helpers.freezeChildren.get(item.recordId) ?? 0) > 0 &&
+        !helpers.datasetFreezeHeld.has(item.recordId)
+      ) {
+        // Push the dataset active now; archive lands last.
+        row = { ...row, status: "active" };
+        helpers.deferred.push({ entity: "datasets", item });
+        if (existing === undefined) inserts.push({ item, row });
+        else updates.push({ item, row, cloudId: item.recordId });
+        continue;
+      }
+    }
+    if (existing === undefined) inserts.push({ item, row });
+    else updates.push({ item, row, cloudId: item.recordId });
+  }
+
+  if (inserts.length > 0) {
+    if (helpers.cancelled()) return { stopped: true };
+    const result = await ctx.client.upsertRows(
+      table,
+      inserts.map((entry) => entry.row),
+      entity === "auditLog" ? { ignoreDuplicates: true } : undefined,
+    );
+    if (!result.ok) {
+      return helpers.failBatch(
+        entity,
+        inserts.map((entry) => entry.item),
+        describeCloudError(
+          "push",
+          entity,
+          inserts[0]?.item.recordId,
+          result.error,
+        ),
+      );
+    }
+    // Deferred-archive dataset intents clear only at the end.
+    const deferredIds = new Set(
+      helpers.deferred.map((entry) => entry.item.recordId),
+    );
+    const settled = inserts.filter(
+      (entry) => !deferredIds.has(entry.item.recordId),
+    );
+    await clearIntents(
+      ctx.dbInstance,
+      settled.flatMap((entry) => entry.item.outboxIds),
+    );
+    if (entity === "auditLog") {
+      await markAuditSynced(
+        ctx.dbInstance,
+        inserts.map((entry) => entry.item.recordId),
+        ctx.stamp,
+      );
+    }
+    report.pushed[entity] += settled.length;
+    helpers.advance(settled.length);
+  }
+
+  for (const update of updates) {
+    if (helpers.cancelled()) return { stopped: true };
+    const result = await ctx.client.updateRow(
+      table,
+      update.cloudId,
+      update.row,
+    );
+    if (!result.ok) {
+      return helpers.failBatch(
+        entity,
+        [update.item],
+        describeCloudError("push", entity, update.item.recordId, result.error),
+      );
+    }
+    if (result.value === 0) {
+      return helpers.failBatch(
+        entity,
+        [update.item],
+        `sync push ${entity} record ${update.item.recordId}: refused by cloud row-level security (membership, role, or archived freeze — FR-10/FR-11)`,
+      );
+    }
+    const isDeferred = helpers.deferred.some(
+      (entry) => entry.item.recordId === update.item.recordId,
+    );
+    if (!isDeferred) {
+      await clearIntents(ctx.dbInstance, update.item.outboxIds);
+      report.pushed[entity] += 1;
+      helpers.advance(1);
+    }
+  }
+  return { stopped: false };
+}
+
+/**
+ * Push specific own audit rows (the sync run's own audit row,
+ * written after the main push so it can truthfully carry the
+ * outcome). Only rows authored by the actor move; anything
+ * else stays pending and declared by the main plan.
+ */
+export async function flushOwnAuditRows(
+  dbInstance: SurvemDb,
+  client: SyncCloudClient,
+  auditIds: readonly string[],
+  actorId: string,
+  stamp: number,
+  report: SyncReport,
+): Promise<void> {
+  if (auditIds.length === 0) return;
+  const rows = await dbInstance.auditLog.bulkGet([...auditIds]);
+  const own = rows.filter(
+    (row): row is AuditEntry =>
+      row !== undefined &&
+      row.actorId === actorId &&
+      row.localOnly !== true,
+  );
+  if (own.length === 0) return;
+  const result = await client.upsertRows(
+    SYNC_CLOUD_TABLES.auditLog,
+    own.map((row) => toCloudRecord("auditLog", row)),
+    { ignoreDuplicates: true },
+  );
+  if (!result.ok) {
+    report.errors.push(
+      describeCloudError("push", "auditLog", own[0]?.id, result.error),
+    );
+    return;
+  }
+  const intents = await dbInstance.syncOutbox
+    .where("entity")
+    .equals("auditLog")
+    .toArray();
+  await clearIntents(
+    dbInstance,
+    intents
+      .filter((entry) => auditIds.includes(entry.recordId))
+      .map((entry) => entry.id),
+  );
+  await markAuditSynced(
+    dbInstance,
+    own.map((row) => row.id),
+    stamp,
+  );
+  report.pushed.auditLog += own.length;
+}
+

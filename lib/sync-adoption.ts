@@ -1,0 +1,403 @@
+/**
+ * Local-user adoption — SURVEM-PS-10 P-06 (§5.3, decisions
+ * D-112/D-114).
+ *
+ * Work created before any account exists belongs to
+ * `local-user`, which is not a cloud identity. Adoption is the
+ * one declared bridge: per project, with explicit consent,
+ * never silent absorption and never silent refusal. The steps,
+ * in order:
+ *
+ * 1. `adopt_project` RPC creates the cloud project under the
+ *    SAME id with the caller as admin (D-111/D-112). It is
+ *    called with status `active` even for a locally archived
+ *    project, so pending children push before the archived
+ *    state lands last (FR-11 sequencing). A same-id collision
+ *    under another owner is the RPC's named refusal (§5.8) and
+ *    nothing local changes.
+ * 2. Only after that cloud confirmation, local identity fields
+ *    rewrite local-user -> the account id (project createdBy,
+ *    membership, dataset ownerId, record createdBy, QA
+ *    resolvedBy), in one transaction, with a `project.adopt`
+ *    audit row carrying the original identity in its details.
+ *    The spec's §5.3 order lists push before rewrite, but the
+ *    cloud insert policies (created_by = auth.uid()) make a
+ *    pre-rewrite push impossible; the invariant that matters —
+ *    no local rewrite before confirmed cloud creation — is
+ *    preserved, and the deviation is declared here.
+ * 3. A declared scan (§6.2) gives every record without a
+ *    pending intent one, so pre-v9 data is not assumed synced.
+ *    Pre-adoption audit rows stay local-only forever (D-114):
+ *    they get no intent and are never rewritten.
+ * 4. A normal sync pushes the project. If that partially
+ *    fails, adoption itself stands (cloud project + rewritten
+ *    identity) and the remainder resumes through ordinary
+ *    sync — no half-adopted silent state.
+ *
+ * Declining adoption is recorded on the sync state row: the
+ * project stays local, declared as such, and the offer stops
+ * nagging. It can still be adopted later.
+ */
+
+import type { SurvemDb } from "./db";
+import { LOCAL_USER_ID } from "./local-user";
+import { describeCloudError, type SyncCloudClient } from "./sync-client";
+import { executeSyncProject } from "./sync-engine";
+import { SIGNED_OUT_ERROR } from "./sync-engine-core";
+import { writeSyncHook } from "./sync-hooks";
+import {
+  DATASET_SCOPED_ENTITIES,
+  ensureSyncState,
+  loadLocalProject,
+  writeSyncState,
+} from "./sync-local";
+import type { SyncReport, SyncRunOptions } from "./sync-report";
+import type {
+  SyncEntity,
+  SyncOutboxEntry,
+} from "./sync-types";
+import { now } from "./time";
+import { projectNotFoundError } from "./permissions";
+import type { ValidationResult } from "./validation";
+
+export interface AdoptableProject {
+  projectId: string;
+  name: string;
+  status: string;
+  datasetCount: number;
+  recordCount: number;
+  /** Owner previously declined; still adoptable, declared. */
+  declined: boolean;
+}
+
+/** Local-user projects awaiting an adoption decision. */
+export async function listAdoptableProjects(
+  dbInstance: SurvemDb,
+  actorId: string,
+): Promise<ValidationResult<AdoptableProject[]>> {
+  if (actorId === LOCAL_USER_ID) {
+    return { ok: false, errors: [SIGNED_OUT_ERROR] };
+  }
+  const projects = await dbInstance.projects.toArray();
+  const adoptable: AdoptableProject[] = [];
+  for (const project of projects) {
+    const memberships = await dbInstance.memberships
+      .where("projectId")
+      .equals(project.id)
+      .toArray();
+    const isLocalUserProject =
+      project.createdBy === LOCAL_USER_ID ||
+      memberships.some((member) => member.userId === LOCAL_USER_ID);
+    if (!isLocalUserProject) continue;
+    const state = await dbInstance.syncState.get(project.id);
+    if (state?.adoptedAt !== undefined) continue;
+    const local = await loadLocalProject(dbInstance, project.id);
+    const recordCount =
+      local.datasets.length +
+      DATASET_SCOPED_ENTITIES.reduce(
+        (sum, entity) => sum + local.scoped[entity].length,
+        0,
+      );
+    adoptable.push({
+      projectId: project.id,
+      name: project.name,
+      status: project.status,
+      datasetCount: local.datasets.length,
+      recordCount,
+      declined: state?.adoptionDeclinedAt !== undefined,
+    });
+  }
+  return { ok: true, value: adoptable };
+}
+
+/** Record an explicit keep-local decision (declared, reversible). */
+export async function declineAdoption(
+  dbInstance: SurvemDb,
+  projectId: string,
+  actorId: string,
+): Promise<ValidationResult<null>> {
+  if (actorId === LOCAL_USER_ID) {
+    return { ok: false, errors: [SIGNED_OUT_ERROR] };
+  }
+  const project = await dbInstance.projects.get(projectId);
+  if (project === undefined) {
+    return { ok: false, errors: [projectNotFoundError(projectId)] };
+  }
+  const stamp = now();
+  const state = ensureSyncState(
+    projectId,
+    await dbInstance.syncState.get(projectId),
+    stamp,
+  );
+  await writeSyncState(
+    dbInstance,
+    { ...state, adoptionDeclinedAt: stamp },
+    stamp,
+  );
+  return { ok: true, value: null };
+}
+
+export interface AdoptionResult {
+  projectId: string;
+  /** Identity fields rewritten, by entity. */
+  rewritten: Partial<Record<SyncEntity, number>>;
+  /** Intents created by the declared adoption scan (§6.2). */
+  intentsCreated: number;
+  /** The push that followed adoption (may be partial — resumable). */
+  sync: SyncReport;
+}
+
+/**
+ * Adopt one local-user project with explicit consent, then
+ * push it. `consent` must be literally true: there is no
+ * default-yes path into adoption (D-112).
+ */
+export async function adoptProject(
+  dbInstance: SurvemDb,
+  client: SyncCloudClient,
+  projectId: string,
+  actorId: string,
+  consent: boolean,
+  options: SyncRunOptions = {},
+): Promise<ValidationResult<AdoptionResult>> {
+  if (actorId === LOCAL_USER_ID) {
+    return { ok: false, errors: [SIGNED_OUT_ERROR] };
+  }
+  if (consent !== true) {
+    return {
+      ok: false,
+      errors: [
+        "adoption requires explicit per-project consent (D-112) — nothing was sent",
+      ],
+    };
+  }
+  const local = await loadLocalProject(dbInstance, projectId);
+  if (local.project === undefined) {
+    return { ok: false, errors: [projectNotFoundError(projectId)] };
+  }
+  const isLocalUserProject =
+    local.project.createdBy === LOCAL_USER_ID ||
+    local.memberships.some((member) => member.userId === LOCAL_USER_ID);
+  if (!isLocalUserProject) {
+    return {
+      ok: false,
+      errors: [
+        "project does not belong to local-user — adoption does not apply; use normal sync",
+      ],
+    };
+  }
+  const stamp = options.now ?? now();
+
+  // 1. Cloud creation first, same id, active for sequencing.
+  const rpc = await client.rpc("adopt_project", {
+    p_id: projectId,
+    p_name: local.project.name,
+    p_description: local.project.description ?? null,
+    p_status: "active",
+  });
+  if (!rpc.ok) {
+    return {
+      ok: false,
+      errors: [
+        describeCloudError("adopt", "projects", projectId, rpc.error),
+      ],
+    };
+  }
+
+  // 2+3. Identity rewrite + adoption scan + audit, one transaction.
+  const rewritten: Partial<Record<SyncEntity, number>> = {};
+  let intentsCreated = 0;
+  const bump = (entity: SyncEntity) => {
+    rewritten[entity] = (rewritten[entity] ?? 0) + 1;
+  };
+  await dbInstance.transaction(
+    "rw",
+    [
+      dbInstance.projects,
+      dbInstance.datasets,
+      dbInstance.memberships,
+      dbInstance.points,
+      dbInstance.observations,
+      dbInstance.imports,
+      dbInstance.traverses,
+      dbInstance.qaRuns,
+      dbInstance.qaIssues,
+      dbInstance.exports,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+      dbInstance.syncState,
+    ],
+    async () => {
+      const fresh = await loadLocalProject(dbInstance, projectId);
+      const project = fresh.project as NonNullable<typeof fresh.project>;
+      if (project.createdBy === LOCAL_USER_ID) {
+        await dbInstance.projects.put({ ...project, createdBy: actorId });
+        bump("projects");
+      }
+      for (const member of fresh.memberships) {
+        if (member.userId === LOCAL_USER_ID) {
+          await dbInstance.memberships.put({
+            ...member,
+            userId: actorId,
+            role: "admin",
+          });
+          bump("memberships");
+        }
+      }
+      for (const dataset of fresh.datasets) {
+        if (dataset.ownerId === LOCAL_USER_ID) {
+          await dbInstance.datasets.put({ ...dataset, ownerId: actorId });
+          bump("datasets");
+        }
+      }
+      const rewriteCreatedBy = async (
+        entity: SyncEntity,
+        table: {
+          put: (row: never) => Promise<unknown>;
+        },
+        records: readonly { id: string }[],
+      ) => {
+        for (const record of records) {
+          const row = record as { createdBy?: string; resolvedBy?: string };
+          let changed = false;
+          const next = { ...record } as Record<string, unknown>;
+          if (row.createdBy === LOCAL_USER_ID) {
+            next.createdBy = actorId;
+            changed = true;
+          }
+          if (row.resolvedBy === LOCAL_USER_ID) {
+            next.resolvedBy = actorId;
+            changed = true;
+          }
+          if (changed) {
+            await table.put(next as never);
+            bump(entity);
+          }
+        }
+      };
+      await rewriteCreatedBy("points", dbInstance.points, fresh.scoped.points);
+      await rewriteCreatedBy(
+        "observations",
+        dbInstance.observations,
+        fresh.scoped.observations,
+      );
+      await rewriteCreatedBy("imports", dbInstance.imports, fresh.scoped.imports);
+      await rewriteCreatedBy(
+        "traverses",
+        dbInstance.traverses,
+        fresh.scoped.traverses,
+      );
+      await rewriteCreatedBy("qaRuns", dbInstance.qaRuns, fresh.scoped.qaRuns);
+      await rewriteCreatedBy(
+        "qaIssues",
+        dbInstance.qaIssues,
+        fresh.scoped.qaIssues,
+      );
+      await rewriteCreatedBy("exports", dbInstance.exports, fresh.scoped.exports);
+
+      // Outbox intents authored by local-user become the
+      // account's (the records they name now carry its identity).
+      for (const entry of fresh.outbox) {
+        if (entry.actorId === LOCAL_USER_ID) {
+          await dbInstance.syncOutbox.put({ ...entry, actorId });
+        }
+      }
+      // Declared scan: every record without a pending intent
+      // gets one; local-only audit rows never do (D-114).
+      const pendingKeys = new Set(
+        fresh.outbox.map((entry) => `${entry.entity}:${entry.recordId}`),
+      );
+      const scanIntents: SyncOutboxEntry[] = [];
+      const scan = (
+        entity: SyncEntity,
+        recordId: string,
+        datasetId?: string,
+      ) => {
+        if (pendingKeys.has(`${entity}:${recordId}`)) return;
+        scanIntents.push({
+          id: crypto.randomUUID(),
+          projectId,
+          ...(datasetId !== undefined ? { datasetId } : {}),
+          entity,
+          recordId,
+          operation: "upsert",
+          actorId,
+          createdAt: stamp,
+          attempts: 0,
+        });
+      };
+      scan("projects", projectId);
+      for (const member of fresh.memberships) {
+        scan("memberships", member.id);
+      }
+      for (const dataset of fresh.datasets) {
+        scan("datasets", dataset.id, dataset.id);
+      }
+      for (const entity of DATASET_SCOPED_ENTITIES) {
+        for (const record of fresh.scoped[entity]) {
+          scan(
+            entity,
+            record.id,
+            (record as { datasetId?: string }).datasetId,
+          );
+        }
+      }
+      for (const entry of fresh.audit) {
+        if (entry.localOnly === true || entry.syncedAt !== undefined) {
+          continue;
+        }
+        scan("auditLog", entry.id, entry.datasetId);
+      }
+      if (scanIntents.length > 0) {
+        await dbInstance.syncOutbox.bulkAdd(scanIntents);
+      }
+      intentsCreated = scanIntents.length;
+
+      await writeSyncHook(dbInstance, {
+        projectId,
+        actorId,
+        action: "project.adopt",
+        entity: "projects",
+        recordId: projectId,
+        intents: [{ entity: "projects", recordId: projectId }],
+        details: {
+          originalActor: LOCAL_USER_ID,
+          rewritten,
+          intentsCreated,
+          localOnlyAuditRows: fresh.audit.filter(
+            (entry) => entry.localOnly === true,
+          ).length,
+        },
+        at: stamp,
+      });
+      const state = ensureSyncState(projectId, fresh.state, stamp);
+      await dbInstance.syncState.put({
+        ...state,
+        adoptedAt: stamp,
+        updatedAt: stamp,
+      });
+    },
+  );
+
+  // 4. Push everything through the normal declared sync.
+  const sync = await executeSyncProject(
+    dbInstance,
+    client,
+    projectId,
+    actorId,
+    "sync",
+    options,
+  );
+  if (!sync.ok) {
+    return {
+      ok: false,
+      errors: [
+        `project adopted in the cloud and identity rewritten, but the first push did not run: ${sync.errors.join("; ")} — run a normal sync to resume`,
+      ],
+    };
+  }
+  return {
+    ok: true,
+    value: { projectId, rewritten, intentsCreated, sync: sync.value },
+  };
+}

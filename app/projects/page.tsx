@@ -15,6 +15,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import AdoptionPanel from "../../components/AdoptionPanel";
 import CreateProjectForm from "../../components/CreateProjectForm";
 import { useSurvemStore } from "../../lib/store";
 
@@ -32,6 +33,8 @@ export default function ProjectsPage() {
   return (
     <main className="mx-auto max-w-3xl px-6 py-16">
       <h1 className="text-2xl font-bold">Projects</h1>
+
+      <AdoptionPanel />
 
       <div className="mt-6">
         <CreateProjectForm

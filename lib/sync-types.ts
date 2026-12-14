@@ -253,6 +253,13 @@ export interface ProjectSyncState {
   projectId: string;
   /** Epoch ms of adoption (D-112); absent = never adopted. */
   adoptedAt?: number;
+  /**
+   * Epoch ms the owner explicitly declined adoption (P-06): the
+   * project stays local, declared as such, and the adoption
+   * offer stops nagging — declining is a decision, not an
+   * oversight. Adoption remains possible afterwards.
+   */
+  adoptionDeclinedAt?: number;
   lastPushAt?: number; // epoch ms
   lastPullAt?: number; // epoch ms
   datasets: DatasetSyncState[];
