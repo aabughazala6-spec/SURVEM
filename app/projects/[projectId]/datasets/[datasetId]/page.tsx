@@ -41,6 +41,7 @@ import ImportWizard from "../../../../../components/ImportWizard";
 import MapPanel from "../../../../../components/MapPanel";
 import ObservationsSection from "../../../../../components/ObservationsSection";
 import PointsTable from "../../../../../components/PointsTable";
+import LevelingPanel from "../../../../../components/LevelingPanel";
 import QaPanel from "../../../../../components/QaPanel";
 import TraversePanel from "../../../../../components/TraversePanel";
 import {
@@ -268,6 +269,14 @@ export default function DatasetWorkspacePage({
 
       <div className="mt-6">
         <TraversePanel
+          disabled={
+            project.status === "archived" || dataset.status === "archived"
+          }
+        />
+      </div>
+
+      <div className="mt-6">
+        <LevelingPanel
           disabled={
             project.status === "archived" || dataset.status === "archived"
           }

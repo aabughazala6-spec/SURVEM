@@ -78,6 +78,7 @@ import type { ImportState } from "./import-store";
 import type { ImportFileStateActions } from "./import-file-store";
 import type { ImportReportsStateActions } from "./import-reports-store";
 import type { PointsState } from "./points-store";
+import type { LevelingState } from "./leveling-store";
 import type { TraverseState } from "./traverse-store";
 import { getProjectById, listProjects } from "./projects";
 import type { QaState } from "./qa-store";
@@ -104,6 +105,7 @@ export interface SurvemState
     ImportReportsStateActions,
     CogoState,
     TraverseState,
+    LevelingState,
     QaState,
     ExportState,
     MapState,
@@ -237,6 +239,7 @@ export function createSurvemStore(
           get().clearImport();
           get().clearCogo();
           get().clearTraverse();
+          get().clearLeveling();
           get().clearQa();
           get().clearExport();
           get().clearMap();
@@ -284,6 +287,7 @@ export function createSurvemStore(
           get().clearImport();
           get().clearCogo();
           get().clearTraverse();
+          get().clearLeveling();
           get().clearQa();
           get().clearExport();
           get().clearMap();
@@ -341,6 +345,7 @@ export function createSurvemStore(
             get().clearPoints();
             get().clearCogo();
             get().clearTraverse();
+            get().clearLeveling();
             get().clearQa();
             get().clearExport();
             get().clearMap();

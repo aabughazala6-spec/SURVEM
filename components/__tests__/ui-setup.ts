@@ -71,6 +71,7 @@ afterEach(async () => {
   await db.observations.clear();
   await db.imports.clear();
   await db.traverses.clear();
+  await db.levelingRuns.clear();
   await db.qaRuns.clear();
   await db.qaIssues.clear();
   await db.exports.clear();

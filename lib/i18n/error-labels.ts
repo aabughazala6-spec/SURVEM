@@ -93,6 +93,8 @@ export const FIELD_KEYS: Record<string, MessageKey> = {
   "transient easting": "error.label.transientEasting",
   "transient northing": "error.label.transientNorthing",
   "circle reading": "error.label.circleReading",
+  "start benchmark elevation": "error.label.startBenchmarkElevation",
+  "closing benchmark elevation": "error.label.closingBenchmarkElevation",
 };
 
 /** Localized field label, or the raw field when unmapped. */
@@ -114,6 +116,33 @@ export function fieldLabel(t: TranslateFn, field: string): string {
                 ? "error.label.legRawReading"
                 : "error.label.leg";
     return t(key, { n: leg[1] });
+  }
+  const setup =
+    /^setup (\d+)(?: (from station|to station|backsight|foresight|distance)| intermediate (\d+)( reading)?)?$/.exec(
+      field,
+    );
+  if (setup !== null) {
+    if (setup[3] !== undefined) {
+      return t(
+        setup[4] !== undefined
+          ? "error.label.setupIntermediateReading"
+          : "error.label.setupIntermediate",
+        { n: setup[1], m: setup[3] },
+      );
+    }
+    const key: MessageKey =
+      setup[2] === "from station"
+        ? "error.label.setupFromStation"
+        : setup[2] === "to station"
+          ? "error.label.setupToStation"
+          : setup[2] === "backsight"
+            ? "error.label.setupBacksight"
+            : setup[2] === "foresight"
+              ? "error.label.setupForesight"
+              : setup[2] === "distance"
+                ? "error.label.setupDistance"
+                : "error.label.setup";
+    return t(key, { n: setup[1] });
   }
   const dotted = /^accuracy\.(sigmaE|sigmaN|sigmaH|fix)$/.exec(field);
   if (dotted !== null) {

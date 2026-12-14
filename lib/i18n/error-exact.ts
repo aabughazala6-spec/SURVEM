@@ -245,4 +245,9 @@ export const EXACT_MESSAGES: Record<string, MessageKey> = {
   "leveling apply requires a declared CRS": "error.levelApplyNeedsCrs",
   "no leveling station has an existing point to apply": "error.levelNoStationPoint",
   "height kind is unknown — adjusted elevations carry an unknown height kind": "error.levelUnknownHeightKind",
+  "no active dataset — select a dataset before evaluating leveling": "error.noDatasetLevelEvaluate",
+  "no leveling result to save — evaluate first": "error.noLevelResult",
+  "no leveling run selected to apply": "error.noLevelRunApply",
+  "start benchmark code is required": "error.levelStartBenchmarkCodeRequired",
+  "closing benchmark code is required": "error.levelClosingBenchmarkCodeRequired",
 };

@@ -104,6 +104,31 @@ export const TRAVERSE_STATUS_KEYS: Record<TraverseRunStatus, MessageKey> =
   };
 
 import type {
+  LevelingDistributionMethod,
+  LevelingRunStatus,
+  LevelingType,
+} from "../leveling-types";
+
+export const LEVELING_TYPE_KEYS: Record<LevelingType, MessageKey> = {
+  link: "level.typeRaw.link",
+  closed: "level.typeRaw.closed",
+};
+
+export const LEVELING_STATUS_KEYS: Record<LevelingRunStatus, MessageKey> =
+  {
+    computed: "level.status.computed",
+    applied: "level.status.applied",
+  };
+
+export const LEVELING_DISTRIBUTION_KEYS: Record<
+  LevelingDistributionMethod,
+  MessageKey
+> = {
+  distance: "level.distribution.distance",
+  equal: "level.distribution.equal",
+};
+
+import type {
   QaCheckId,
   QaCheckStatus,
   QaIssueStatus,
