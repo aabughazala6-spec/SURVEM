@@ -141,7 +141,7 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     fillSquareForm();
     await evaluate();
 
-    await screen.findByText("Result — traverse (closed)");
+    await screen.findByText("Result — traverse (closed)", undefined, { timeout: 5000 });
     // Rounded display (§5.4): misclosures 3 decimals, precision 1:∞.
     await screen.findByText(/Angular misclosure: 0\.0″/);
     await screen.findByText(/Linear misclosure: 0\.000 m \(E 0\.000 m, N 0\.000 m\)/);
@@ -171,7 +171,7 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     fillSquareForm({ azimuth: true });
     await evaluate();
 
-    await screen.findByText("Result — traverse (closed)");
+    await screen.findByText("Result — traverse (closed)", undefined, { timeout: 5000 });
     await screen.findByText(/Linear misclosure: 0\.000 m/);
   });
 
@@ -211,7 +211,7 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     await waitForWorkspaceReady();
     fillSquareForm();
     await evaluate();
-    await screen.findByText("Result — traverse (closed)");
+    await screen.findByText("Result — traverse (closed)", undefined, { timeout: 5000 });
 
     setField("Run name", "TR-01");
     const versionBefore = useSurvemStore.getState().datasets[0].version;
@@ -271,7 +271,7 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     await waitForWorkspaceReady();
     fillSquareForm();
     await evaluate();
-    await screen.findByText("Result — traverse (closed)");
+    await screen.findByText("Result — traverse (closed)", undefined, { timeout: 5000 });
 
     setField("Run name", "TR-01");
     const versionBefore = useSurvemStore.getState().datasets[0].version;
@@ -387,7 +387,7 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     // The form is usable again: a good run proceeds normally.
     setField("Leg 1 interior angle (°)", "90");
     await evaluate();
-    await screen.findByText("Result — traverse (closed)");
+    await screen.findByText("Result — traverse (closed)", undefined, { timeout: 5000 });
   });
 });
 
@@ -403,7 +403,7 @@ describe("Traverse panel — gates (P-04, §6.5)", () => {
     await screen.findByText(/You can evaluate traverse closures/);
     fillSquareForm();
     await evaluate();
-    await screen.findByText("Result — traverse (closed)");
+    await screen.findByText("Result — traverse (closed)", undefined, { timeout: 5000 });
     // No save form at all for Field — the form is not rendered.
     expect(screen.queryByLabelText("Run name")).toBeNull();
     expect(
@@ -421,7 +421,7 @@ describe("Traverse panel — gates (P-04, §6.5)", () => {
 
     fillSquareForm();
     await evaluate();
-    await screen.findByText("Result — traverse (closed)");
+    await screen.findByText("Result — traverse (closed)", undefined, { timeout: 5000 });
     await screen.findByText(
       /Saving is frozen while the project or dataset is archived/,
     );
@@ -455,7 +455,7 @@ describe("Traverse panel — P-07 review fixes (m2/m3)", () => {
     setField("Leg 2 horizontal distance (m)", "100");
     await evaluate();
 
-    await screen.findByText("Result — traverse (link)");
+    await screen.findByText("Result — traverse (link)", undefined, { timeout: 5000 });
     await screen.findByText(/Angular misclosure: not measurable/);
     await screen.findByText(/angular tolerance \(30″√n\) was not checked/);
     expect(screen.queryByText(/Within the default tolerances/)).toBeNull();

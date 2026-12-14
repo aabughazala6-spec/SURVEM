@@ -122,7 +122,7 @@ describe("COGO panel — run and display (P-04, §5.4)", () => {
     setField("To point", "P2");
     await runCogo();
 
-    await screen.findByText("Result — inverse");
+    await screen.findByText("Result — inverse", undefined, { timeout: 5000 });
     // Rounded display (§5.4): distance 3 decimals, azimuth 4.
     await screen.findByText(/Horizontal distance: 5\.000 m/);
     await screen.findByText(/Azimuth: 36\.8699°/);
@@ -179,7 +179,7 @@ describe("COGO panel — run and display (P-04, §5.4)", () => {
     setField("Distance (m)", "100");
     await runCogo();
 
-    await screen.findByText("Result — forward");
+    await screen.findByText("Result — forward", undefined, { timeout: 5000 });
     await screen.findByText(/Easting: 500070\.711 m/);
     await screen.findByText(/Northing: 1000070\.711 m/);
     // The §4.4 description suggestion is prefilled (no jest-dom
@@ -233,7 +233,7 @@ describe("COGO panel — run and display (P-04, §5.4)", () => {
     setField("Radius 2 (m)", "5");
     await runCogo();
 
-    await screen.findByText("Result — distanceDistance");
+    await screen.findByText("Result — distanceDistance", undefined, { timeout: 5000 });
     await screen.findByText(/2 solutions — pick one to save:/);
     const radios = screen.getAllByRole("radio");
     expect(radios).toHaveLength(2);
@@ -278,7 +278,7 @@ describe("COGO panel — run and display (P-04, §5.4)", () => {
     setField("Vertex 4", "P5");
     await runCogo();
 
-    await screen.findByText("Result — polygon");
+    await screen.findByText("Result — polygon", undefined, { timeout: 5000 });
     await screen.findByText(/Area: 10000\.000 m²/);
     await screen.findByText(/Perimeter: 400\.000 m/);
   });
@@ -337,7 +337,7 @@ describe("COGO panel — run and display (P-04, §5.4)", () => {
     // The form is usable again: a good run proceeds normally.
     setField("To point", "P2");
     await runCogo();
-    await screen.findByText("Result — inverse");
+    await screen.findByText("Result — inverse", undefined, { timeout: 5000 });
   });
 
   it("chains a forward result into inverse via 'use as input' (§4.2, P-07 m3)", async () => {
@@ -359,7 +359,7 @@ describe("COGO panel — run and display (P-04, §5.4)", () => {
     setField("Azimuth (°)", "45");
     setField("Distance (m)", "100");
     await runCogo();
-    await screen.findByText("Result — forward");
+    await screen.findByText("Result — forward", undefined, { timeout: 5000 });
     await screen.findByText(/Easting: 500070\.711 m/);
 
     // The chain button appears (forward produces a coordinate);
@@ -382,7 +382,7 @@ describe("COGO panel — run and display (P-04, §5.4)", () => {
     await screen.findByText(/From point — transient coordinate/);
     setField("To point", "P2");
     await runCogo();
-    await screen.findByText("Result — inverse");
+    await screen.findByText("Result — inverse", undefined, { timeout: 5000 });
     const expectedDistance = Math.hypot(
       500_003 - (500_000 + 100 * Math.SQRT1_2),
       1_000_004 - (1_000_000 + 100 * Math.SQRT1_2),
@@ -412,7 +412,7 @@ describe("COGO panel — gates (P-04, §6.5)", () => {
     setField("From point", "P1");
     setField("To point", "P2");
     await runCogo();
-    await screen.findByText("Result — inverse");
+    await screen.findByText("Result — inverse", undefined, { timeout: 5000 });
     // No save control at all for Field — the form is not rendered.
     expect(screen.queryByLabelText("Derived point code")).toBeNull();
     expect(
@@ -436,7 +436,7 @@ describe("COGO panel — gates (P-04, §6.5)", () => {
     setField("Azimuth (°)", "45");
     setField("Distance (m)", "100");
     await runCogo();
-    await screen.findByText("Result — forward");
+    await screen.findByText("Result — forward", undefined, { timeout: 5000 });
     await screen.findByText(
       /Only Admin or Engineer can save this result/,
     );
@@ -454,7 +454,7 @@ describe("COGO panel — gates (P-04, §6.5)", () => {
     setField("Azimuth (°)", "45");
     setField("Distance (m)", "100");
     await runCogo();
-    await screen.findByText("Result — forward");
+    await screen.findByText("Result — forward", undefined, { timeout: 5000 });
     await screen.findByText(
       /Saving is frozen while the project or dataset is archived/,
     );

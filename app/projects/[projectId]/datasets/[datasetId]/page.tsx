@@ -5,9 +5,10 @@
  * The shell for one dataset's working area. It selects the project
  * and then the dataset from the route ids, shows the Dataset Switcher
  * (FR-06), and displays the active dataset's details. The Points
- * table and forms, the Observations section, the Import wizard and
- * the COGO, Traverse, QA/QC and Export panels live here (PS-02–PS-07): Map lands in a
- * later spec.
+ * table and forms, the Map panel right after the table (PS-08,
+ * map/table linking), the Observations section, the Import wizard
+ * and the COGO, Traverse, QA/QC and Export panels live here
+ * (PS-02–PS-08).
  *
  * A dataset id that does not exist or belongs to another project
  * fails with a clear error (FR-10, §8 failure cases) — the page
@@ -28,6 +29,7 @@ import DatasetSwitcher from "../../../../../components/DatasetSwitcher";
 import ExportPanel from "../../../../../components/ExportPanel";
 import EditPointForm from "../../../../../components/EditPointForm";
 import ImportWizard from "../../../../../components/ImportWizard";
+import MapPanel from "../../../../../components/MapPanel";
 import ObservationsSection from "../../../../../components/ObservationsSection";
 import PointsTable from "../../../../../components/PointsTable";
 import QaPanel from "../../../../../components/QaPanel";
@@ -181,6 +183,13 @@ export default function DatasetWorkspacePage({
         />
       </div>
 
+      <div className="mt-6">
+        {/* No freeze prop: the map is a read surface (PS-08
+            D-85) — an archived dataset's map still displays and
+            inspects; writes stay frozen as everywhere else. */}
+        <MapPanel />
+      </div>
+
       {editingPoint !== null && (
         <div className="mt-6">
           <EditPointForm
@@ -254,7 +263,7 @@ export default function DatasetWorkspacePage({
         Every operation here runs against this dataset only
         (dataset-scoped by construction, FR-07). No dataset-scoped
         operation may run from a route without an explicit datasetId
-        (§6.1). Map lands in a later spec.
+        (§6.1).
       </p>
     </main>
   );

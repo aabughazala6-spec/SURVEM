@@ -71,6 +71,7 @@ import {
 } from "./store-base";
 import type { CogoState } from "./cogo-store";
 import type { ExportState } from "./export-store";
+import type { MapState } from "./map-store";
 import type { ImportCrsStateActions } from "./import-crs-store";
 import type { ImportState } from "./import-store";
 import type { ImportFileStateActions } from "./import-file-store";
@@ -102,7 +103,8 @@ export interface SurvemState
     CogoState,
     TraverseState,
     QaState,
-    ExportState {
+    ExportState,
+    MapState {
   /** Load all projects into `projects`. */
   loadProjects: () => Promise<void>;
   /**
@@ -233,6 +235,7 @@ export function createSurvemStore(
           get().clearTraverse();
           get().clearQa();
           get().clearExport();
+          get().clearMap();
         },
 
         selectDataset: async (datasetId) => {
@@ -278,6 +281,7 @@ export function createSurvemStore(
           get().clearTraverse();
           get().clearQa();
           get().clearExport();
+          get().clearMap();
           await get().loadPoints(0, false);
           await get().loadObservations(null);
         },
@@ -333,6 +337,7 @@ export function createSurvemStore(
             get().clearTraverse();
             get().clearQa();
             get().clearExport();
+            get().clearMap();
           }
         },
 

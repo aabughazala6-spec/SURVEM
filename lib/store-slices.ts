@@ -25,6 +25,7 @@ import {
   createImportState,
   initialImportData,
 } from "./import-store";
+import { createMapState, initialMapData } from "./map-store";
 import {
   createPointsState,
   initialPointsData,
@@ -48,6 +49,7 @@ export function initialFeatureData() {
     ...initialTraverseData(),
     ...initialQaData(),
     ...initialExportData(),
+    ...initialMapData(),
   };
 }
 
@@ -67,5 +69,6 @@ export function createFeatureSlices(
     ...createTraverseState(dbInstance, set, get),
     ...createQaState(dbInstance, set, get),
     ...createExportState(dbInstance, set, get),
+    ...createMapState(dbInstance, set, get),
   };
 }
