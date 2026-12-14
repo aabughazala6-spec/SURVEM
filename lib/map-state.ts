@@ -74,6 +74,14 @@ export interface MapStateData {
    */
   mapInspectorAlternatives: MapPoint[];
   /**
+   * Total displayed points within the pick radius that produced
+   * the inspector card, including the inspected point (P-07 M3).
+   * The alternatives list is capped; this count is not, so the
+   * card can declare "showing 20 of 29 others" honestly.
+   * 0 when no card, 1 when the card came from search/table.
+   */
+  mapInspectorCandidateCount: number;
+  /**
    * Panel-local archived inspection (D-83 route chosen in
    * P-04): `selectPoint` rejects archived points (PS-02 FR-12)
    * and that behavior is unchanged — inspecting an archived
@@ -122,17 +130,24 @@ export interface MapStateActions {
    * table and observations follow); an archived point is
    * inspected panel-locally (see `mapInspectedArchivedId`).
    * The full record is read via `getPoint` (§4.2).
+   * `alternatives`/`candidateCount` carry a hit-test's overlap
+   * declaration (M3); omitting `alternatives` while inspecting
+   * a listed alternative derives the way back to the previous
+   * inspected point and preserves the total count.
    */
   inspectMapPoint: (
     pointId: string,
     alternatives?: MapPoint[],
+    candidateCount?: number,
   ) => Promise<void>;
   /**
    * Load the inspector card for the shared selection when it
    * changed outside the map (table click, D-83 sync): mirrors
    * `selectedPointId` into the card, or clears the card when
-   * the selection cleared. A panel-local archived inspection
-   * is left untouched.
+   * the selection cleared. A shared-selection change retires a
+   * panel-local archived inspection (P-07 M2) so card, ring
+   * and table never name different points; the archived card
+   * survives only while the shared selection stays cleared.
    */
   syncMapInspectorToSelection: () => Promise<void>;
   /**
@@ -159,6 +174,7 @@ export function initialMapData(): MapStateData {
     mapSearchMessage: null,
     mapInspectorPoint: null,
     mapInspectorAlternatives: [],
+    mapInspectorCandidateCount: 0,
     mapInspectedArchivedId: null,
   };
 }

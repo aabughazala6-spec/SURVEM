@@ -16,8 +16,14 @@ import type { SurveyPoint } from "../lib/types";
 
 export interface MapInspectorProps {
   point: SurveyPoint;
-  /** Other displayed points within the capture radius (§5.6). */
+  /** Other displayed points within the capture radius (§5.6), capped. */
   alternatives: MapPoint[];
+  /**
+   * Total displayed points within the capture radius including
+   * this one (P-07 M3) — uncapped, so the overlap declaration
+   * stays honest above the alternatives cap.
+   */
+  candidateCount: number;
   /** True when this is a panel-local archived inspection. */
   archivedInspection: boolean;
   onInspectAlternative: (pointId: string) => void;
@@ -36,7 +42,9 @@ function accuracyText(point: SurveyPoint): string {
 }
 
 export default function MapInspector(props: MapInspectorProps) {
-  const { point, alternatives, archivedInspection } = props;
+  const { point, alternatives, candidateCount, archivedInspection } =
+    props;
+  const otherTotal = Math.max(candidateCount - 1, alternatives.length);
   return (
     <div
       aria-label="Map point inspector"
@@ -98,11 +106,11 @@ export default function MapInspector(props: MapInspectorProps) {
           </>
         )}
       </dl>
-      {alternatives.length > 0 && (
+      {otherTotal > 0 && (
         <p className="mt-2 text-neutral-400">
-          {alternatives.length} other displayed point
-          {alternatives.length === 1 ? "" : "s"} within the pick
-          radius:{" "}
+          {otherTotal > alternatives.length
+            ? `Showing ${alternatives.length} of ${otherTotal} other displayed points within the pick radius (list capped): `
+            : `${otherTotal} other displayed point${otherTotal === 1 ? "" : "s"} within the pick radius: `}
           {alternatives.map((alternative) => (
             <button
               key={alternative.id}

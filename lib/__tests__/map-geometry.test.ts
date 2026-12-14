@@ -9,16 +9,18 @@ import {
   extentOfPoints,
   fitView,
   formatCoordinateReadout,
-  formatGridValue,
-  gridLines,
-  gridStepForScale,
   panView,
-  scaleBarFor,
   scaleLimits,
   screenToWorld,
   worldToScreen,
   zoomView,
 } from "../map-geometry";
+import {
+  formatGridValue,
+  gridLines,
+  gridStepForScale,
+  scaleBarFor,
+} from "../map-grid";
 import { MapError, type MapPoint, type MapViewState } from "../map-types";
 
 const SIZE = { width: 800, height: 600 };
@@ -315,5 +317,83 @@ describe("cursor readout (§5.5, D-29)", () => {
 
   it("negative zero reads as zero", () => {
     expect(formatCoordinateReadout(-0.0001, 0, "metres")).toBe("E 0.000 · N 0.000");
+  });
+});
+
+describe("extreme finite coordinates (P-07 M1/m5)", () => {
+  it("single point at 1e308 fits finite and grid iteration is pixel-bounded", () => {
+    const view = fitView(
+      {
+        minEasting: 1e308,
+        maxEasting: 1e308,
+        minNorthing: 0,
+        maxNorthing: 0,
+      },
+      SIZE,
+      "metres",
+    );
+    expect(view.centerEasting).toBe(1e308);
+    expect(Number.isFinite(view.scale)).toBe(true);
+    expect(view.scale).toBeGreaterThan(0);
+    // Used to loop forever on ceil(1e308 / 0.5) = Infinity.
+    const lines = gridLines(view, SIZE);
+    expect(lines.length).toBeLessThanOrEqual(40);
+    expect(lines.every((line) => Number.isFinite(line.screen))).toBe(true);
+    // Easting axis omitted: no distinct rounded values exist.
+    expect(lines.some((line) => line.axis === "easting")).toBe(false);
+  });
+
+  it("points at ±1e308 fit to a positive finite scale, both in frame", () => {
+    const view = fitView(
+      {
+        minEasting: -1e308,
+        maxEasting: 1e308,
+        minNorthing: 0,
+        maxNorthing: 0,
+      },
+      SIZE,
+      "metres",
+    );
+    expect(view.centerEasting).toBe(0);
+    expect(view.scale).toBeGreaterThan(0);
+    expect(Number.isFinite(view.scale)).toBe(true);
+    const west = worldToScreen(view, SIZE, -1e308, 0);
+    const east = worldToScreen(view, SIZE, 1e308, 0);
+    expect(west.x).toBeGreaterThanOrEqual(0);
+    expect(east.x).toBeLessThanOrEqual(SIZE.width);
+    const lines = gridLines(view, SIZE);
+    expect(lines.length).toBeLessThanOrEqual(40);
+    const bar = scaleBarFor(view, "metres");
+    expect(Number.isFinite(bar.value)).toBe(true);
+    expect(Number.isFinite(bar.lengthPx)).toBe(true);
+  });
+
+  it("zoom never moves scale opposite the requested direction (m5)", () => {
+    const center = { x: 400, y: 300 };
+    // Current scale below the (moved) minimum: zoom-out must
+    // not clamp UP to the minimum.
+    const belowMin = { centerEasting: 0, centerNorthing: 0, scale: 0.1 };
+    expect(
+      zoomView(belowMin, SIZE, 0.8, center, {
+        minScale: 0.5,
+        maxScale: 1000,
+      }).scale,
+    ).toBe(0.1);
+    // Current scale above the maximum: zoom-in must not clamp
+    // DOWN to the maximum.
+    const aboveMax = { centerEasting: 0, centerNorthing: 0, scale: 2000 };
+    expect(
+      zoomView(aboveMax, SIZE, 1.25, center, {
+        minScale: 0.5,
+        maxScale: 1000,
+      }).scale,
+    ).toBe(2000);
+    // Ordinary clamping still stops at the limit.
+    expect(
+      zoomView({ ...belowMin, scale: 0.6 }, SIZE, 0.5, center, {
+        minScale: 0.5,
+        maxScale: 1000,
+      }).scale,
+    ).toBe(0.5);
   });
 });

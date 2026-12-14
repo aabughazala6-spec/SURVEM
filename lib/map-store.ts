@@ -15,9 +15,11 @@
  * `selectPoint` still rejects archived points (PS-02 FR-12,
  * unchanged); inspecting an archived point shows its full card
  * here and clears the shared selection, so the table highlight
- * and the card never name different points. An active point
- * always enters the shared `selectedPointId` — one selection
- * for map, table and observations (invariant 5).
+ * and the card never name different points. A later shared-
+ * selection change (table click) retires the archived card
+ * (P-07 M2). An active point always enters the shared
+ * `selectedPointId` — one selection for map, table and
+ * observations (invariant 5).
  *
  * Staleness (D-91): the held snapshot is a declared image at a
  * dataset version; when the data moves, the announcement is
@@ -53,6 +55,10 @@ import {
   type MapUnits,
   type MapViewState,
 } from "./map-types";
+import {
+  datasetNotFoundError,
+  projectNotFoundError,
+} from "./permissions";
 import { getPoint } from "./points";
 import type { SurvemState } from "./store";
 
@@ -103,8 +109,33 @@ export function createMapState(
     return {
       mapInspectorPoint: null,
       mapInspectorAlternatives: [],
+      mapInspectorCandidateCount: 0,
       mapInspectedArchivedId: null,
     };
+  }
+
+  /**
+   * True when a data-layer failure is the exact not-found
+   * answer (missing dataset/project or membership revoked —
+   * indistinguishable by design, AC-07).
+   */
+  function isNotFound(context: Context, errors: string[]): boolean {
+    return (
+      errors.includes(
+        datasetNotFoundError(context.projectId, context.datasetId),
+      ) || errors.includes(projectNotFoundError(context.projectId))
+    );
+  }
+
+  /**
+   * Revocation discipline (P-07 m2): a not-found reload or
+   * freshness check clears the held drawing and snapshot —
+   * a revoked member does not keep looking at the last image —
+   * while the declared error stays visible. Layers survive;
+   * other failures (storage) keep the previous snapshot.
+   */
+  function clearHeldMap(error: string): void {
+    resetMapState({ mapError: error, mapLayers: get().mapLayers });
   }
 
   /**
@@ -118,6 +149,7 @@ export function createMapState(
     pointId: string,
     alternatives: MapPoint[],
     archivedId: string | null,
+    candidateCount: number = alternatives.length + 1,
   ): Promise<boolean> {
     const record = await getPoint(
       context.projectId,
@@ -131,10 +163,24 @@ export function createMapState(
       set({ mapError: record.errors.join("; ") });
       return false;
     }
+    // A plain table-sync load for the point already inspected
+    // with an overlap declaration must not erase it if the two
+    // reads race (P-07 M3): the richer declaration wins.
+    const preserveOverlap =
+      get().mapInspectorPoint?.id === pointId &&
+      candidateCount <= 1 &&
+      get().mapInspectorCandidateCount > 1;
     set({
       mapInspectorPoint: record.value,
-      mapInspectorAlternatives: alternatives,
-      mapInspectedArchivedId: archivedId,
+      mapInspectorAlternatives: preserveOverlap
+        ? get().mapInspectorAlternatives
+        : alternatives,
+      mapInspectorCandidateCount: preserveOverlap
+        ? get().mapInspectorCandidateCount
+        : Math.max(candidateCount, alternatives.length + 1),
+      mapInspectedArchivedId: preserveOverlap
+        ? get().mapInspectedArchivedId
+        : archivedId,
       mapError: null,
     });
     return true;
@@ -157,8 +203,15 @@ export function createMapState(
       if (!isCurrent(context)) return;
       if (!result.ok) {
         // Failure is visible and the panel exits its loading
-        // state (§6.4); a previous snapshot stays drawn.
-        set({ mapLoading: false, mapError: result.errors.join("; ") });
+        // state (§6.4). A not-found answer (revoked/missing)
+        // clears the held drawing (m2); any other failure
+        // keeps the previous snapshot drawn.
+        const error = result.errors.join("; ");
+        if (isNotFound(context, result.errors)) {
+          clearHeldMap(error);
+        } else {
+          set({ mapLoading: false, mapError: error });
+        }
         return;
       }
       set({
@@ -192,7 +245,12 @@ export function createMapState(
       // image, so it is dropped rather than announced.
       if (get().mapSnapshot !== snapshot) return;
       if (!result.ok) {
-        set({ mapError: result.errors.join("; ") });
+        const error = result.errors.join("; ");
+        if (isNotFound(context, result.errors)) {
+          clearHeldMap(error);
+        } else {
+          set({ mapError: error });
+        }
         return;
       }
       set({ mapStale: result.value.stale ? result.value : null });
@@ -220,12 +278,20 @@ export function createMapState(
       if (snapshot === null) return;
       if (size.width === 0 || size.height === 0) return;
       const assessment = assessMapSnapshot(snapshot, get().mapLayers);
-      const view = fitView(
-        assessment.displayedExtent,
-        size,
-        assessment.units,
-      );
-      set({ mapView: view });
+      try {
+        const view = fitView(
+          assessment.displayedExtent,
+          size,
+          assessment.units,
+        );
+        set({ mapView: view });
+      } catch (error) {
+        // Declared failure, never a render crash (P-07 M1).
+        set({
+          mapError:
+            error instanceof Error ? error.message : "map fit failed",
+        });
+      }
     },
 
     searchMapCode: async (code, size) => {
@@ -286,10 +352,10 @@ export function createMapState(
       } else {
         set({ mapSearchMessage: null });
       }
-      await get().inspectMapPoint(point.id, []);
+      await get().inspectMapPoint(point.id, [], 1);
     },
 
-    inspectMapPoint: async (pointId, alternatives = []) => {
+    inspectMapPoint: async (pointId, alternatives, candidateCount) => {
       const context = activeContext();
       const snapshot = get().mapSnapshot;
       if (context === null || snapshot === null) return;
@@ -302,13 +368,55 @@ export function createMapState(
         });
         return;
       }
+      // Overlap context (P-07 M3): an explicit alternatives list
+      // is a fresh hit/search declaration. Omitting it while
+      // inspecting a listed alternative keeps a way back to the
+      // previously inspected point and preserves the honest
+      // total, instead of silently dropping the winner.
+      let nextAlternatives: MapPoint[];
+      let nextCandidateCount: number;
+      if (alternatives !== undefined) {
+        nextAlternatives = alternatives;
+        nextCandidateCount = candidateCount ?? alternatives.length + 1;
+      } else if (
+        get().mapInspectorAlternatives.some(
+          (alternative) => alternative.id === pointId,
+        ) &&
+        get().mapInspectorPoint !== null
+      ) {
+        const previousId = get().mapInspectorPoint?.id;
+        const previous = snapshot.points.find(
+          (candidate) => candidate.id === previousId,
+        );
+        nextAlternatives = [
+          ...(previous !== undefined && previous.id !== pointId
+            ? [previous]
+            : []),
+          ...get().mapInspectorAlternatives.filter(
+            (alternative) => alternative.id !== pointId,
+          ),
+        ];
+        nextCandidateCount = Math.max(
+          get().mapInspectorCandidateCount,
+          nextAlternatives.length + 1,
+        );
+      } else {
+        nextAlternatives = [];
+        nextCandidateCount = 1;
+      }
       if (point.status === "archived") {
         // Panel-local inspection (D-83 route): the shared
         // selection clears so table and card agree, and
         // selectPoint's archived refusal (FR-12) is untouched.
         await get().selectPoint(null);
         if (!isCurrent(context)) return;
-        await loadInspectorRecord(context, pointId, alternatives, pointId);
+        await loadInspectorRecord(
+          context,
+          pointId,
+          nextAlternatives,
+          pointId,
+          nextCandidateCount,
+        );
         return;
       }
       // Active: the shared selection is the one selection
@@ -320,24 +428,46 @@ export function createMapState(
         // the workspace); the card does not pretend otherwise.
         return;
       }
-      await loadInspectorRecord(context, pointId, alternatives, null);
+      await loadInspectorRecord(
+        context,
+        pointId,
+        nextAlternatives,
+        null,
+        nextCandidateCount,
+      );
     },
 
     syncMapInspectorToSelection: async () => {
       const context = activeContext();
       if (context === null) return;
-      // A panel-local archived inspection owns the card until
-      // the user picks something else on the map.
-      if (get().mapInspectedArchivedId !== null) return;
       const selectedId = get().selectedPointId;
       if (selectedId === null) {
-        if (get().mapInspectorPoint !== null) {
+        // A panel-local archived inspection owns the card while
+        // the shared selection stays cleared (inspecting it is
+        // what cleared the selection). Any other card clears
+        // with the selection.
+        if (
+          get().mapInspectedArchivedId === null &&
+          get().mapInspectorPoint !== null
+        ) {
           set(inspectorCleared());
         }
         return;
       }
-      if (get().mapInspectorPoint?.id === selectedId) return;
-      await loadInspectorRecord(context, selectedId, [], null);
+      if (
+        get().mapInspectedArchivedId === null &&
+        get().mapInspectorPoint?.id === selectedId
+      ) {
+        return;
+      }
+      // Shared-selection change retires an archived inspection
+      // immediately (P-07 M2) — card and ring follow the table
+      // even if the record read then fails with a declared
+      // error.
+      if (get().mapInspectedArchivedId !== null) {
+        set(inspectorCleared());
+      }
+      await loadInspectorRecord(context, selectedId, [], null, 1);
     },
 
     clearMapSelection: async () => {

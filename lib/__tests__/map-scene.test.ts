@@ -214,6 +214,10 @@ describe("scene building (D-80/D-81)", () => {
     expect(built.zeroSize).toBe(true);
     expect(built.commands).toEqual([]);
     expect(built.counts).toMatchObject({ activeLoaded: 1, archivedLoaded: 1 });
+    // Zero-size honesty (m9): every displayed point is
+    // unlabelled and outside the (absent) view.
+    expect(built.counts.labelsHidden).toBe(1);
+    expect(built.counts.outsideView).toBe(1);
   });
 
   it("selected point gets ring and label; hidden archived selection gets neither", () => {
@@ -283,13 +287,18 @@ describe("labels: cap, overlap, determinism (§5.4, AC-02)", () => {
     expect(labels[0]?.id).toBe("b");
   });
 
-  it("labels off: none shown, none hidden-counted", () => {
-    const built = scene([point(), point()], {
-      layers: { ...DEFAULT_MAP_LAYERS, showLabels: false },
-    });
+  it("labels off: none shown, hidden count stays honest (P-07 m9)", () => {
+    const built = scene(
+      [
+        point({ easting: 0, northing: 0 }),
+        point({ easting: 50, northing: 0 }),
+      ],
+      { layers: { ...DEFAULT_MAP_LAYERS, showLabels: false } },
+    );
     expect(built.commands.some((c) => c.type === "label")).toBe(false);
     expect(built.counts.labelsShown).toBe(0);
-    expect(built.counts.labelsHidden).toBe(0);
+    expect(built.counts.labelsHidden).toBe(built.counts.inFrame);
+    expect(built.counts.labelsHidden).toBeGreaterThan(0);
   });
 
   it("scene is identical under input shuffling (AC-02)", () => {
@@ -342,5 +351,110 @@ describe("displayed selection and radius (§5.4)", () => {
     expect(pointRadiusPx(5_000)).toBe(2.5);
     expect(pointRadiusPx(20_000)).toBe(2);
     expect(pointRadiusPx(50_000)).toBe(2);
+  });
+});
+
+describe("P-07 scene honesty (M1/m4/m6/m7/m9)", () => {
+  it("in-frame vs outside-view counts split by status (m4)", () => {
+    const built = scene(
+      [
+        point({ code: "IN-A", easting: 0, northing: 0 }),
+        point({ code: "OUT-A", easting: 100_000, northing: 0 }),
+        point({
+          code: "IN-X",
+          easting: 10,
+          northing: 0,
+          status: "archived",
+        }),
+        point({
+          code: "OUT-X",
+          easting: -100_000,
+          northing: 0,
+          status: "archived",
+        }),
+      ],
+      { layers: { ...DEFAULT_MAP_LAYERS, showArchived: true } },
+    );
+    expect(built.counts).toMatchObject({
+      displayedActive: 2,
+      displayedArchived: 2,
+      inFrame: 2,
+      inFrameActive: 1,
+      inFrameArchived: 1,
+      outsideView: 2,
+    });
+  });
+
+  it("off-frame selected label neither draws nor consumes the cap (m6)", () => {
+    const selected = point({
+      id: "sel",
+      code: "SEL",
+      easting: 100_000,
+      northing: 0,
+    });
+    const inside = point({ id: "in", code: "IN", easting: 0, northing: 0 });
+    const built = scene([selected, inside], { selectedPointId: "sel" });
+    const labels = built.commands.filter((c) => c.type === "label");
+    expect(labels.map((c) => c.id)).toEqual(["in"]);
+    expect(built.counts.labelsShown).toBe(1);
+    expect(built.counts.labelsHidden).toBe(0);
+    // The ring still marks the selected point (clamped drawing).
+    expect(built.commands.some((c) => c.type === "selected")).toBe(true);
+  });
+
+  it("long code truncates with ellipsis at the 140px cap (m7)", () => {
+    const longCode = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    const built = scene([
+      point({ id: "long", code: longCode, easting: 0, northing: 0 }),
+    ]);
+    const label = built.commands.find((c) => c.type === "label");
+    expect(label?.type).toBe("label");
+    if (label?.type === "label") {
+      expect(label.code).toBe(longCode);
+      expect(label.text.endsWith("…")).toBe(true);
+      expect(Array.from(label.text).length).toBeLessThanOrEqual(19);
+    }
+  });
+
+  it("archived drawable hidden is not 'none-drawable' (m9)", () => {
+    const points = [
+      point({ code: "BAD", easting: Number.NaN }),
+      point({ code: "OLD", easting: 10, northing: 0, status: "archived" }),
+    ];
+    const assessment = assessMapSnapshot(snapshot(points), DEFAULT_MAP_LAYERS);
+    expect(assessment.kind).toBe("archived-drawable-hidden");
+    expect(assessment.counts.archivedDrawable).toBe(1);
+    expect(assessment.counts.activeDrawable).toBe(0);
+    // All archived but all undrawable: none-drawable, honestly.
+    const undrawableArchived = assessMapSnapshot(
+      snapshot([
+        point({ code: "OLD-BAD", easting: Number.NaN, status: "archived" }),
+      ]),
+      DEFAULT_MAP_LAYERS,
+    );
+    expect(undrawableArchived.kind).toBe("none-drawable");
+  });
+
+  it("extreme coordinates: finite scene, declared flag (M1)", () => {
+    const points = [
+      point({ id: "west", code: "WEST", easting: -1e308, northing: 0 }),
+      point({ id: "east", code: "EAST", easting: 1e308, northing: 0 }),
+    ];
+    const assessment = assessMapSnapshot(snapshot(points), DEFAULT_MAP_LAYERS);
+    expect(assessment.extremeCoordinates).toBe(true);
+    const built = scene(points, {
+      view: { centerEasting: -1e308, centerNorthing: 0, scale: 1 },
+    });
+    const batch = built.commands.find((c) => c.type === "points");
+    expect(batch?.type).toBe("points");
+    if (batch?.type === "points") {
+      expect(
+        batch.points.every(
+          (entry) => Number.isFinite(entry.x) && Number.isFinite(entry.y),
+        ),
+      ).toBe(true);
+    }
+    expect(built.counts.inFrame).toBe(1);
+    expect(built.counts.outsideView).toBe(1);
   });
 });

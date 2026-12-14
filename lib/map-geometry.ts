@@ -19,13 +19,11 @@
 import {
   MapError,
   isDrawablePoint,
-  type GridLineCommand,
   type MapExtent,
   type MapPanelSize,
   type MapPoint,
   type MapUnits,
   type MapViewState,
-  type ScaleBarCommand,
   type ScreenPoint,
 } from "./map-types";
 
@@ -56,10 +54,6 @@ export const MAX_SCALE: Record<MapUnits, number> = {
 };
 /** Zoom-out limit: 8× wider than the fit extent (D-82). */
 export const MIN_ZOOM_OUT_FACTOR = 8;
-/** Grid spacing target (§5.5: 80–160px; geometric mean ≈ 113). */
-export const GRID_TARGET_PX = 113;
-/** Scale bar never exceeds this pixel length (§5.5). */
-export const SCALE_BAR_MAX_PX = 160;
 /** Hit-test capture radius in CSS pixels (§5.4 proposal). */
 export const HIT_RADIUS_PX = 10;
 
@@ -188,6 +182,14 @@ export function extentOfPoints(
  * so a microscopic extent cannot open past meaningful readout.
  * Zero panel size is a named error here — fit needs real pixels;
  * the scene builder handles the hidden panel separately (§5.6).
+ *
+ * Extreme finite coordinates (P-07 M1): centre and scale are
+ * computed from halved endpoints, so a single point at 1e308
+ * (centre `(min+max)/2` overflowed to Infinity) and points at
+ * ±1e308 (span overflowed, scale collapsed to 0) both fit to a
+ * finite declared view instead of hanging or crashing the
+ * panel. The extent itself is never clipped — the fit is the
+ * honest fit, computed without overflow.
  */
 export function fitView(
   extent: MapExtent | null,
@@ -208,22 +210,51 @@ export function fitView(
     minNorthing: -half,
     maxNorthing: half,
   };
-  const spanE = box.maxEasting - box.minEasting;
-  const spanN = box.maxNorthing - box.minNorthing;
-  const padE =
-    spanE > 0 ? spanE * FIT_MARGIN_RATIO : spanN > 0 ? spanN * FIT_MARGIN_RATIO : UNIT_MARGIN;
-  const padN =
-    spanN > 0 ? spanN * FIT_MARGIN_RATIO : spanE > 0 ? spanE * FIT_MARGIN_RATIO : UNIT_MARGIN;
-  const scale = Math.min(
-    size.width / (spanE + 2 * padE),
-    size.height / (spanN + 2 * padN),
+  if (
+    !Number.isFinite(box.minEasting) ||
+    !Number.isFinite(box.maxEasting) ||
+    !Number.isFinite(box.minNorthing) ||
+    !Number.isFinite(box.maxNorthing) ||
+    box.maxEasting < box.minEasting ||
+    box.maxNorthing < box.minNorthing
+  ) {
+    throw new MapError(
+      "invalid-view",
+      "fit extent needs finite ordered bounds",
+    );
+  }
+  // Halved endpoints: centre and half-span stay finite for every
+  // finite extent, including ±1e308 (M1).
+  const centerEasting = box.minEasting / 2 + box.maxEasting / 2;
+  const centerNorthing = box.minNorthing / 2 + box.maxNorthing / 2;
+  const halfSpanE = box.maxEasting / 2 - box.minEasting / 2;
+  const halfSpanN = box.maxNorthing / 2 - box.minNorthing / 2;
+  // Scale for one axis. With span > 0 the padded denominator is
+  // span × 1.1 = halfSpan × 2.2; with a zero span padded by 5%
+  // of the other span it is otherHalfSpan × 0.2; with both zero
+  // the unit margin makes the denominator 2. Dividing the pixel
+  // size first keeps every intermediate finite.
+  const axisScale = (
+    dimension: number,
+    halfSpan: number,
+    otherHalfSpan: number,
+  ): number => {
+    if (halfSpan > 0) return dimension / 2.2 / halfSpan;
+    if (otherHalfSpan > 0) return dimension / 0.2 / otherHalfSpan;
+    return dimension / (2 * UNIT_MARGIN);
+  };
+  const rawScale = Math.min(
+    axisScale(size.width, halfSpanE, halfSpanN),
+    axisScale(size.height, halfSpanN, halfSpanE),
     MAX_SCALE[units],
   );
-  return {
-    centerEasting: (box.minEasting + box.maxEasting) / 2,
-    centerNorthing: (box.minNorthing + box.maxNorthing) / 2,
-    scale,
-  };
+  // A subnormal panel dimension against a maximal extent could
+  // underflow the scale to 0; the declared floor keeps the view
+  // valid (a stop, not a corrupt view).
+  const scale = rawScale > 0 && Number.isFinite(rawScale)
+    ? rawScale
+    : Number.MIN_VALUE;
+  return { centerEasting, centerNorthing, scale };
 }
 
 // ---------------------------------------------------------------------------
@@ -245,11 +276,17 @@ export function panView(
   if (!Number.isFinite(dxPx) || !Number.isFinite(dyPx)) {
     throw new MapError("invalid-view", "pan delta must be finite pixels");
   }
-  return {
+  const next: MapViewState = {
     centerEasting: view.centerEasting - dxPx / view.scale,
     centerNorthing: view.centerNorthing + dyPx / view.scale,
     scale: view.scale,
   };
+  // Overflow at extreme magnitude is a stop, not a corrupt
+  // view (P-07 M1): the previous lens stays.
+  return Number.isFinite(next.centerEasting) &&
+    Number.isFinite(next.centerNorthing)
+    ? next
+    : view;
 }
 
 export interface MapScaleLimits {
@@ -280,6 +317,13 @@ export function scaleLimits(
  * clamps to the declared limits — hitting a limit is a stop, not
  * an error (§5.6); a non-positive or non-finite factor is a named
  * error.
+ *
+ * Direction honesty (P-07 m5): zooming never moves the scale
+ * opposite the requested direction. When the current scale is
+ * already outside the limits (panel resized, layer toggled, so
+ * the fit-derived minimum moved), a zoom-out that would clamp
+ * *up* to the new minimum instead stops at the current scale —
+ * and symmetrically for zoom-in past the maximum.
  */
 export function zoomView(
   view: MapViewState,
@@ -293,136 +337,27 @@ export function zoomView(
   if (!Number.isFinite(factor) || factor <= 0) {
     throw new MapError("invalid-zoom", "zoom factor must be finite and positive");
   }
-  const scale = Math.min(
-    Math.max(view.scale * factor, limits.minScale),
-    limits.maxScale,
-  );
+  const requested = view.scale * factor;
+  let scale: number;
+  if (factor > 1) {
+    scale = Math.max(view.scale, Math.min(requested, limits.maxScale));
+  } else if (factor < 1) {
+    scale = Math.min(view.scale, Math.max(requested, limits.minScale));
+  } else {
+    scale = view.scale;
+  }
+  if (!Number.isFinite(scale) || scale <= 0) scale = view.scale;
   const anchorWorld = screenToWorld(view, size, anchor);
-  return {
+  const next: MapViewState = {
     centerEasting: anchorWorld.easting - (anchor.x - size.width / 2) / scale,
     centerNorthing: anchorWorld.northing + (anchor.y - size.height / 2) / scale,
     scale,
   };
-}
-
-// ---------------------------------------------------------------------------
-// 1-2-5 grid and scale bar — §5.5
-// ---------------------------------------------------------------------------
-
-/**
- * Rounded grid step from the 1-2-5 × 10^k series whose screen
- * spacing is closest (multiplicatively) to the 113px target.
- * The series' largest ratio is 2.5 (2→5), so spacing lands in
- * roughly 71–179px — the §5.5 80–160px band is a target the
- * series cannot guarantee at every scale, and this choice is the
- * declared interpretation.
- */
-export function gridStepForScale(scale: number): number {
-  if (!Number.isFinite(scale) || scale <= 0) {
-    throw new MapError("invalid-view", "grid step needs a positive finite scale");
-  }
-  const targetStep = GRID_TARGET_PX / scale;
-  const magnitude = 10 ** Math.floor(Math.log10(targetStep));
-  let best = magnitude;
-  let bestRatio = Number.POSITIVE_INFINITY;
-  for (const candidate of [magnitude, 2 * magnitude, 5 * magnitude, 10 * magnitude]) {
-    const ratio = Math.max(candidate / targetStep, targetStep / candidate);
-    if (ratio < bestRatio) {
-      bestRatio = ratio;
-      best = candidate;
-    }
-  }
-  return best;
-}
-
-/** Decimals a 1-2-5 step needs: 5→0, 0.5→1, 0.05→2, 0.005→3. */
-function stepDecimals(step: number): number {
-  return Math.max(0, -Math.floor(Math.log10(step)));
-}
-
-/** Grid axis label for a value at a step; -0 reads as 0. */
-export function formatGridValue(value: number, step: number): string {
-  const text = value.toFixed(stepDecimals(step));
-  return Number(text) === 0 ? text.replace("-", "") : text;
-}
-
-/**
- * Grid lines covering the visible panel (§5.5), vertical
- * (easting) lines first in ascending value, then horizontal
- * (northing) ascending — deterministic command order (AC-02).
- * Zero-size panel yields no lines.
- */
-export function gridLines(
-  view: MapViewState,
-  size: MapPanelSize,
-): GridLineCommand[] {
-  assertValidView(view);
-  assertValidSize(size);
-  if (size.width === 0 || size.height === 0) return [];
-  const step = gridStepForScale(view.scale);
-  const minE = view.centerEasting - size.width / (2 * view.scale);
-  const maxE = view.centerEasting + size.width / (2 * view.scale);
-  const minN = view.centerNorthing - size.height / (2 * view.scale);
-  const maxN = view.centerNorthing + size.height / (2 * view.scale);
-  const commands: GridLineCommand[] = [];
-  const firstE = Math.ceil(minE / step - 1e-9);
-  const lastE = Math.floor(maxE / step + 1e-9);
-  for (let k = firstE; k <= lastE; k += 1) {
-    const value = k * step === 0 ? 0 : k * step;
-    commands.push({
-      type: "grid-line",
-      axis: "easting",
-      value,
-      screen: (value - view.centerEasting) * view.scale + size.width / 2,
-      label: formatGridValue(value, step),
-    });
-  }
-  const firstN = Math.ceil(minN / step - 1e-9);
-  const lastN = Math.floor(maxN / step + 1e-9);
-  for (let k = firstN; k <= lastN; k += 1) {
-    const value = k * step === 0 ? 0 : k * step;
-    commands.push({
-      type: "grid-line",
-      axis: "northing",
-      value,
-      screen: size.height / 2 - (value - view.centerNorthing) * view.scale,
-      label: formatGridValue(value, step),
-    });
-  }
-  return commands;
-}
-
-/** Trimmed decimal for a 1-2-5 value: 100→"100", 0.50→"0.5". */
-function formatSeriesValue(value: number): string {
-  const text = value.toFixed(stepDecimals(value));
-  return text.includes(".") ? text.replace(/0+$/, "").replace(/\.$/, "") : text;
-}
-
-/**
- * Scale bar (§5.5): the largest 1-2-5 length whose pixel size
- * fits the declared maximum, computed from the current scale
- * directly — no ground distance is claimed beyond grid
- * coordinates (D-88). Metres only for projected; degrees carry
- * the degree mark; unknown units claim no unit at all.
- */
-export function scaleBarFor(view: MapViewState, units: MapUnits): ScaleBarCommand {
-  assertValidView(view);
-  const target = SCALE_BAR_MAX_PX / view.scale;
-  const magnitude = 10 ** Math.floor(Math.log10(target));
-  let value = magnitude;
-  for (const candidate of [10 * magnitude, 5 * magnitude, 2 * magnitude, magnitude]) {
-    if (candidate <= target) {
-      value = candidate;
-      break;
-    }
-  }
-  const suffix = units === "metres" ? " m" : units === "degrees" ? "°" : "";
-  return {
-    type: "scale-bar",
-    value,
-    lengthPx: value * view.scale,
-    label: `${formatSeriesValue(value)}${suffix}`,
-  };
+  // Overflow at extreme magnitude is a stop (P-07 M1).
+  return Number.isFinite(next.centerEasting) &&
+    Number.isFinite(next.centerNorthing)
+    ? next
+    : view;
 }
 
 // ---------------------------------------------------------------------------

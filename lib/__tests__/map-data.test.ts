@@ -87,6 +87,8 @@ describe("loadMapSnapshot (PS-08 P-03)", () => {
     expect(context.counts).toEqual({
       activeLoaded: 3,
       archivedLoaded: 0,
+      activeDrawable: 3,
+      archivedDrawable: 0,
       undrawable: 0,
       undrawableCodes: [],
       outOfRangeGeographic: 0,

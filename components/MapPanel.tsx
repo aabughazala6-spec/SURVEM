@@ -28,7 +28,7 @@
 
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   formatCoordinateReadout,
   scaleLimits,
@@ -43,6 +43,7 @@ import type {
 } from "../lib/map-types";
 import { selectActiveDataset, useSurvemStore } from "../lib/store";
 import MapCanvas from "./MapCanvas";
+import MapContextBar from "./MapContextBar";
 import MapInspector from "./MapInspector";
 
 /**
@@ -75,6 +76,9 @@ export default function MapPanel() {
   const mapInspectorAlternatives = useSurvemStore(
     (s) => s.mapInspectorAlternatives,
   );
+  const mapInspectorCandidateCount = useSurvemStore(
+    (s) => s.mapInspectorCandidateCount,
+  );
   const mapInspectedArchivedId = useSurvemStore(
     (s) => s.mapInspectedArchivedId,
   );
@@ -95,6 +99,7 @@ export default function MapPanel() {
   const clearMapSelection = useSurvemStore((s) => s.clearMapSelection);
 
   const [size, setSize] = useState<MapPanelSize>(DEFAULT_MAP_SIZE);
+  const measureRef = useRef<HTMLDivElement | null>(null);
   const [searchText, setSearchText] = useState("");
   const [cursor, setCursor] = useState<{
     easting: number;
@@ -139,21 +144,79 @@ export default function MapPanel() {
     checkMapFreshnessAction,
   ]);
 
+  // Freshness on return (P-07 m3): data changed in another
+  // tab/workspace while this panel sat idle is checked when
+  // the window regains focus or the tab becomes visible —
+  // staleness is not limited to same-workspace edits. The
+  // check only announces; reload stays explicit (D-91).
+  useEffect(() => {
+    if (mapSnapshot === null) return;
+    const check = () => void checkMapFreshnessAction();
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    window.addEventListener("focus", check);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("focus", check);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [mapSnapshot, checkMapFreshnessAction]);
+
+  // Panel width follows its container even while the canvas is
+  // unmounted at zero width, so a hidden panel recovers when
+  // real pixels return (§5.6). jsdom has no ResizeObserver —
+  // the declared default size stands there.
+  useEffect(() => {
+    const wrap = measureRef.current;
+    if (wrap === null || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver((entries) => {
+      const rect = entries[0]?.contentRect;
+      if (rect === undefined) return;
+      const width = Math.round(rect.width);
+      setSize((current) =>
+        current.width === width
+          ? current
+          : { width, height: MAP_PANEL_HEIGHT_PX },
+      );
+    });
+    observer.observe(wrap);
+    return () => observer.disconnect();
+  }, []);
+
   // Table → map sync (D-83): a selection made in the table
   // mirrors into the inspector card.
   useEffect(() => {
     void syncMapInspectorToSelection();
   }, [selectedPointId, syncMapInspectorToSelection]);
 
-  const scene = useMemo(() => {
-    if (mapSnapshot === null || mapView === null) return null;
-    return buildMapScene({
-      snapshot: mapSnapshot,
-      view: mapView,
-      layers: mapLayers,
-      size,
-      selectedPointId: mapInspectedArchivedId ?? selectedPointId,
-    });
+  // Scene building never crashes the panel (P-07 M1): a named
+  // pure-layer failure becomes a declared error state with the
+  // controls still available.
+  const sceneResult = useMemo(() => {
+    if (mapSnapshot === null || mapView === null) {
+      return { scene: null, error: null as string | null };
+    }
+    try {
+      return {
+        scene: buildMapScene({
+          snapshot: mapSnapshot,
+          view: mapView,
+          layers: mapLayers,
+          size,
+          selectedPointId: mapInspectedArchivedId ?? selectedPointId,
+        }),
+        error: null as string | null,
+      };
+    } catch (error) {
+      return {
+        scene: null,
+        error:
+          error instanceof Error
+            ? error.message
+            : "map scene could not be built",
+      };
+    }
   }, [
     mapSnapshot,
     mapView,
@@ -162,6 +225,7 @@ export default function MapPanel() {
     selectedPointId,
     mapInspectedArchivedId,
   ]);
+  const scene = sceneResult.scene;
 
   const hitIndex = useMemo(() => {
     if (mapSnapshot === null) return null;
@@ -171,12 +235,18 @@ export default function MapPanel() {
   }, [mapSnapshot, mapLayers]);
 
   const limits = useMemo(() => {
-    if (scene === null) return null;
-    return scaleLimits(
-      scene.assessment.displayedExtent,
-      size,
-      scene.assessment.units,
-    );
+    if (scene === null || size.width === 0 || size.height === 0) {
+      return null;
+    }
+    try {
+      return scaleLimits(
+        scene.assessment.displayedExtent,
+        size,
+        scene.assessment.units,
+      );
+    } catch {
+      return null;
+    }
   }, [scene, size]);
 
   function onPick(screen: ScreenPoint) {
@@ -186,7 +256,7 @@ export default function MapPanel() {
       void clearMapSelection();
       return;
     }
-    void inspectMapPoint(hit.point.id, hit.alternatives);
+    void inspectMapPoint(hit.point.id, hit.alternatives, hit.candidateCount);
   }
 
   function zoomBy(factor: number) {
@@ -213,59 +283,30 @@ export default function MapPanel() {
       )}
       {mapError !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {mapError}
+          {mapError}{" "}
+          <button
+            type="button"
+            className="rounded bg-red-900 px-2 py-0.5 text-xs text-white"
+            onClick={() => void loadMapSnapshotAction()}
+          >
+            Retry loading map snapshot
+          </button>
         </p>
       )}
 
       {mapContext !== null && assessment !== null && (
-        <p className="mt-2 text-sm text-neutral-300">
-          CRS: {mapContext.crs ?? "not declared"} · Units:{" "}
-          {mapContext.units} · Snapshot: dataset v
-          {mapContext.datasetVersion} · {counts?.displayedActive ?? 0}{" "}
-          active shown
-          {mapLayers.showArchived
-            ? ` · ${counts?.displayedArchived ?? 0} archived shown`
-            : ` · ${mapContext.counts.archivedLoaded} archived hidden`}
-          {mapContext.counts.undrawable > 0 &&
-            ` · ${mapContext.counts.undrawable} undrawable (non-finite: ${mapContext.counts.undrawableCodes.join(", ")})`}
-          {counts !== null &&
-            counts.labelsHidden > 0 &&
-            ` · ${counts.labelsHidden} labels hidden`}
-          {mapContext.overDeclaredCap &&
-            " · over the declared 50,000-point range (loaded whole)"}
-        </p>
+        <MapContextBar
+          context={mapContext}
+          assessment={assessment}
+          counts={counts}
+          showArchived={mapLayers.showArchived}
+          showLabels={mapLayers.showLabels}
+        />
       )}
-      {assessment?.geographicDistortion && (
-        <p className="mt-1 text-sm text-amber-300">
-          Geographic degrees: a degree is not a distance and the
-          shape is distorted away from the equator — distances
-          cannot be read from this plot.
-          {assessment.counts.outOfRangeGeographic > 0 &&
-            ` ${assessment.counts.outOfRangeGeographic} point(s) stored outside longitude/latitude range are drawn raw.`}
-        </p>
-      )}
-      {assessment !== null && !assessment.crsDeclared && (
-        <p className="mt-1 text-sm text-amber-300">
-          No CRS declared for this dataset — axes show raw stored
-          coordinates with undeclared units.
-        </p>
-      )}
-      {assessment?.kind === "empty" && (
-        <p className="mt-1 text-sm text-neutral-400">
-          No points in this dataset yet.
-        </p>
-      )}
-      {assessment?.kind === "all-archived-hidden" && (
-        <p className="mt-1 text-sm text-neutral-400">
-          All {assessment.counts.archivedLoaded} point(s) are archived
-          and hidden by their layer — turn on “Show archived points
-          on map” to see them.
-        </p>
-      )}
-      {assessment?.kind === "none-drawable" && (
-        <p className="mt-1 text-sm text-neutral-400">
-          No displayed point can be drawn — stored coordinates are
-          non-finite (counted above).
+      {sceneResult.error !== null && (
+        <p role="alert" className="mt-2 text-sm text-red-400">
+          Map cannot be drawn: {sceneResult.error}. Search, layers
+          and fit remain available.
         </p>
       )}
 
@@ -274,7 +315,8 @@ export default function MapPanel() {
           The data changed since this snapshot (dataset v
           {mapStale.snapshotVersion} → v{mapStale.currentVersion},{" "}
           {mapStale.snapshotPointCount} → {mapStale.currentPointCount}{" "}
-          points). The drawing still shows the snapshot.{" "}
+          points). The drawing still shows the snapshot. A version
+          move can also come from observations, not only points.{" "}
           <button
             type="button"
             className="rounded bg-amber-700 px-2 py-0.5 text-xs text-white"
@@ -373,18 +415,19 @@ export default function MapPanel() {
         </button>
       </div>
 
-      <div className="mt-3">
+      <div ref={measureRef} className="mt-3">
         {scene !== null && mapView !== null && limits !== null ? (
           <MapCanvas
             scene={scene}
             view={mapView}
             size={size}
             limits={limits}
-            ariaLabel={`Map of ${counts?.displayedActive ?? 0} active points${
+            ariaLabel={`Map of ${counts?.inFrameActive ?? 0} active points in view (${counts?.displayedActive ?? 0} in layer)${
               mapLayers.showArchived
-                ? ` and ${counts?.displayedArchived ?? 0} archived points`
+                ? ` and ${counts?.inFrameArchived ?? 0} archived points in view (${counts?.displayedArchived ?? 0} in layer)`
                 : ""
             } in stored coordinates. Drag to pan, scroll or pinch to zoom, click a point to inspect it. Keyboard: arrow keys pan, plus and minus zoom, F fits, Escape clears the selection.`}
+            units={scene.assessment.units}
             onViewChange={setMapView}
             onPick={onPick}
             onCursor={setCursor}
@@ -396,9 +439,13 @@ export default function MapPanel() {
           />
         ) : (
           <p className="text-sm text-neutral-400">
-            {mapLoaded
-              ? "Preparing map view…"
-              : "Map snapshot not loaded yet."}
+            {sceneResult.error !== null
+              ? "Map drawing unavailable — see the error above."
+              : size.width === 0
+                ? "Map panel has no width — drawing resumes when it is visible."
+                : mapLoaded
+                  ? "Preparing map view…"
+                  : "Map snapshot not loaded yet."}
           </p>
         )}
       </div>
@@ -413,14 +460,12 @@ export default function MapPanel() {
         <MapInspector
           point={mapInspectorPoint}
           alternatives={mapInspectorAlternatives}
+          candidateCount={mapInspectorCandidateCount}
           archivedInspection={mapInspectedArchivedId !== null}
           onInspectAlternative={(pointId) =>
-            void inspectMapPoint(
-              pointId,
-              mapInspectorAlternatives.filter(
-                (alternative) => alternative.id !== pointId,
-              ),
-            )
+            // No alternatives argument: the store derives the
+            // way back to the current point (P-07 M3).
+            void inspectMapPoint(pointId)
           }
           onClose={() => void clearMapSelection()}
         />

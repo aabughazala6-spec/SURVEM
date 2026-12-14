@@ -116,6 +116,10 @@ export interface MapCounts {
   activeLoaded: number;
   /** Archived points loaded, drawable or not. */
   archivedLoaded: number;
+  /** Active points with finite stored coordinates. */
+  activeDrawable: number;
+  /** Archived points with finite stored coordinates. */
+  archivedDrawable: number;
   /** Points excluded from drawing for non-finite coordinates. */
   undrawable: number;
   /** First undrawable codes (deterministic order, capped). */
@@ -196,6 +200,7 @@ export interface MapExtent {
 export const MAP_DEGENERATE_KINDS = [
   "empty",
   "all-archived-hidden",
+  "archived-drawable-hidden",
   "none-drawable",
   "single-displayed",
   "zero-extent",
@@ -219,6 +224,15 @@ export interface MapAssessment {
    * warn and must not draw a metric scale bar (§4.4, D-88).
    */
   geographicDistortion: boolean;
+  /**
+   * True when displayed coordinates are so large (or their span
+   * overflows a double) that fit/grid arithmetic needs the
+   * declared extreme-coordinate guards (P-07 M1, §10.4). The
+   * stored values are still plotted/searchable as recorded;
+   * grid lines may be omitted where a rounded step is below
+   * the representable spacing at that magnitude.
+   */
+  extremeCoordinates: boolean;
   counts: MapCounts;
   /** Drawable points the current layers display. */
   displayedCount: number;
@@ -270,11 +284,18 @@ export interface PointsCommand {
   points: ScenePoint[];
 }
 
-/** A code label anchored at its point's screen position (§5.4). */
+/**
+ * A code label anchored at its point's screen position (§5.4).
+ * `code` is the full stored code; `text` is what is drawn —
+ * truncated with an ellipsis at the declared pixel cap (P-07
+ * m7), never condensed by the canvas. The full code stays in
+ * the inspector card and search.
+ */
 export interface LabelCommand {
   type: "label";
   id: string;
   code: string;
+  text: string;
   x: number;
   y: number;
 }
@@ -323,10 +344,20 @@ export interface MapSceneCounts extends MapCounts {
   displayedArchived: number;
   /** Displayed points whose screen position is inside the panel. */
   inFrame: number;
+  /** In-frame displayed active points (P-07 m4 wording). */
+  inFrameActive: number;
+  /** In-frame displayed archived points (P-07 m4 wording). */
+  inFrameArchived: number;
+  /** Displayed points outside the current view (layer ≠ frame). */
+  outsideView: number;
+  /** Labels actually drawn in-frame (P-07 m6). */
   labelsShown: number;
   /**
-   * In-frame displayed points without a label because the cap or
-   * overlap rule hid it (§5.4) — declared, never silent.
+   * Points without a drawn label because the cap, overlap rule,
+   * label layer, or a zero-size panel hid it (§5.4, P-07 m9) —
+   * declared, never silent. On a non-zero panel this counts
+   * in-frame points only; on a zero-size panel it counts every
+   * displayed point, since none can be labelled there.
    */
   labelsHidden: number;
 }

@@ -1,4 +1,4 @@
-# Acceptance evidence — SURVEM-PS-08 (P-06)
+# Acceptance evidence — SURVEM-PS-08 (P-06 + P-07 fix round)
 
 Date: **2026-12-14**. Environment: Node v24.22.1, npm 10.9.4,
 Vitest 5.1.2, Playwright 1.65.2, headless Chromium. Everything
@@ -17,8 +17,8 @@ from a run that did not happen.
 | AC-06 | Layers and search: archived off by default with its count visible, opening it draws it distinguished without silently moving the extent; search by existing code jumps and selects, absent/archived-hidden code answers explicitly without moving; labels under their declared cap with hidden count | `lib/__tests__/map-scene.test.ts` ("archived off by default and counted; on = distinguished batch first", "cap 300 with declared hidden count on a 400-point grid"), `lib/__tests__/map-store.test.ts` (layer toggles without re-read or view move; search jump + explicit failures), `lib/__tests__/map-acceptance.test.ts` — "archived layer: distinguished batch, counts, hit-test gating, view unmoved" and "search jump frames the point centered at the declared scale; a closer scale is kept" (new in P-06: 50 m half-extent framing = 4.2 px/m at 800×420, point at panel center in the scene, already-closer scale preserved), `components/__tests__/map-panel.test.tsx`, `e2e/map-smoke.spec.ts` (archived toggle: counts, canvas aria label, archived-tone pixels; absent-code message with selection unmoved) | Pass |
 | AC-07 | Field can view and inspect read-only; a non-member cannot load a snapshot or learn details from errors; membership revoked between loads blocks the next snapshot with the same not-found error | `lib/__tests__/map-permissions.test.ts` (named `viewMap` row as data; load + freshness × admin/engineer/field/outsider/anonymous with exact denial strings, zero writes), `lib/__tests__/map-data-scope.test.ts` (every member role loads incl. Field; non-member exact not-found; revocation between loads), `lib/__tests__/map-permissions-scope.test.ts` (revoked member's next load and freshness check get exactly the not-found error), `lib/__tests__/map-store.test.ts` ("Field loads and inspects the map — read surface (D-85)"), `components/__tests__/map-panel.test.tsx` ("Field sees and uses the map read surface (D-85)") | Pass |
 | AC-08 | Archived dataset/project map displays and inspects with no data change and no version rise; stored non-finite values counted undrawable while the rest draw; stale snapshot after a data change is announced and explicitly reloaded | `lib/__tests__/map-data-scope.test.ts` (archived dataset and project still load; freshness stale on add/archive/CRS-declare, zero writes), `lib/__tests__/map-permissions-scope.test.ts` (archived reads allowed for Field, non-member still exact not-found), `lib/__tests__/map-data.test.ts` (non-finite counted, rest load), `lib/__tests__/map-acceptance.test.ts` — "staleness announces, drawing holds, explicit reload lands the new point" (new in P-06: held snapshot does not gain the point, search honestly answers from the shown snapshot, reload clears announcement + inspector, keeps the lens, new point in scene and searchable), `lib/__tests__/map-acceptance-degenerate.test.ts` (non-finite end to end), `e2e/map-smoke.spec.ts` (archive in table → staleness announced with drawing held at 3 active → reload → 2 active + 1 archived hidden; add point → announced again → reload → searchable) | Pass |
-| AC-09 | **Literal performance:** at 50,000 points — snapshot load + first scene under 2,000 ms median, redraw scene build under 100 ms median, one click hit-test under 16 ms median, with 1k/5k/10k/50k measurements; UI stays responsive — documented numbers + a real browser check. **True strength:** the 50k numbers are data-layer/pure-layer only (fake-indexeddb under Node) and redraw excludes canvas paint (no DOM); the browser check is a 3-point panel flow with pixel-sampled repaints (wheel, keyboard, CDP pinch) — it proves the panel path in a real browser, not 50k UI responsiveness. Layers in the bench are labels+grid+archived ON, stricter than the panel default | `scripts/benchmark-map.ts` via `npm run bench:map` (numbers in docs/PS-08-MAP-BENCHMARK.md) + `e2e/map-smoke.spec.ts` (both tests) | **Pass on the median for all three bars — redraw margin thin, documented (see below)** |
-| AC-10 | `tsc --noEmit` zero errors, `npm run build` succeeds, all relevant tests 100% green | P-06 run: `npx tsc --noEmit` clean; `npm run build` succeeds; `npm test` **1116/1116 (128 files)**; Playwright **15/15** on the warm full-suite run (first full run 13/15 — see failure-case note below; both numbers reported); `npm run bench:map` PASS ×2 | Pass |
+| AC-09 | **Literal performance:** at 50,000 points — snapshot load + first scene under 2,000 ms median, redraw scene build under 100 ms median, one click hit-test under 16 ms median, with 1k/5k/10k/50k measurements; UI stays responsive — documented numbers + a real browser check. **True strength:** the 50k numbers are data-layer/pure-layer only (fake-indexeddb under Node) and redraw excludes canvas paint (no DOM); the browser check is a 3-point panel flow with pixel-sampled repaints (wheel, keyboard, CDP pinch) — it proves the panel path in a real browser, not 50k UI responsiveness. Layers in the bench are labels+grid+archived ON, stricter than the panel default | `scripts/benchmark-map.ts` via `npm run bench:map` (numbers in docs/PS-08-MAP-BENCHMARK.md) + `e2e/map-smoke.spec.ts` (both tests) | **Pass on the median for all bars at the actual worst shape — fit/layer redraw + coincident hit added in P-07 (see below)** |
+| AC-10 | `tsc --noEmit` zero errors, `npm run build` succeeds, all relevant tests 100% green | P-07 fix-round run: `npx tsc --noEmit` clean; `npm run build` succeeds; `npm test` **1135/1135 (129 files)** on the final full run (two earlier full runs 1133/1135 on rotating component load flakes, each green alone — both reported); Playwright full suite 12/15 first (map canvas locator name changed with in-view counts — fixed to a count-tolerant locator — plus the known cold-compile COGO navigation flake), then map-smoke **2/2 alone** and the COGO test green warm; `npm run bench:map` PASS (documented run + final run) | Pass |
 
 **Coverage history (audit first, then fill):** AC-01, AC-03,
 AC-07 and most §8 failure cases were already covered by the
@@ -51,24 +51,44 @@ checkbox — the full suite was deterministically red on that
 selector; it now uses `{ exact: true }` (test-only change,
 flagged here rather than silently absorbed).
 
-## AC-09 — PASS on the median for all three bars, redraw margin documented
+## AC-09 — PASS on the median for all bars, worst shape measured (P-07 corrected)
 
-Two same-day benchmark runs, each 5 interleaved rounds per
-size, every individual 50,000-point run under its bar.
-Medians at 50,000 points: load+first scene 803.75 / 731.37 ms
-(bar 2,000, ~2.5–2.7× headroom; slowest individual run
-1,129.05 ms), redraw scene build 84.97 / 77.72 ms (bar 100,
-~1.2–1.3× headroom; slowest individual run 95.39 ms, ~95% of
-the bar), hit-test 0.21 / 0.19 ms (bar 16, ~75× headroom,
-109 candidates inside the pick radius). The redraw number is
-the worst case by construction — fit view, all 50,000 points
-in frame, labels on (300 shown, ~49,700 hidden counted),
-archived layer on — measured on a 1.5-CPU shared VM under
-Node, and it excludes canvas paint. Nothing was tuned in
-P-06. Full 1k/5k/10k/50k tables, individual runs, method and
-limits in docs/PS-08-MAP-BENCHMARK.md. AC-09 is recorded as
-**met on the median for all three bars, redraw margin thin
-and documented**.
+The P-06 redraw evidence overclaimed its shape (P-07 M4): the
+series alternated pan/zoom and was documented as worst-case
+fit with 300 labels shown. Corrected P-07 run
+(`npm run bench:map`, 2026-12-14, 5 interleaved rounds per
+size): medians at 50,000 points — load+first scene 752.49 ms
+(bar 2,000, ~2.7× headroom; slowest run 1,136.33 ms),
+redraw-fit 54.18 ms (all 50,000 in frame, labels on with
+**193 shown** — the overlap rule binds before the 300 cap —
+49,807 hidden counted, archived on; bar 100, ~1.8× headroom;
+slowest run 72.40 ms), redraw-layer-toggle 56.21 ms,
+redraw-pan/zoom 49.60 ms, hit-test 0.18 ms (109 candidates),
+hit-coincident 2.56 ms (50,000 candidates in one cell; bar
+16). Exact-output optimizations were applied (one displayed
+sort, parallel placed arrays, fast label width, bounded
+top-21 hit selection); determinism tests stayed green and
+the fit scene is unchanged. Measured on a 1.5-CPU shared VM
+under Node, canvas paint excluded. Full tables, individual
+runs, method and limits in docs/PS-08-MAP-BENCHMARK.md.
+AC-09 is recorded as **met on the median for all bars**.
+
+## P-07 independent review — fix round evidence
+
+4 MAJOR + 9 MINOR findings, all fixed 2026-12-14; decisions
+recorded and flagged in spec §10.4 (all three spec copies
+byte-identical). Proving tests added: extreme fit/grid/index
+at ±1e308 and zoom-direction probes
+(`lib/__tests__/map-geometry.test.ts`,
+`lib/__tests__/map-index.test.ts`), scene count/label/
+degenerate honesty (`lib/__tests__/map-scene.test.ts`),
+archived-retirement exact sequence, overlap count + way
+back, and revocation clearing (`lib/__tests__/map-store.test.ts`),
+panel counts, 30-coincident card, focus freshness, canvas
+edges and null-context state
+(`components/__tests__/map-panel-p07.test.tsx`), plus the
+bench fit/layer/coincident series above. Suite after the
+round: see AC-10.
 
 ## §8 failure cases — outcomes
 
@@ -82,10 +102,10 @@ and documented**.
 | CRS projected (UTM and Egypt 1907), geographic, undeclared | Egypt 1907 throughout; UTM shares the projected family path (`lib/crs.ts` catalogue, metres) — **no UTM-specific map test exists and none is claimed**; geographic + undeclared in `lib/__tests__/map-data.test.ts`, `lib/__tests__/map-acceptance.test.ts`, degenerate file, `e2e/map-smoke.spec.ts` | Pass with the UTM note |
 | Geographic out of lon/lat range | `lib/__tests__/map-scene.test.ts`, `lib/__tests__/map-acceptance-degenerate.test.ts` — longitude 200 drawn raw at 200 (exact transform position), counted, never wrapped (new in P-06) | Pass |
 | Stored non-finite values | `lib/__tests__/map-data.test.ts`, `lib/__tests__/map-scene.test.ts`, degenerate file — counted with first codes, extent unpoisoned, rest draw and pick (new in P-06) | Pass |
-| Long Arabic code/description (label visually truncated, inspector full) | Label truncation is canvas `fillText` max-width (components/MapCanvas.tsx) — **not directly tested**; full code/description in inspector covered by panel/store tests with ordinary codes. Declared gap, P-07 may probe | Partial — declared |
+| Long Arabic code/description (label visually truncated, inspector full) | P-07 m7: label text ellipsis-truncated at the declared 140px cap in the pure layer, rect and text widths agree, no canvas condensing (`lib/__tests__/map-scene.test.ts` long-code test); full code/description in inspector covered by panel/store tests | Pass |
 | Search absent / archived-hidden | `lib/__tests__/map-store.test.ts`, acceptance staleness test (search answers from held snapshot), `e2e/map-smoke.spec.ts` (absent code in browser) | Explicit message, no move. Pass |
 | Empty-space click | `lib/__tests__/map-index.test.ts`, acceptance composed journey, panel test | Clears selection. Pass |
-| Drag vs click (movement threshold) | Panel test (click pick; drag pan path in MapCanvas threshold constant) + E2E wheel/pinch repaints. **No dedicated drag-vs-click boundary test** — declared | Partial — declared |
+| Drag vs click (movement threshold) | Panel test (click pick; drag pan path in MapCanvas threshold constant) + E2E wheel/pinch repaints; P-07 m8 adds right-button-never-picks. **No dedicated drag-vs-click boundary test** — declared | Partial — declared |
 | Zoom to declared limits | `lib/__tests__/map-geometry.test.ts` ("zoom clamps to declared limits instead of erroring", scale limits) | Pass |
 | Dataset switch during snapshot load | `lib/__tests__/map-store.test.ts` ("a load landing after a dataset switch never repopulates the old context (m6)") | Pass |
 | Version moved after load | Freshness tests + acceptance staleness cycle + E2E archive/add announcements | Announced, explicit reload. Pass |
@@ -100,4 +120,10 @@ P-06 was 13/15 — `points-smoke` on the deterministic
 the default 5 s URL expectation (pre-existing pattern, not
 map-related; green alone warm and in the warm full run). The
 warm full-suite run after the selector fix is 15/15
-(13 pre-existing + 2 new map tests).
+(13 pre-existing + 2 new map tests). P-07 round: first full
+run 12/15 — both map tests timed out on the canvas locator
+because the aria label now carries in-view counts that change
+after search/zoom (locator fixed to a count-tolerant pattern;
+map-smoke then 2/2 alone) and COGO hit the known cold-compile
+navigation timeout (green warm alone). No warm full-suite
+15/15 rerun was done in P-07 and none is claimed.

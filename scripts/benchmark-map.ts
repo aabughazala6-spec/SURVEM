@@ -20,18 +20,25 @@
  *   are labels ON, grid ON, archived ON: archived-on displays
  *   every loaded point, which is stricter than the panel
  *   default (archived off, D-81) — declared, not hidden.
- * - Redraw: `buildMapScene` alone from the held snapshot with a
- *   panned view (alternating pan/zoom per run) — no data
- *   re-read, as in the panel. Canvas paint itself is NOT in
+ * - Redraw: three `buildMapScene` series from the held
+ *   snapshot, no data re-read, as in the panel (P-07 M4):
+ *   fit view with every point in frame (the actual worst
+ *   redraw — labels on, archived on), layer-toggle-on to that
+ *   same worst shape, and alternating pan/zoom for continuity.
+ *   The fit scene's actual labelsShown is asserted/reported —
+ *   the overlap rule, not the 300 cap, is what binds at fit.
+ *   Canvas paint itself is NOT in
  *   this number (no DOM under Node); the real-browser check is
  *   e2e/map-smoke.spec.ts on a small fixture, and AC-09's
  *   redraw bar is written against scene building (§8: "بناء
  *   مشهد إعادة رسم").
  * - Hit-test: `hitTestMap` for one click at a known point's
  *   screen position, against the grid index the panel builds
- *   once per snapshot/layers. Index build is therefore NOT in
- *   the per-click bar; it is measured and reported separately
- *   below so its cost is declared, not buried.
+ *   once per snapshot/layers, plus a coincident-points series
+ *   (every point at one coordinate — the P-07 m1 worst case).
+ *   Index build is therefore NOT in the per-click bar; it is
+ *   measured and reported separately below so its cost is
+ *   declared, not buried.
  *
  * Data shape (realistic, documented): EPSG:22992 (Egypt 1907 /
  * Red Belt, the bench harness CRS), points on a ~10 m grid with
@@ -56,7 +63,15 @@
  */
 import "fake-indexeddb/auto";
 
-import { ACTOR, POINT_CRS, SIZES, median, timed } from "./bench-common";
+import { ACTOR, POINT_CRS, SIZES, timed } from "./bench-common";
+import {
+  assertScene,
+  benchCode,
+  fail,
+  reportBench,
+  sceneSignature,
+  type BarRuns,
+} from "./benchmark-map-helpers";
 import { SurvemDb } from "../lib/db";
 import { loadMapSnapshot } from "../lib/map-data";
 import { fitView, worldToScreen } from "../lib/map-geometry";
@@ -73,7 +88,7 @@ import {
 import {
   DEFAULT_MAP_LAYERS,
   type MapLayers,
-  type MapScene,
+  type MapPoint,
   type MapViewState,
 } from "../lib/map-types";
 import type {
@@ -87,15 +102,6 @@ const RUNS = 5;
 const SIZE = { width: 1200, height: 420 };
 /** Stricter than the panel default: archived layer ON (header). */
 const LAYERS: MapLayers = { ...DEFAULT_MAP_LAYERS, showArchived: true };
-const BARS = { loadScene: 2000, redraw: 100, hit: 16 } as const;
-
-function code(i: number): string {
-  return `P-${String(i + 1).padStart(6, "0")}`;
-}
-
-function archivedCount(total: number): number {
-  return Math.floor(total / 10);
-}
 
 function makePoints(datasetId: string, total: number): SurveyPoint[] {
   const stamp = 1_700_000_000_000;
@@ -103,7 +109,7 @@ function makePoints(datasetId: string, total: number): SurveyPoint[] {
   return Array.from({ length: total }, (_, i) => ({
     id: crypto.randomUUID(),
     datasetId,
-    code: code(i),
+    code: benchCode(i),
     easting: 500_000 + (i % cols) * 10 + ((i * 37) % 100) / 1000,
     northing:
       1_000_000 + Math.floor(i / cols) * 10 + ((i * 53) % 100) / 1000,
@@ -164,111 +170,42 @@ async function seedBench(
   return { projectId, datasetId };
 }
 
-function fail(label: string, detail: string): never {
-  throw new Error(`${label}: ${detail}`);
-}
-
-/** Scene signature for cross-run determinism (AC-02). */
-function sceneSignature(scene: MapScene): string {
-  const labels = scene.commands
-    .filter((command) => command.type === "label")
-    .map((command) => (command.type === "label" ? command.code : ""))
-    .join(",");
-  return [
-    scene.counts.displayedActive,
-    scene.counts.displayedArchived,
-    scene.counts.inFrame,
-    scene.counts.labelsShown,
-    scene.counts.labelsHidden,
-    labels,
-  ].join("|");
-}
-
-/** Every timed scene must also be the right scene (see header). */
-function assertScene(label: string, total: number, scene: MapScene): void {
-  const archived = archivedCount(total);
-  const counts = scene.counts;
-  if (counts.activeLoaded !== total - archived) {
-    fail(label, `activeLoaded ${counts.activeLoaded}, expected ${total - archived}`);
-  }
-  if (counts.archivedLoaded !== archived) {
-    fail(label, `archivedLoaded ${counts.archivedLoaded}, expected ${archived}`);
-  }
-  if (counts.displayedActive !== total - archived) {
-    fail(label, `displayedActive ${counts.displayedActive}`);
-  }
-  if (counts.displayedArchived !== archived) {
-    fail(label, `displayedArchived ${counts.displayedArchived}`);
-  }
-  if (counts.inFrame !== total) {
-    fail(label, `inFrame ${counts.inFrame}, expected ${total} under fit`);
-  }
-  if (counts.labelsShown > 300) {
-    fail(label, `labelsShown ${counts.labelsShown} over the 300 cap`);
-  }
-  if (counts.labelsHidden !== counts.inFrame - counts.labelsShown) {
-    fail(label, `labelsHidden ${counts.labelsHidden} inconsistent`);
-  }
-  const drawn = scene.commands
-    .filter((command) => command.type === "points")
-    .flatMap((command) =>
-      command.type === "points"
-        ? command.points.map((point) => point.code)
-        : [],
-    );
-  if (drawn.length !== total) {
-    fail(label, `drawn points ${drawn.length}, expected ${total}`);
-  }
-  if (!drawn.includes(code(0)) || !drawn.includes(code(total - 1))) {
-    fail(label, "first/last codes missing from drawn batches");
-  }
-}
-
-interface BarRuns {
-  loadScene: number[];
-  redraw: number[];
-  hit: number[];
-}
-
-function report(total: number, runs: BarRuns, indexBuildMs: number): void {
-  const line = (
-    name: string,
-    values: number[],
-    bar: number,
-  ): string => {
-    const med = median(values);
-    const range =
-      `${Math.min(...values).toFixed(2)}–${Math.max(...values).toFixed(2)}`;
-    const verdict =
-      total === 50000
-        ? med < bar
-          ? `BAR <${bar}ms: PASS`
-          : `BAR <${bar}ms: FAIL`
-        : "(bar is at 50k)";
-    return [
-      `${total}`.padStart(6),
-      name.padEnd(12),
-      `median ${med.toFixed(2).padStart(9)} ms`,
-      `range ${range.padStart(15)} ms`,
-      verdict,
-    ].join(" | ");
-  };
-  console.log(line("load+scene", runs.loadScene, BARS.loadScene));
-  console.log(line("redraw", runs.redraw, BARS.redraw));
-  console.log(line("hit-test", runs.hit, BARS.hit));
-  console.log(
-    `${`${total}`.padStart(6)} | index build  | ${indexBuildMs.toFixed(2)} ms ` +
-      "(once per snapshot/layers, not in the per-click bar)",
-  );
-}
-
 async function benchSize(total: number): Promise<void> {
   const db = new SurvemDb(`bench-map-${total}`);
   try {
     const { projectId, datasetId } = await seedBench(db, total);
-    const runs: BarRuns = { loadScene: [], redraw: [], hit: [] };
+    const runs: BarRuns = {
+      loadScene: [],
+      redrawFit: [],
+      redrawLayer: [],
+      redrawPanZoom: [],
+      hit: [],
+      hitCoincident: [],
+    };
     let signature: string | null = null;
     let indexBuildMs = 0;
+    let fitLabelsShown = 0;
+    // Coincident worst case (m1): every point at one coordinate,
+    // index built once outside the timed click, as in the panel.
+    const coincidentPoints: MapPoint[] = Array.from(
+      { length: total },
+      (_, i) => ({
+        id: `coincident-${i}`,
+        code: benchCode(i),
+        easting: 500_000,
+        northing: 1_000_000,
+        elevation: null,
+        heightKind: "unknown" as const,
+        origin: "manual" as const,
+        status: "active" as const,
+      }),
+    );
+    const coincidentIndex = buildMapPointIndex(coincidentPoints);
+    const coincidentView: MapViewState = {
+      centerEasting: 500_000,
+      centerNorthing: 1_000_000,
+      scale: 1,
+    };
 
     for (let run = 0; run < RUNS; run += 1) {
       // Bar 1: load + assess + fit + first scene.
@@ -303,7 +240,41 @@ async function benchSize(total: number): Promise<void> {
 
       const { snapshot, view } = load.value;
 
-      // Bar 2: redraw scene build, alternating pan and zoom.
+      // Bar 2a: redraw at fit — every point in frame, labels
+      // and archived on: the actual worst redraw (P-07 M4).
+      const redrawFit = await timed(async () =>
+        buildMapScene({
+          snapshot,
+          view,
+          layers: LAYERS,
+          size: SIZE,
+          selectedPointId: null,
+        }),
+      );
+      assertScene(`redraw-fit ${total} run ${run}`, total, redrawFit.value);
+      fitLabelsShown = redrawFit.value.counts.labelsShown;
+      runs.redrawFit.push(redrawFit.ms);
+
+      // Bar 2b: layer-toggle-on redraw to that same worst shape
+      // (archived layer switched on at the fit view).
+      const redrawLayer = await timed(async () =>
+        buildMapScene({
+          snapshot,
+          view,
+          layers: { ...LAYERS, showArchived: true },
+          size: SIZE,
+          selectedPointId: null,
+        }),
+      );
+      assertScene(
+        `redraw-layer ${total} run ${run}`,
+        total,
+        redrawLayer.value,
+      );
+      runs.redrawLayer.push(redrawLayer.ms);
+
+      // Bar 2c: alternating pan/zoom redraw (continuity series;
+      // fewer points in frame, not the worst case).
       const redrawView: MapViewState =
         run % 2 === 0
           ? {
@@ -326,9 +297,9 @@ async function benchSize(total: number): Promise<void> {
           redraw.value.counts.displayedArchived !==
         total
       ) {
-        fail(`redraw ${total} run ${run}`, "displayed count moved");
+        fail(`redraw-pan/zoom ${total} run ${run}`, "displayed count moved");
       }
-      runs.redraw.push(redraw.ms);
+      runs.redrawPanZoom.push(redraw.ms);
 
       // Bar 3: one click hit-test at a known point's position.
       // The index is built once (panel useMemo) — timed and
@@ -374,14 +345,36 @@ async function benchSize(total: number): Promise<void> {
       }
       runs.hit.push(hit.ms);
 
+      // Bar 3b: coincident hit-test — all points in one cell.
+      const coincidentHit = await timed(async () =>
+        hitTestMap(coincidentIndex, coincidentView, SIZE, {
+          x: SIZE.width / 2,
+          y: SIZE.height / 2,
+        }),
+      );
+      if (
+        coincidentHit.value === null ||
+        coincidentHit.value.point.code !== benchCode(0) ||
+        coincidentHit.value.candidateCount !== total ||
+        coincidentHit.value.alternatives.length !==
+          Math.min(20, total - 1)
+      ) {
+        fail(`hit-coincident ${total} run ${run}`, "winner/count wrong");
+      }
+      runs.hitCoincident.push(coincidentHit.ms);
+
       console.log(
         `  run ${run}: ${total} points load+scene = ${load.ms.toFixed(2)}ms, ` +
-          `redraw = ${redraw.ms.toFixed(2)}ms, hit = ${hit.ms.toFixed(3)}ms ` +
-          `(candidates ${hit.value.candidateCount})`,
+          `redraw-fit = ${redrawFit.ms.toFixed(2)}ms, ` +
+          `redraw-layer = ${redrawLayer.ms.toFixed(2)}ms, ` +
+          `redraw-pan/zoom = ${redraw.ms.toFixed(2)}ms, ` +
+          `hit = ${hit.ms.toFixed(3)}ms ` +
+          `(candidates ${hit.value.candidateCount}), ` +
+          `hit-coincident = ${coincidentHit.ms.toFixed(3)}ms`,
       );
     }
 
-    report(total, runs, indexBuildMs);
+    reportBench(total, runs, indexBuildMs, fitLabelsShown);
 
     // The map never writes (FR-09): version unmoved after loads.
     const dataset = await db.datasets.get(datasetId);
@@ -405,7 +398,8 @@ async function main(): Promise<void> {
   );
   console.log(
     "Median of 5 interleaved rounds, range reported. Bars at 50k: " +
-      "load+scene <2000ms, redraw <100ms, hit <16ms.",
+      "load+scene <2000ms, redraw (fit/layer/pan-zoom) <100ms, " +
+      "hit + hit-coincident <16ms.",
   );
   console.log(
     "Data layer = loadMapSnapshot over Dexie (fake-indexeddb) + pure scene;",

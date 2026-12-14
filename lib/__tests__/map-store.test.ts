@@ -13,6 +13,7 @@ import "fake-indexeddb/auto";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SurvemDb } from "../db";
+import { removeMember } from "../memberships";
 import { archivePoint } from "../points-status";
 import {
   createMemoryStorage,
@@ -330,5 +331,126 @@ describe("Map store — staleness, switch, races (P-04, D-91/m6)", () => {
     expect(state.mapContext?.counts.activeLoaded).toBe(0);
     store.getState().fitMapView(SIZE);
     expect(store.getState().mapView).not.toBeNull();
+  });
+});
+
+describe("Map store — P-07 fixes (M2/M3/m2)", () => {
+  let testDb: SurvemDb;
+  let store: SurvemStore;
+
+  beforeEach(() => {
+    testDb = createTestDb();
+    store = createSurvemStore(testDb, createMemoryStorage());
+  });
+
+  afterEach(async () => {
+    await destroyTestDb(testDb);
+  });
+
+  it("table selection retires an archived inspection (M2 exact sequence)", async () => {
+    const { project, dataset, points } = await seedMapDataset(testDb);
+    const archived = fabricatedPoint(dataset.id, {
+      code: "OLD-1",
+      status: "archived",
+      easting: 500_050,
+    });
+    await testDb.points.add(archived);
+    await selectWorkspace(store, project.id, dataset.id);
+    await store.getState().loadMapSnapshotAction();
+    store.getState().setMapLayers({ showArchived: true });
+
+    // Inspect archived A on the map: card A, shared selection cleared.
+    await store.getState().inspectMapPoint(archived.id);
+    expect(store.getState().mapInspectorPoint?.code).toBe("OLD-1");
+    expect(store.getState().mapInspectedArchivedId).toBe(archived.id);
+    expect(store.getState().selectedPointId).toBeNull();
+
+    // Click active B in the table: card and ring target follow B.
+    await store.getState().selectPoint(points[1].id);
+    await store.getState().syncMapInspectorToSelection();
+    const state = store.getState();
+    expect(state.selectedPointId).toBe(points[1].id);
+    expect(state.mapInspectorPoint?.code).toBe("A2");
+    expect(state.mapInspectedArchivedId).toBeNull();
+    // Panel ring target is archivedId ?? selectedPointId = B.
+    expect(state.mapInspectedArchivedId ?? state.selectedPointId).toBe(
+      points[1].id,
+    );
+  });
+
+  it("overlap count threads through and alternative keeps a way back (M3)", async () => {
+    const { project, dataset } = await seedMapDataset(testDb);
+    const coincident = Array.from({ length: 30 }, (_, i) =>
+      fabricatedPoint(dataset.id, {
+        code: `C${String(i).padStart(2, "0")}`,
+        easting: 500_000,
+        northing: 1_000_000,
+      }),
+    );
+    await testDb.points.bulkAdd(coincident);
+    await selectWorkspace(store, project.id, dataset.id);
+    await store.getState().loadMapSnapshotAction();
+    const snapshotPoints = store.getState().mapSnapshot?.points ?? [];
+    const byCode = (code: string) =>
+      snapshotPoints.find((point) => point.code === code);
+    const winner = byCode("C00");
+    const alternatives = Array.from({ length: 20 }, (_, i) =>
+      byCode(`C${String(i + 1).padStart(2, "0")}`),
+    ).filter((point) => point !== undefined);
+    expect(winner).toBeDefined();
+    expect(alternatives).toHaveLength(20);
+
+    await store
+      .getState()
+      .inspectMapPoint(winner?.id ?? "", alternatives, 30);
+    expect(store.getState().mapInspectorPoint?.code).toBe("C00");
+    expect(store.getState().mapInspectorCandidateCount).toBe(30);
+    expect(store.getState().mapInspectorAlternatives).toHaveLength(20);
+
+    // Inspect an alternative (panel path: no alternatives arg):
+    // the original winner is offered back, total preserved.
+    const c01 = byCode("C01");
+    await store.getState().inspectMapPoint(c01?.id ?? "");
+    expect(store.getState().mapInspectorPoint?.code).toBe("C01");
+    expect(store.getState().mapInspectorCandidateCount).toBe(30);
+    expect(
+      store.getState().mapInspectorAlternatives.map((point) => point.code),
+    ).toContain("C00");
+
+    // And back to the winner.
+    await store.getState().inspectMapPoint(winner?.id ?? "");
+    expect(store.getState().mapInspectorPoint?.code).toBe("C00");
+    expect(store.getState().mapInspectorCandidateCount).toBe(30);
+    expect(
+      store.getState().mapInspectorAlternatives.map((point) => point.code),
+    ).toContain("C01");
+  });
+
+  it("revoked membership clears the held drawing on reload (m2)", async () => {
+    const { project, dataset, points } = await seedMapDataset(testDb);
+    await selectWorkspace(store, project.id, dataset.id, FIELD_ID);
+    await store.getState().loadMapSnapshotAction();
+    store.getState().fitMapView(SIZE);
+    await store.getState().inspectMapPoint(points[0].id);
+    expect(store.getState().mapSnapshot).not.toBeNull();
+    expect(store.getState().mapInspectorPoint?.code).toBe("A1");
+
+    const removed = await removeMember(
+      project.id,
+      FIELD_ID,
+      testDb,
+      ADMIN_ID,
+    );
+    expect(removed.ok).toBe(true);
+    await store.getState().loadMapSnapshotAction();
+
+    const state = store.getState();
+    expect(state.mapSnapshot).toBeNull();
+    expect(state.mapContext).toBeNull();
+    expect(state.mapLoaded).toBe(false);
+    expect(state.mapView).toBeNull();
+    expect(state.mapInspectorPoint).toBeNull();
+    expect(state.mapStale).toBeNull();
+    expect(state.mapError).toContain("not found");
   });
 });

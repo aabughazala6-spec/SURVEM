@@ -163,3 +163,55 @@ describe("hit-testing (§5.4)", () => {
     );
   });
 });
+
+describe("coincident overlap above the cap (P-07 M3/m1)", () => {
+  it("30 coincident: honest candidateCount, 20 alternatives, code winner", () => {
+    const points = Array.from({ length: 30 }, (_, i) =>
+      point({
+        id: `c-${i}`,
+        code: `C${String(i).padStart(2, "0")}`,
+        easting: 0,
+        northing: 0,
+      }),
+    );
+    const hit = hitTestMap(
+      buildMapPointIndex([...points].reverse()),
+      VIEW,
+      SIZE,
+      { x: 400, y: 300 },
+    );
+    expect(hit?.point.code).toBe("C00");
+    expect(hit?.candidateCount).toBe(30);
+    expect(hit?.alternatives).toHaveLength(20);
+    expect(hit?.alternatives[0]?.code).toBe("C01");
+    expect(hit?.alternatives.at(-1)?.code).toBe("C20");
+  });
+
+  it("50,000 coincident: partial selection keeps winner/count exact", () => {
+    const points = Array.from({ length: 50_000 }, (_, i) =>
+      point({
+        id: `c-${i}`,
+        code: `C${String(i).padStart(6, "0")}`,
+        easting: 0,
+        northing: 0,
+      }),
+    );
+    const hit = hitTestMap(buildMapPointIndex(points), VIEW, SIZE, {
+      x: 400,
+      y: 300,
+    });
+    expect(hit?.point.code).toBe("C000000");
+    expect(hit?.candidateCount).toBe(50_000);
+    expect(hit?.alternatives).toHaveLength(20);
+  });
+
+  it("point at 1e308 is capturable without an infinite cell loop (M1)", () => {
+    const index = buildMapPointIndex([
+      point({ code: "FAR", easting: 1e308, northing: 0 }),
+    ]);
+    const view = { centerEasting: 1e308, centerNorthing: 0, scale: 300 };
+    const hit = hitTestMap(index, view, SIZE, { x: 400, y: 300 });
+    expect(hit?.point.code).toBe("FAR");
+    expect(hit?.candidateCount).toBe(1);
+  });
+});

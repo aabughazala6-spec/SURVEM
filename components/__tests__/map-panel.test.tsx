@@ -29,7 +29,12 @@ import {
 } from "../../lib/__tests__/db-helpers";
 import { fabricatedPoint } from "../../lib/__tests__/map-data-helpers";
 import DatasetWorkspacePage from "../../app/projects/[projectId]/datasets/[datasetId]/page";
+import MapCanvas, {
+  normalizeWheelDeltaPx,
+} from "../../components/MapCanvas";
 import MapPanel from "../../components/MapPanel";
+import { buildMapScene } from "../../lib/map-scene";
+import { DEFAULT_MAP_LAYERS } from "../../lib/map-types";
 
 vi.mock("next/link", () => ({
   default: ({
@@ -152,12 +157,12 @@ describe("Map panel on the workspace (P-04, §6.4)", () => {
 
     // Context bar: CRS, units, snapshot version, counts (§4.1).
     await screen.findByText(/CRS: EPSG:22992 · Units: metres/, undefined, { timeout: 5000 });
-    expect(screen.getByText(/2 active shown/)).toBeTruthy();
-    expect(screen.getByText(/1 archived hidden/)).toBeTruthy();
+    expect(screen.getByText(/2 active in layer/)).toBeTruthy();
+    expect(screen.getByText(/1 archived hidden by layer/)).toBeTruthy();
 
     // The canvas is labelled for assistive tech (D-90) and the
     // scene was drawn: point arcs, code labels, north arrow.
-    const canvas = screen.getByRole("img", { name: /Map of 2 active/ });
+    const canvas = screen.getByRole("application", { name: /Map of 2 active/ });
     expect(canvas).toBeTruthy();
     await waitFor(() => {
       expect(drawCalls.arcs).toBeGreaterThanOrEqual(2);
@@ -181,12 +186,12 @@ describe("Map panel on the workspace (P-04, §6.4)", () => {
       }),
     );
     renderWorkspace(project.id, dataset.id);
-    await screen.findByText(/1 archived hidden/, undefined, { timeout: 5000 });
+    await screen.findByText(/1 archived hidden by layer/, undefined, { timeout: 5000 });
 
     fireEvent.click(
       screen.getByLabelText("Show archived points on map"),
     );
-    await screen.findByText(/1 archived shown/, undefined, { timeout: 5000 });
+    await screen.findByText(/1 archived in layer/, undefined, { timeout: 5000 });
     await waitFor(() => {
       expect(drawCalls.rects).toBeGreaterThanOrEqual(1);
       expect(drawCalls.texts).toContain("OLD-1");
@@ -196,7 +201,7 @@ describe("Map panel on the workspace (P-04, §6.4)", () => {
   it("search jumps, inspects, and syncs the table selection (D-83)", async () => {
     const { project, dataset, points } = await seedWorkspace();
     renderWorkspace(project.id, dataset.id);
-    await screen.findByText(/2 active shown/, undefined, { timeout: 5000 });
+    await screen.findByText(/2 active in layer/, undefined, { timeout: 5000 });
 
     fireEvent.change(
       screen.getByLabelText("Search map by point code"),
@@ -224,8 +229,8 @@ describe("Map panel on the workspace (P-04, §6.4)", () => {
   it("click pick selects via hit-test; empty click clears; keyboard zooms (D-90)", async () => {
     const { project, dataset, points } = await seedWorkspace();
     renderWorkspace(project.id, dataset.id);
-    await screen.findByText(/2 active shown/, undefined, { timeout: 5000 });
-    const canvas = screen.getByRole("img", { name: /Map of/ });
+    await screen.findByText(/2 active in layer/, undefined, { timeout: 5000 });
+    const canvas = screen.getByRole("application", { name: /Map of/ });
 
     const state = useSurvemStore.getState();
     const view = state.mapView;
@@ -272,7 +277,7 @@ describe("Map panel on the workspace (P-04, §6.4)", () => {
   it("announces staleness after a same-workspace edit and reloads explicitly (D-91)", async () => {
     const { project, dataset } = await seedWorkspace();
     renderWorkspace(project.id, dataset.id);
-    await screen.findByText(/2 active shown/, undefined, { timeout: 5000 });
+    await screen.findByText(/2 active in layer/, undefined, { timeout: 5000 });
 
     // Add a point through the store (same workspace mutation):
     // the dataset version moves past the snapshot.
@@ -286,12 +291,12 @@ describe("Map panel on the workspace (P-04, §6.4)", () => {
     });
     await screen.findByText(/The data changed since this snapshot/, undefined, { timeout: 5000 });
     // Still showing the snapshot's counts — no silent update.
-    expect(screen.getByText(/2 active shown/)).toBeTruthy();
+    expect(screen.getByText(/2 active in layer/)).toBeTruthy();
 
     fireEvent.click(
       screen.getByRole("button", { name: "Reload map snapshot" }),
     );
-    await screen.findByText(/3 active shown/, undefined, { timeout: 5000 });
+    await screen.findByText(/3 active in layer/, undefined, { timeout: 5000 });
     expect(
       screen.queryByText(/The data changed since this snapshot/),
     ).toBeNull();
@@ -313,7 +318,7 @@ describe("Map panel gates and degenerate states (P-04, D-85/D-89)", () => {
     await selectWorkspace(project.id, dataset.id);
     render(<MapPanel />);
 
-    await screen.findByText(/2 active shown/, undefined, { timeout: 5000 });
+    await screen.findByText(/2 active in layer/, undefined, { timeout: 5000 });
     fireEvent.change(
       screen.getByLabelText("Search map by point code"),
       { target: { value: "A1" } },
@@ -336,7 +341,7 @@ describe("Map panel gates and degenerate states (P-04, D-85/D-89)", () => {
     await selectWorkspace(project.id, dataset.id);
     const { unmount } = render(<MapPanel />);
     await screen.findByText("No points in this dataset yet.", undefined, { timeout: 5000 });
-    expect(screen.getByText(/0 active shown/)).toBeTruthy();
+    expect(screen.getByText(/0 active in layer/)).toBeTruthy();
     unmount();
 
     // All points archived, layer off: explained, not blank.
@@ -348,3 +353,4 @@ describe("Map panel gates and degenerate states (P-04, D-85/D-89)", () => {
     await screen.findByText(/All 1 point\(s\) are archived/, undefined, { timeout: 5000 });
   });
 });
+

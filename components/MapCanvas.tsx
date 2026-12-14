@@ -21,8 +21,9 @@
 
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
+  formatCoordinateReadout,
   panView,
   screenToWorld,
   zoomView,
@@ -31,6 +32,7 @@ import {
 import type {
   MapPanelSize,
   MapScene,
+  MapUnits,
   MapViewState,
   ScreenPoint,
 } from "../lib/map-types";
@@ -39,8 +41,18 @@ import type {
 export const MAP_CLICK_THRESHOLD_PX = 4;
 /** Declared keyboard pan step (D-90), CSS px. */
 const KEYBOARD_PAN_PX = 50;
-/** Declared label visual truncation width (§5.6), CSS px. */
-const LABEL_MAX_WIDTH_PX = 140;
+/** Wheel line height px (P-07 m8): Firefox lines vs Chrome pixels. */
+export const WHEEL_LINE_HEIGHT_PX = 16;
+
+export function normalizeWheelDeltaPx(
+  deltaY: number,
+  deltaMode: number,
+  pageHeightPx: number,
+): number {
+  if (deltaMode === 1) return deltaY * WHEEL_LINE_HEIGHT_PX;
+  if (deltaMode === 2) return deltaY * pageHeightPx;
+  return deltaY;
+}
 
 const PALETTE = {
   background: "#0a0a0a",
@@ -61,6 +73,8 @@ export interface MapCanvasProps {
   limits: MapScaleLimits;
   /** Accessible name describing what the canvas shows. */
   ariaLabel: string;
+  /** Axis units for the keyboard centre announcement (m8). */
+  units: MapUnits;
   onViewChange: (view: MapViewState) => void;
   onPick: (screen: ScreenPoint) => void;
   onCursor: (world: { easting: number; northing: number } | null) => void;
@@ -126,14 +140,9 @@ function drawScene(
       }
       case "label": {
         ctx.fillStyle = PALETTE.label;
-        // Visual truncation only (§5.6) — the full code stays
-        // in the inspector card and search.
-        ctx.fillText(
-          command.code,
-          command.x + 7,
-          command.y,
-          LABEL_MAX_WIDTH_PX,
-        );
+        // `text` is ellipsis-truncated at the cap (P-07 m7);
+        // no fillText max-width condensing.
+        ctx.fillText(command.text, command.x + 7, command.y);
         break;
       }
       case "selected": {
@@ -194,6 +203,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     size,
     limits,
     ariaLabel,
+    units,
     onViewChange,
     onPick,
     onCursor,
@@ -244,12 +254,13 @@ export default function MapCanvas(props: MapCanvasProps) {
 
   // Draw the scene at device resolution (§5.2). A zero-size
   // panel draws nothing and does not crash (§5.6). A null 2D
-  // context (jsdom without the canvas package) is remembered
-  // so the draw is not retried — and re-reported — per frame.
-  const contextUnavailable = useRef(false);
+  // context is a declared error state (P-07 m8), retried on
+  // every scene/size change — never cached silently forever.
+  const [contextUnavailable, setContextUnavailable] = useState(false);
+  const [announcement, setAnnouncement] = useState("");
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (canvas === null || contextUnavailable.current) return;
+    if (canvas === null) return;
     if (size.width === 0 || size.height === 0) return;
     const dpr =
       typeof window !== "undefined" && window.devicePixelRatio > 0
@@ -257,11 +268,17 @@ export default function MapCanvas(props: MapCanvasProps) {
         : 1;
     canvas.width = Math.round(size.width * dpr);
     canvas.height = Math.round(size.height * dpr);
-    const ctx = canvas.getContext("2d");
+    let ctx: CanvasRenderingContext2D | null = null;
+    try {
+      ctx = canvas.getContext("2d");
+    } catch {
+      ctx = null;
+    }
     if (ctx === null) {
-      contextUnavailable.current = true;
+      setContextUnavailable(true);
       return;
     }
+    setContextUnavailable(false);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     drawScene(ctx, scene, size);
   }, [scene, size]);
@@ -278,7 +295,12 @@ export default function MapCanvas(props: MapCanvasProps) {
         x: event.clientX - rect.left,
         y: event.clientY - rect.top,
       };
-      const factor = Math.exp(-event.deltaY * 0.0015);
+      const deltaPx = normalizeWheelDeltaPx(
+        event.deltaY,
+        event.deltaMode,
+        latest.current.size.height,
+      );
+      const factor = Math.exp(-deltaPx * 0.0015);
       const { view: currentView, size: currentSize, limits: currentLimits } =
         latest.current;
       latest.current.onViewChange(
@@ -298,6 +320,9 @@ export default function MapCanvas(props: MapCanvasProps) {
   }
 
   function onPointerDown(event: React.PointerEvent) {
+    // Non-primary mouse buttons never pick/pan (P-07 m8);
+    // touch/pen report button 0, so pinch still works.
+    if (event.pointerType === "mouse" && event.button !== 0) return;
     const point = localPoint(event);
     pointers.current.set(event.pointerId, {
       id: event.pointerId,
@@ -381,43 +406,55 @@ export default function MapCanvas(props: MapCanvasProps) {
     }
   }
 
+  function announceView(next: MapViewState) {
+    setAnnouncement(
+      `Map centre ${formatCoordinateReadout(next.centerEasting, next.centerNorthing, units)}`,
+    );
+  }
+
   function onKeyDown(event: React.KeyboardEvent) {
     const center = { x: size.width / 2, y: size.height / 2 };
+    const move = (next: MapViewState) => {
+      announceView(next);
+      onViewChange(next);
+    };
     switch (event.key) {
       case "ArrowLeft":
         event.preventDefault();
-        onViewChange(panView(view, KEYBOARD_PAN_PX, 0));
+        move(panView(view, KEYBOARD_PAN_PX, 0));
         break;
       case "ArrowRight":
         event.preventDefault();
-        onViewChange(panView(view, -KEYBOARD_PAN_PX, 0));
+        move(panView(view, -KEYBOARD_PAN_PX, 0));
         break;
       case "ArrowUp":
         event.preventDefault();
-        onViewChange(panView(view, 0, KEYBOARD_PAN_PX));
+        move(panView(view, 0, KEYBOARD_PAN_PX));
         break;
       case "ArrowDown":
         event.preventDefault();
-        onViewChange(panView(view, 0, -KEYBOARD_PAN_PX));
+        move(panView(view, 0, -KEYBOARD_PAN_PX));
         break;
       case "+":
       case "=":
         event.preventDefault();
-        onViewChange(zoomView(view, size, 1.25, center, limits));
+        move(zoomView(view, size, 1.25, center, limits));
         break;
       case "-":
       case "_":
         event.preventDefault();
-        onViewChange(zoomView(view, size, 0.8, center, limits));
+        move(zoomView(view, size, 0.8, center, limits));
         break;
       case "f":
       case "F":
       case "0":
         event.preventDefault();
+        setAnnouncement("Map fitted to the displayed extent");
         onFit();
         break;
       case "Escape":
         event.preventDefault();
+        setAnnouncement("Map selection cleared");
         onClearSelection();
         break;
       default:
@@ -429,7 +466,8 @@ export default function MapCanvas(props: MapCanvasProps) {
     <div ref={wrapRef} className="w-full">
       <canvas
         ref={canvasRef}
-        role="img"
+        role="application"
+        aria-roledescription="interactive map"
         aria-label={ariaLabel}
         tabIndex={0}
         className="block w-full touch-none rounded border border-neutral-800 bg-neutral-950 focus:outline-none focus:ring-2 focus:ring-sky-600"
@@ -441,7 +479,16 @@ export default function MapCanvas(props: MapCanvasProps) {
         onPointerLeave={() => onCursor(null)}
         onKeyDown={onKeyDown}
       />
+      {contextUnavailable && (
+        <p className="mt-1 text-sm text-red-400">
+          Map drawing is unavailable: the browser did not provide a
+          2D canvas context. Search, layers and the inspector still
+          work; drawing retries when the view or panel size changes.
+        </p>
+      )}
+      <p role="note" aria-live="polite" aria-atomic="true" className="sr-only">
+        {announcement}
+      </p>
     </div>
   );
 }
-

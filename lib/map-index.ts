@@ -14,10 +14,19 @@
  *
  * Honest worst case: points clustered into one cell (e.g. 50k
  * coincident points) are scanned within that cell — correctness
- * and deterministic tie-breaking hold; the realistic-shape bar
- * is P-06's to measure. Archived points hidden by their layer
- * are never in the index, so they can never be captured (§5.4) —
- * the caller builds the index from displayed points only.
+ * and deterministic tie-breaking hold. The P-07 m1 fix keeps
+ * only the best 21 candidates in a bounded heap (winner + the
+ * capped alternatives) instead of sorting every candidate, so
+ * the coincident worst case stays inside the 16 ms bar; every
+ * candidate is still counted for the overlap declaration.
+ * Archived points hidden by their layer are never in the index,
+ * so they can never be captured (§5.4) — the caller builds the
+ * index from displayed points only.
+ *
+ * Extreme coordinates (P-07 M1): cell indices are relative to
+ * the extent minimum and computed from halved values, and the
+ * query range is clamped to the populated cell bounds, so a
+ * point at 1e308 cannot produce an infinite cell loop.
  */
 import {
   HIT_RADIUS_PX,
@@ -48,10 +57,29 @@ export interface MapPointIndex {
   /** Extent of indexed points; null when empty. */
   extent: MapExtent | null;
   cells: ReadonlyMap<string, readonly MapPoint[]>;
+  /** Populated cell-index bounds (relative to extent minimum). */
+  minCellX: number;
+  maxCellX: number;
+  minCellY: number;
+  maxCellY: number;
 }
 
 function cellKey(ix: number, iy: number): string {
   return `${ix},${iy}`;
+}
+
+/**
+ * Cell index of a coordinate relative to the extent minimum,
+ * from halved values so ±1e308 extents stay finite (M1).
+ * Scaling numerator and denominator by 1/2 is exact for
+ * normal doubles, so ordinary indices are unchanged.
+ */
+function relativeCell(
+  value: number,
+  extentMin: number,
+  cellSize: number,
+): number {
+  return Math.floor((value / 2 - extentMin / 2) / (cellSize / 2));
 }
 
 /**
@@ -67,30 +95,141 @@ export function buildMapPointIndex(
   const extent = extentOfPoints(points);
   let cellSize = 1;
   if (extent !== null && points.length > 1) {
-    const span = Math.max(
-      extent.maxEasting - extent.minEasting,
-      extent.maxNorthing - extent.minNorthing,
+    // Half-span arithmetic: the full span of ±1e308 overflows.
+    const halfSpan = Math.max(
+      extent.maxEasting / 2 - extent.minEasting / 2,
+      extent.maxNorthing / 2 - extent.minNorthing / 2,
     );
-    if (span > 0) {
-      cellSize = span / Math.ceil(Math.sqrt(points.length));
+    if (halfSpan > 0) {
+      cellSize =
+        (halfSpan / Math.ceil(Math.sqrt(points.length))) * 2;
+      if (!(cellSize > 0) || !Number.isFinite(cellSize)) {
+        cellSize = Number.MIN_VALUE;
+      }
     }
   }
   const cells = new Map<string, MapPoint[]>();
-  for (const point of points) {
-    const key = cellKey(
-      Math.floor(point.easting / cellSize),
-      Math.floor(point.northing / cellSize),
-    );
-    const bucket = cells.get(key);
-    if (bucket) bucket.push(point);
-    else cells.set(key, [point]);
+  let minCellX = 0;
+  let maxCellX = -1;
+  let minCellY = 0;
+  let maxCellY = -1;
+  if (extent !== null) {
+    minCellX = Number.POSITIVE_INFINITY;
+    minCellY = Number.POSITIVE_INFINITY;
+    maxCellX = Number.NEGATIVE_INFINITY;
+    maxCellY = Number.NEGATIVE_INFINITY;
+    for (const point of points) {
+      const ix = relativeCell(point.easting, extent.minEasting, cellSize);
+      const iy = relativeCell(point.northing, extent.minNorthing, cellSize);
+      if (ix < minCellX) minCellX = ix;
+      if (ix > maxCellX) maxCellX = ix;
+      if (iy < minCellY) minCellY = iy;
+      if (iy > maxCellY) maxCellY = iy;
+      const key = cellKey(ix, iy);
+      const bucket = cells.get(key);
+      if (bucket) bucket.push(point);
+      else cells.set(key, [point]);
+    }
   }
-  return { points, cellSize, extent, cells };
+  return {
+    points,
+    cellSize,
+    extent,
+    cells,
+    minCellX: extent === null ? 0 : minCellX,
+    maxCellX: extent === null ? -1 : maxCellX,
+    minCellY: extent === null ? 0 : minCellY,
+    maxCellY: extent === null ? -1 : maxCellY,
+  };
 }
 
 interface Candidate {
   point: MapPoint;
-  distancePx: number;
+  /** Squared screen distance — ordering-identical, no hypot. */
+  distanceSq: number;
+}
+
+/** Deterministic candidate order: distance, then code, then id. */
+function compareCandidates(a: Candidate, b: Candidate): number {
+  if (a.distanceSq !== b.distanceSq) return a.distanceSq - b.distanceSq;
+  return compareMapPoints(a.point, b.point);
+}
+
+/**
+ * Bounded top-K selection (P-07 m1): a max-heap of at most
+ * `capacity` candidates, worst at the root. Rejected
+ * candidates allocate nothing — the comparison against the
+ * current worst happens on primitives first.
+ */
+class TopCandidates {
+  private heap: Candidate[] = [];
+
+  constructor(private readonly capacity: number) {}
+
+  get size(): number {
+    return this.heap.length;
+  }
+
+  consider(point: MapPoint, distanceSq: number): void {
+    if (this.heap.length < this.capacity) {
+      this.heap.push({ point, distanceSq });
+      this.siftUp(this.heap.length - 1);
+      return;
+    }
+    const worst = this.heap[0];
+    const better =
+      distanceSq < worst.distanceSq ||
+      (distanceSq === worst.distanceSq &&
+        compareMapPoints(point, worst.point) < 0);
+    if (!better) return;
+    this.heap[0] = { point, distanceSq };
+    this.siftDown(0);
+  }
+
+  /** Retained candidates in deterministic best-first order. */
+  sorted(): Candidate[] {
+    return [...this.heap].sort(compareCandidates);
+  }
+
+  private siftUp(start: number): void {
+    let index = start;
+    while (index > 0) {
+      const parent = Math.floor((index - 1) / 2);
+      if (compareCandidates(this.heap[index], this.heap[parent]) <= 0) break;
+      [this.heap[index], this.heap[parent]] = [
+        this.heap[parent],
+        this.heap[index],
+      ];
+      index = parent;
+    }
+  }
+
+  private siftDown(start: number): void {
+    let index = start;
+    for (;;) {
+      const left = index * 2 + 1;
+      const right = left + 1;
+      let largest = index;
+      if (
+        left < this.heap.length &&
+        compareCandidates(this.heap[left], this.heap[largest]) > 0
+      ) {
+        largest = left;
+      }
+      if (
+        right < this.heap.length &&
+        compareCandidates(this.heap[right], this.heap[largest]) > 0
+      ) {
+        largest = right;
+      }
+      if (largest === index) break;
+      [this.heap[index], this.heap[largest]] = [
+        this.heap[largest],
+        this.heap[index],
+      ];
+      index = largest;
+    }
+  }
 }
 
 /**
@@ -116,24 +255,53 @@ export function hitTestMap(
       "hit-test radius must be finite non-negative pixels",
     );
   }
-  if (size.width === 0 || size.height === 0 || index.points.length === 0) {
+  if (
+    size.width === 0 ||
+    size.height === 0 ||
+    index.points.length === 0 ||
+    index.extent === null
+  ) {
     return null;
   }
   const center = screenToWorld(view, size, screen);
   const radiusWorld = radiusPx / view.scale;
   const cell = index.cellSize;
-  const minIx = Math.floor((center.easting - radiusWorld) / cell);
-  const maxIx = Math.floor((center.easting + radiusWorld) / cell);
-  const minIy = Math.floor((center.northing - radiusWorld) / cell);
-  const maxIy = Math.floor((center.northing + radiusWorld) / cell);
+  const extent = index.extent;
+  // Query cell range, clamped to populated bounds before any
+  // loop runs (M1: no magnitude-derived iteration).
+  const clampRange = (
+    lo: number,
+    hi: number,
+    boundLo: number,
+    boundHi: number,
+  ): [number, number] => [
+    Math.max(boundLo, Math.min(lo, boundHi + 1)),
+    Math.min(boundHi, Math.max(hi, boundLo - 1)),
+  ];
+  const [minIx, maxIx] = clampRange(
+    relativeCell(center.easting - radiusWorld, extent.minEasting, cell),
+    relativeCell(center.easting + radiusWorld, extent.minEasting, cell),
+    index.minCellX,
+    index.maxCellX,
+  );
+  const [minIy, maxIy] = clampRange(
+    relativeCell(center.northing - radiusWorld, extent.minNorthing, cell),
+    relativeCell(center.northing + radiusWorld, extent.minNorthing, cell),
+    index.minCellY,
+    index.maxCellY,
+  );
+  if (minIx > maxIx || minIy > maxIy) return null;
 
-  const candidates: Candidate[] = [];
+  const top = new TopCandidates(MAX_HIT_ALTERNATIVES + 1);
+  let candidateCount = 0;
+  const radiusSq = (radiusPx + 1e-9) * (radiusPx + 1e-9);
   const consider = (point: MapPoint): void => {
     const dx = (point.easting - center.easting) * view.scale;
     const dy = (point.northing - center.northing) * view.scale;
-    const distancePx = Math.hypot(dx, dy);
-    if (distancePx <= radiusPx + 1e-9) {
-      candidates.push({ point, distancePx });
+    const distanceSq = dx * dx + dy * dy;
+    if (distanceSq <= radiusSq) {
+      candidateCount += 1;
+      top.consider(point, distanceSq);
     }
   };
 
@@ -158,16 +326,12 @@ export function hitTestMap(
     }
   }
 
-  if (candidates.length === 0) return null;
-  candidates.sort((a, b) => {
-    if (a.distancePx !== b.distancePx) return a.distancePx - b.distancePx;
-    return compareMapPoints(a.point, b.point);
-  });
-  const [nearest, ...rest] = candidates;
+  if (candidateCount === 0) return null;
+  const [nearest, ...rest] = top.sorted();
   return {
     point: nearest.point,
-    distancePx: nearest.distancePx,
-    candidateCount: candidates.length,
-    alternatives: rest.slice(0, MAX_HIT_ALTERNATIVES).map((c) => c.point),
+    distancePx: Math.sqrt(nearest.distanceSq),
+    candidateCount,
+    alternatives: rest.map((c) => c.point),
   };
 }

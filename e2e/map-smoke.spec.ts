@@ -156,11 +156,11 @@ test("Map panel: fit, click-pick, search, layers, staleness in the browser (AC-0
   await expect(
     mapSection.getByText(/CRS: EPSG:22992 · Units: metres/),
   ).toBeVisible();
-  await expect(mapSection.getByText(/3 active shown/)).toBeVisible();
+  await expect(mapSection.getByText(/3 active in layer/)).toBeVisible();
   await expect(mapSection.getByText(/0 archived hidden/)).toBeVisible();
 
-  const canvas = mapSection.getByRole("img", {
-    name: /Map of 3 active points/,
+  const canvas = mapSection.getByRole("application", {
+    name: /Map of \d+ active points in view/,
   });
   await expect(canvas).toBeVisible();
   await canvas.scrollIntoViewIfNeeded();
@@ -246,20 +246,20 @@ test("Map panel: fit, click-pick, search, layers, staleness in the browser (AC-0
   await expect(
     mapSection.getByText(/The data changed since this snapshot/),
   ).toBeVisible();
-  await expect(mapSection.getByText(/3 active shown/)).toBeVisible();
+  await expect(mapSection.getByText(/3 active in layer/)).toBeVisible();
   await mapSection
     .getByRole("button", { name: "Reload map snapshot" })
     .click();
-  await expect(mapSection.getByText(/2 active shown/)).toBeVisible();
+  await expect(mapSection.getByText(/2 active in layer/)).toBeVisible();
   await expect(mapSection.getByText(/1 archived hidden/)).toBeVisible();
 
   // Archived layer on: counts, aria label and archived-tone
   // pixels all declare the distinguished batch.
   await mapSection.getByLabel("Show archived points on map").check();
-  await expect(mapSection.getByText(/1 archived shown/)).toBeVisible();
+  await expect(mapSection.getByText(/1 archived in layer/)).toBeVisible();
   await expect(
-    mapSection.getByRole("img", {
-      name: /Map of 2 active points and 1 archived points/,
+    mapSection.getByRole("application", {
+      name: /Map of \d+ active points in view \(\d+ in layer\) and \d+ archived points in view \(1 in layer\)/,
     }),
   ).toBeVisible();
   await expect
@@ -275,7 +275,7 @@ test("Map panel: fit, click-pick, search, layers, staleness in the browser (AC-0
   await mapSection
     .getByRole("button", { name: "Reload map snapshot" })
     .click();
-  await expect(mapSection.getByText(/3 active shown/)).toBeVisible();
+  await expect(mapSection.getByText(/3 active in layer/)).toBeVisible();
   await mapSection.getByLabel("Search map by point code").fill("A5");
   await mapSection.getByRole("button", { name: "Jump to point" }).click();
   await expect(inspector.getByText("Point A5")).toBeVisible();
@@ -302,8 +302,8 @@ test("Geographic map declares degrees; keyboard and pinch gestures work (AC-05/0
   await expect(
     mapSection.getByText(/a degree is not a distance/),
   ).toBeVisible();
-  const canvas = mapSection.getByRole("img", {
-    name: /Map of 3 active points/,
+  const canvas = mapSection.getByRole("application", {
+    name: /Map of \d+ active points in view/,
   });
   await expect(canvas).toBeVisible();
   await canvas.scrollIntoViewIfNeeded();
