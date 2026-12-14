@@ -49,6 +49,7 @@ import {
   projectNotFoundError,
   resolveActingUserId,
 } from "./permissions";
+import { writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
 import type { Project, ProjectStatus } from "./types";
 import {
@@ -113,9 +114,26 @@ async function createProjectImpl(
     "rw",
     dbInstance.projects,
     dbInstance.memberships,
+    // PS-10 FR-02: outbox intents + audit row in the SAME
+    // transaction as the mutation — failure rolls back all of it.
+    dbInstance.syncOutbox,
+    dbInstance.auditLog,
     async () => {
       await dbInstance.projects.add(validated.value);
       await dbInstance.memberships.add(membership.value);
+      await writeSyncHook(dbInstance, {
+        projectId: validated.value.id,
+        actorId: actor,
+        action: "project.create",
+        entity: "projects",
+        recordId: validated.value.id,
+        intents: [
+          { entity: "projects", recordId: validated.value.id },
+          { entity: "memberships", recordId: membership.value.id },
+        ],
+        details: { createdBy: validated.value.createdBy },
+        at: stamp,
+      });
     },
   );
   return validated;
@@ -255,11 +273,43 @@ async function updateProjectImpl(
     ...(changes.status !== undefined ? { status: changes.status } : {}),
     updatedAt: now(),
   };
+  const stamp = merged.updatedAt;
   const validated = validateProject(merged);
   if (!validated.ok) {
     return validated;
   }
-  await dbInstance.projects.put(validated.value);
+  // PS-10 §5.5: archive/unarchive are their own audit actions;
+  // any other accepted edit is project.update. (archiveProject /
+  // unarchiveProject delegate here; their idempotent no-op returns
+  // before this point, so a no-op writes no audit row.)
+  const action =
+    project.status !== "archived" && validated.value.status === "archived"
+      ? "project.archive"
+      : project.status === "archived" && validated.value.status === "active"
+        ? "project.unarchive"
+        : "project.update";
+  await dbInstance.transaction(
+    "rw",
+    dbInstance.projects,
+    dbInstance.syncOutbox,
+    dbInstance.auditLog,
+    async () => {
+      await dbInstance.projects.put(validated.value);
+      await writeSyncHook(dbInstance, {
+        projectId: id,
+        actorId: actor,
+        action,
+        entity: "projects",
+        recordId: id,
+        intents: [{ entity: "projects", recordId: id }],
+        details: {
+          statusBefore: project.status,
+          statusAfter: validated.value.status,
+        },
+        at: stamp,
+      });
+    },
+  );
   return validated;
 }
 

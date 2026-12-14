@@ -82,7 +82,7 @@ function exampleRecord(overrides: Partial<ExportRecord> = {}): ExportRecord {
 describe("Dexie schema v8 (exports table)", () => {
   it("declares schema version 8 with an exports table", async () => {
     await testDb.open();
-    expect(testDb.verno).toBe(8);
+    expect(testDb.verno).toBe(9); // PS-10 v9 (was 8 at PS-07)
     expect(testDb.exports).toBeDefined();
     await testDb.exports.add(exampleRecord());
     const stored = await testDb.exports.get(
@@ -131,7 +131,7 @@ describe("Dexie schema v8 (exports table)", () => {
     const upgraded = new SurvemDb(dbName);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(8);
+      expect(upgraded.verno).toBe(9); // PS-10 v9 (was 8 at PS-07)
       const dataset = await upgraded.datasets.get(
         "00000000-0000-4000-8000-000000000021",
       );

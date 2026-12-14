@@ -25,6 +25,7 @@ import {
 import { db, type SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
 import { resolveActingUserId } from "./permissions";
+import { writeSyncHook } from "./sync-hooks";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
 import type { Observation, ObservationStatus } from "./types";
@@ -137,13 +138,17 @@ async function setObservationStatus(
   };
   return dbInstance.transaction(
     "rw",
-    dbInstance.observations,
-    dbInstance.datasets,
-    // `memberships` (membership re-check, P-07 M2) and `projects`
+    [
+      dbInstance.observations,
+      dbInstance.datasets,
+      // `memberships` (membership re-check, P-07 M2) and `projects`
     // (freeze re-check, openDatasetForWrite) are in scope: a
     // table read inside a Dexie transaction must be in scope.
-    dbInstance.memberships,
-    dbInstance.projects,
+      dbInstance.memberships,
+      dbInstance.projects,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+    ],
     async () => {
       // Freeze re-check inside the transaction (freeze-gap fix).
       // No CRS required: observations carry no CRS, and the
@@ -178,6 +183,28 @@ async function setObservationStatus(
       // Structural atomicity (P-08 m1): throw, don't return — see
       // createObservation above.
       if (!bumped.ok) throw new Error(bumped.errors.join("; "));
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action:
+          status === "archived"
+            ? "observation.archive"
+            : "observation.unarchive",
+        entity: "observations",
+        recordId: observationId,
+        intents: [
+          { entity: "observations", recordId: observationId, datasetId, datasetVersion: bumped.value.version },
+          { entity: "datasets", recordId: datasetId, datasetId, datasetVersion: bumped.value.version },
+        ],
+        details: {
+          targetCode: updated.targetCode,
+          changeNote: note,
+          datasetVersionBefore: bumped.value.version - 1,
+          datasetVersionAfter: bumped.value.version,
+        },
+        at: stamp,
+      });
       return { ok: true, value: updated };
     },
   );

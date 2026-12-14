@@ -51,6 +51,7 @@ import {
   resolveActingUserId,
 } from "./permissions";
 import { getProjectById, requireProjectNotArchived } from "./projects";
+import { writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
 import type {
   CrsDescriptor,
@@ -194,15 +195,39 @@ async function createDatasetImpl(
     updatedAt: stamp,
   };
   // F-01: check + add in one Dexie transaction (see header).
-  return dbInstance.transaction("rw", dbInstance.datasets, async () => {
-    const names = await siblingNames(input.projectId, undefined, dbInstance);
-    const validated = validateDataset(candidate, { siblingNames: names });
-    if (!validated.ok) {
+  return dbInstance.transaction(
+    "rw",
+    dbInstance.datasets,
+    dbInstance.syncOutbox,
+    dbInstance.auditLog,
+    async () => {
+      const names = await siblingNames(input.projectId, undefined, dbInstance);
+      const validated = validateDataset(candidate, { siblingNames: names });
+      if (!validated.ok) {
+        return validated;
+      }
+      await dbInstance.datasets.add(validated.value);
+      await writeSyncHook(dbInstance, {
+        projectId: input.projectId,
+        datasetId: validated.value.id,
+        actorId: actor,
+        action: "dataset.create",
+        entity: "datasets",
+        recordId: validated.value.id,
+        intents: [
+          {
+            entity: "datasets",
+            recordId: validated.value.id,
+            datasetId: validated.value.id,
+            datasetVersion: validated.value.version,
+          },
+        ],
+        details: { name: validated.value.name, type: validated.value.type },
+        at: stamp,
+      });
       return validated;
-    }
-    await dbInstance.datasets.add(validated.value);
-    return validated;
-  });
+    },
+  );
 }
 
 export const createDataset = withStorageErrors("createDataset", createDatasetImpl);
@@ -365,6 +390,8 @@ async function updateDatasetImpl(
     "rw",
     dbInstance.datasets,
     dbInstance.points,
+    dbInstance.syncOutbox,
+    dbInstance.auditLog,
     async () => {
       if (update.crs !== undefined) {
         const pointCount = await dbInstance.points
@@ -386,6 +413,45 @@ async function updateDatasetImpl(
         return validated;
       }
       await dbInstance.datasets.put(validated.value);
+      // PS-10 §5.5: archive/unarchive are their own actions (the
+      // archiveDataset/unarchiveDataset delegates land here; their
+      // idempotent no-ops return earlier and write no audit row).
+      // A CRS declaration is a dataset.update whose details name
+      // the CRS — the CRS-related write path (D-06 metadata edit).
+      const action =
+        dataset.status !== "archived" && validated.value.status === "archived"
+          ? "dataset.archive"
+          : dataset.status === "archived" &&
+              validated.value.status !== "archived"
+            ? "dataset.unarchive"
+            : "dataset.update";
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action,
+        entity: "datasets",
+        recordId: datasetId,
+        intents: [
+          {
+            entity: "datasets",
+            recordId: datasetId,
+            datasetId,
+            datasetVersion: validated.value.version,
+          },
+        ],
+        details: {
+          statusBefore: dataset.status,
+          statusAfter: validated.value.status,
+          versionBefore: dataset.version,
+          versionAfter: validated.value.version,
+          ...(update.changeNote !== undefined
+            ? { changeNote: update.changeNote }
+            : {}),
+          ...(update.crs !== undefined ? { crsId: update.crs.id } : {}),
+        },
+        at: validated.value.updatedAt,
+      });
       return validated;
     },
   );
@@ -393,97 +459,6 @@ async function updateDatasetImpl(
 
 export const updateDataset = withStorageErrors("updateDataset", updateDatasetImpl);
 
-/**
- * Archive a dataset (FR-08, AC-06). Admin or engineer of the project.
- * Status-only change: the version does not move and the data stays
- * readable. Idempotent — but the role check runs first, so a non-admin
- * cannot "archive" even an already-archived dataset.
- */
-async function archiveDatasetImpl(
-  projectId: string,
-  datasetId: string,
-  dbInstance: SurvemDb = db,
-  actingUserId?: string,
-): Promise<ValidationResult<Dataset>> {
-  const actor = resolveActingUserId(actingUserId);
-  // Non-member: dataset-scoped not-found error (see updateDataset).
-  // Wrong role: explicit denial.
-  const access = await requireProjectAccess(projectId, actor, dbInstance);
-  if (!access.ok) {
-    return scopedNotFoundError(projectId, datasetId);
-  }
-  if (!canPerform("archiveDataset", access.role)) {
-    return {
-      ok: false,
-      errors: [
-        permissionDeniedError(
-          "archiveDataset",
-          PERMISSION_MATRIX.archiveDataset,
-        ),
-      ],
-    };
-  }
-  // F-03: freeze check runs before the idempotent early return,
-  // so archiving an already-archived dataset still fails.
-  const frozen = await requireProjectNotArchived(projectId, dbInstance, actor);
-  if (!frozen.ok) return frozen;
-  const current = await getDatasetById(projectId, datasetId, dbInstance, actor);
-  if (!current.ok) {
-    return current;
-  }
-  if (current.value.status === "archived") {
-    return current;
-  }
-  return updateDataset(
-    projectId,
-    datasetId,
-    { status: "archived" },
-    dbInstance,
-    actor,
-  );
-}
-
-export const archiveDataset = withStorageErrors("archiveDataset", archiveDatasetImpl);
-
-/**
- * Unarchive a dataset (status back to `active`). Admin or engineer of
- * the project. Idempotent.
- */
-async function unarchiveDatasetImpl(
-  projectId: string,
-  datasetId: string,
-  dbInstance: SurvemDb = db,
-  actingUserId?: string,
-): Promise<ValidationResult<Dataset>> {
-  const actor = resolveActingUserId(actingUserId);
-  // Non-member: dataset-scoped not-found error (see updateDataset).
-  // Wrong role: explicit denial.
-  const access = await requireProjectAccess(projectId, actor, dbInstance);
-  if (!access.ok) {
-    return scopedNotFoundError(projectId, datasetId);
-  }
-  if (!canPerform("archiveDataset", access.role)) {
-    return {
-      ok: false,
-      errors: [
-        permissionDeniedError(
-          "archiveDataset",
-          PERMISSION_MATRIX.archiveDataset,
-        ),
-      ],
-    };
-  }
-  // F-03: freeze check before the idempotent early return.
-  const frozen = await requireProjectNotArchived(projectId, dbInstance, actor);
-  if (!frozen.ok) return frozen;
-  const current = await getDatasetById(projectId, datasetId, dbInstance, actor);
-  if (!current.ok) {
-    return current;
-  }
-  if (current.value.status !== "archived") {
-    return current;
-  }
-  return updateDataset(projectId, datasetId, { status: "active" }, dbInstance, actor);
-}
-
-export const unarchiveDataset = withStorageErrors("unarchiveDataset", unarchiveDatasetImpl);
+// Archive / unarchive live in lib/dataset-status.ts (500-line split,
+// PS-10 P-03); re-exported here so existing import sites are unchanged.
+export { archiveDataset, unarchiveDataset } from "./dataset-status";

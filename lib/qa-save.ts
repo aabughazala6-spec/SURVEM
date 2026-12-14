@@ -50,6 +50,7 @@ import {
 import { validateComputedQaRun } from "./qa-run-validation";
 import type { SaveQaRunInput, SaveQaRunResult } from "./qa-runs";
 import { withStorageErrors } from "./storage-errors";
+import { writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
 import type { ValidationResult } from "./validation";
 
@@ -149,15 +150,19 @@ async function saveQaRunImpl(
   }
   return dbInstance.transaction(
     "rw",
-    dbInstance.qaRuns,
-    dbInstance.qaIssues,
-    dbInstance.datasets,
+    [
+      dbInstance.qaRuns,
+      dbInstance.qaIssues,
+      dbInstance.datasets,
     // `memberships` + `projects` are in scope for the
     // in-transaction membership re-check (M2) and the freeze
     // re-check inside `openDatasetForWrite`: a table read inside a
     // Dexie transaction must be in scope.
-    dbInstance.memberships,
-    dbInstance.projects,
+      dbInstance.memberships,
+      dbInstance.projects,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+    ],
     async () => {
       // Freeze re-check inside the transaction (PS-03 §5.1.6): the
       // dataset or project may have been archived since the
@@ -221,6 +226,30 @@ async function saveQaRunImpl(
       if (issues.length > 0) {
         await dbInstance.qaIssues.bulkAdd(issues);
       }
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action: "qa.save",
+        entity: "qaRuns",
+        recordId: run.id,
+        intents: [
+          { entity: "qaRuns", recordId: run.id, datasetId, datasetVersion: run.datasetVersion },
+          ...issues.map((issue) => ({
+            entity: "qaIssues" as const,
+            recordId: issue.id,
+            datasetId,
+            datasetVersion: run.datasetVersion,
+          })),
+        ],
+        details: {
+          name: run.name,
+          verdict: run.verdict,
+          storedIssueCount: issues.length,
+          datasetVersion: run.datasetVersion,
+        },
+        at: stamp,
+      });
       return { ok: true, value: { run, issues } };
     },
   );

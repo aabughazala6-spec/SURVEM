@@ -117,6 +117,13 @@ describe("the §6.3 matrix as data", () => {
       // is a read surface — any assigned member, Field included.
       viewMap: ["admin", "engineer", "field"],
       viewConverted: ["admin", "engineer", "field"],
+      // PS-10 §6.5 extension (decided 2026-12-14, D-115/D-121):
+      // pull any member (Field pull-only), push admin/engineer,
+      // force-push and audit read admin only.
+      pullProject: ["admin", "engineer", "field"],
+      syncProject: ["admin", "engineer"],
+      forceSyncProject: ["admin"],
+      viewAuditLog: ["admin"],
     });
   });
 });

@@ -11,6 +11,7 @@ import { bumpDatasetVersion, requireDatasetWritable } from "./dataset-write";
 import { db, type SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
 import { resolveActingUserId } from "./permissions";
+import { writeSyncHook } from "./sync-hooks";
 import { getPoint } from "./points";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
@@ -71,6 +72,8 @@ async function setPointStatus(
     "rw",
     dbInstance.points,
     dbInstance.datasets,
+    dbInstance.syncOutbox,
+    dbInstance.auditLog,
     async () => {
       await dbInstance.points.put(updated);
       const bumped = await bumpDatasetVersion(
@@ -80,7 +83,30 @@ async function setPointStatus(
         note,
         stamp,
       );
-      if (!bumped.ok) return bumped;
+      // Structural atomicity (PS-10 FR-02, same pattern as
+      // points.ts P-08 m1): throw, don't return — a returned error
+      // would COMMIT the status change with no outbox/audit. This
+      // tightens the pre-PS-10 `return bumped` here.
+      if (!bumped.ok) throw new Error(bumped.errors.join("; "));
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action: status === "archived" ? "point.archive" : "point.unarchive",
+        entity: "points",
+        recordId: pointId,
+        intents: [
+          { entity: "points", recordId: pointId, datasetId, datasetVersion: bumped.value.version },
+          { entity: "datasets", recordId: datasetId, datasetId, datasetVersion: bumped.value.version },
+        ],
+        details: {
+          code: updated.code,
+          changeNote: note,
+          datasetVersionBefore: bumped.value.version - 1,
+          datasetVersionAfter: bumped.value.version,
+        },
+        at: stamp,
+      });
       return { ok: true, value: updated };
     },
   );

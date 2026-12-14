@@ -1,7 +1,7 @@
 # Cloud RLS test plan — migration 0001 (draft)
 
 **Status: draft.** Run only AFTER `supabase/migrations/0001_cloud_tables_rls.sql`,
-`supabase/migrations/0002_cloud_grants.sql` AND
+`supabase/migrations/0002_grants.sql` AND
 `supabase/migrations/0003_create_project_rpc.sql` are applied to the Supabase
 project. (0001 created the tables but granted no privileges, so without
 0002 every API call fails with 42501 "permission denied" — the tables are
@@ -224,3 +224,138 @@ check: one row per mutation, `actor` = the acting user's uid every time.
 - Only then is the RLS review — the deferred half of the PS-01
   Security Gate — ready to be marked reviewed. Until then the gate
   stays conditional, exactly as recorded when PS-01 and PS-02 closed.
+
+## 8. Migration 0004 extension — sync tables + adoption (PS-10 P-04)
+
+**Status: draft, owner-present.** Run only AFTER
+`supabase/migrations/0004_sync_tables_adoption.sql` is applied by the
+owner from the dashboard SQL editor (D-113 — no DDL is applied
+without the owner present). Nothing in this section has been run
+live yet; §5.7 of SURVEM-PS-10 defines what these results close.
+Same rules as §2: anon key + user JWT only, never service_role; a
+denied read is `200 []`, a denied write is an error — record the
+actual code. Reuse the §1 four users and project P1 / dataset D1
+where possible; fresh suffixes if a run stops partway.
+
+Note on numbering: the repo previously carried two 0002 files with
+identical grant effect. `0002_grants.sql` is the one recorded as
+applied live (CLOUD-RLS-TEST-RESULTS.md) and stays canonical; the
+unapplied duplicate draft was removed with PS-10 P-04. Applied
+migration contents (0001/0002/0003) are unchanged.
+
+### 8.0 Apply + shape checks (once, owner-present)
+
+1. Apply `0004_sync_tables_adoption.sql` in the SQL editor.
+2. Confirm shape (SQL editor, as postgres):
+   ```sql
+   SELECT tablename, rowsecurity FROM pg_tables
+   WHERE schemaname = 'public'
+     AND tablename IN ('imports','traverses','qa_runs','qa_issues','exports');
+   -- expect rowsecurity = true on all five
+   SELECT tablename, count(*) FROM pg_policies
+   WHERE schemaname = 'public' GROUP BY tablename ORDER BY tablename;
+   -- expect imports 3, traverses 3, qa_runs 2, qa_issues 3,
+   -- exports 2 (13 new; 31 total across all 11 tables)
+   SELECT pg_get_constraintdef(oid) FROM pg_constraint
+   WHERE conname = 'points_origin_check';
+   -- expect manual | imported | derived | adjusted
+   ```
+
+### 8.1 The matrix — new tables × every role
+
+Setup as admin in D1: one import session IMP-1 (status `preview`),
+one traverse run TR-1 (`computed`), one QA run QR-1 with one issue
+QI-1 (`open`), one export record EX-1, one point PT-ADJ with
+`origin: "adjusted"`. `created_by` must be the caller's own uid on
+every insert (imports/traverses/qa_runs/exports).
+
+| # | Operation | Admin | Engineer | Field | Outsider | Anon |
+|---|---|---|---|---|---|---|
+| 1 | `GET /imports?dataset_id=eq.<D1>` | rows | rows | rows | `[]` | `[]` |
+| 2 | `POST /imports` in D1 | 201 | 201 | denied | denied | denied |
+| 3 | `PATCH /imports?id=eq.<IMP-1>` (status preview→cancelled) | 200 | 200 | denied | denied | denied |
+| 4 | `DELETE /imports?id=eq.<IMP-1>` | denied (no policy) | denied | denied | denied | denied |
+| 5 | `GET /traverses?dataset_id=eq.<D1>` | rows | rows | rows | `[]` | `[]` |
+| 6 | `POST /traverses` in D1 | 201 | 201 | denied | denied | denied |
+| 7 | `PATCH /traverses?id=eq.<TR-1>` (computed→applied) | 200 | 200 | denied | denied | denied |
+| 8 | `DELETE /traverses?id=eq.<TR-1>` | denied | denied | denied | denied | denied |
+| 9 | `GET /qa_runs?dataset_id=eq.<D1>` | rows | rows | rows | `[]` | `[]` |
+| 10 | `POST /qa_runs` in D1 | 201 | 201 | denied | denied | denied |
+| 11 | `PATCH /qa_runs?id=eq.<QR-1>` (rename) | denied (no update policy) | denied | denied | denied | denied |
+| 12 | `DELETE /qa_runs?id=eq.<QR-1>` | denied | denied | denied | denied | denied |
+| 13 | `GET /qa_issues?dataset_id=eq.<D1>` | rows | rows | rows | `[]` | `[]` |
+| 14 | `POST /qa_issues` in D1 | 201 | 201 | denied | denied | denied |
+| 15 | `PATCH /qa_issues?id=eq.<QI-1>` (open→acknowledged + resolved_by/at) | 200 | 200 | denied | denied | denied |
+| 16 | `DELETE /qa_issues?id=eq.<QI-1>` | denied | denied | denied | denied | denied |
+| 17 | `GET /exports?dataset_id=eq.<D1>` | rows | rows | rows | `[]` | `[]` |
+| 18 | `POST /exports` in D1 | 201 | 201 | denied | denied | denied |
+| 19 | `PATCH /exports?id=eq.<EX-1>` | denied (no update policy) | denied | denied | denied | denied |
+| 20 | `DELETE /exports?id=eq.<EX-1>` | denied | denied | denied | denied | denied |
+| 21 | `POST /points` in D1 with `origin: "adjusted"` | 201 | 201 | denied | denied | denied |
+| 22 | `POST /points` with `origin: "teleported"` | denied (CHECK) | denied | denied | denied | denied |
+| 23 | `POST` any new-table row with `created_by` = someone else | denied | denied | denied | denied | denied |
+
+Field rows 1/5/9/13/17 passing while every Field write denies is
+the D-121 pull-only rule, proved server-side.
+
+### 8.2 Freeze, immutability, uniqueness (as admin unless stated)
+
+1. **Archived dataset freeze (F-08).** Archive D1. `POST /imports`,
+   `/traverses`, `/qa_runs`, `/qa_issues` in D1 → denied;
+   `PATCH` IMP/TR/QI rows → denied. **`POST /exports` in archived
+   D1 → 201** (the declared D-71 exception: export records are
+   audit traces of what left an archived dataset). Unarchive D1.
+2. **Archived project freeze (F-03).** Archive P1: same denials as
+   above for imports/traverses/qa; exports insert still 201.
+   Unarchive P1.
+3. **Import finality.** Commit IMP-1 (preview→committed) → 200.
+   Then PATCH its `status` back to `preview` → denied (trigger);
+   PATCH `accepted_rows` → denied (proof record); re-PATCH with
+   identical values (idempotent upsert shape) → 200.
+4. **Traverse immutability.** PATCH TR-1 `legs` → denied; PATCH
+   `status` applied→computed → denied; identical re-PATCH → 200.
+5. **QA issue content.** PATCH QI-1 `measured`/`severity` →
+   denied; PATCH status acknowledged→resolved → 200.
+6. **Run-name uniqueness.** Second traverse in D1 named `tr-1`
+   (case variant of TR-1's name) → denied; same name in another
+   dataset → 201. Same for `qa_runs`.
+7. **Hash shape.** `POST /exports` with a 10-char `file_hash` →
+   denied (CHECK = 64).
+
+### 8.3 Adoption RPC (`adopt_project`, D-112)
+
+1. As a fresh user with no memberships: `POST /rest/v1/rpc/adopt_project`
+   `{p_id: <client uuid>, p_name: "Adopted"}` → 200 with the
+   project row at exactly `p_id`; `GET /memberships` shows the
+   caller as admin.
+2. Retry the identical call → 200, same row, still one membership
+   (idempotent retry).
+3. As the outsider: adopt the SAME `p_id` → denied with the
+   named collision message; project unchanged.
+4. As engineer-only member of P1 (no admin anywhere): adopt a
+   fresh `p_id` → denied (O-1 bootstrap rule).
+5. As admin of P1: adopt a fresh `p_id` → 200 (admin somewhere).
+6. Anon call → denied. `p_status: "archived"` on a fresh adoption
+   → project created archived; `p_status: "bogus"` → denied.
+
+### 8.4 Audit rows from the app (O-4, closes §6's open half)
+
+Once PS-10 P-05/P-06 sync exists: perform one mutation of each
+§5.5 kind in the app, sync, then as admin `GET /audit_log` —
+expect one row per operation, `actor` = the acting uid,
+`action` from the closed list, `project_id` set, `details`
+carrying changeNote/versions where declared. Engineer/field/
+outsider `GET /audit_log` → `[]` (admin-only, D-115). Pre-adoption
+local-only rows must NOT appear cloud-side (D-114).
+
+### 8.5 What "done" looks like for 0004
+
+- §8.0 shape exact (5 tables RLS-on, 13 new policies, adjusted
+  CHECK). §8.1 every row matches. §8.2 freezes + immutability +
+  uniqueness produce the expected errors, exports exception
+  included. §8.3 adoption behaves as declared. §8.4 real audit
+  rows visible to admin only.
+- Record results in `docs/CLOUD-RLS-TEST-RESULTS.md` (new run).
+  Security-gate closure additionally needs the two-account
+  round-trip sync proof (PS-10 §5.7) — this section alone does
+  not close it.

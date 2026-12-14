@@ -48,6 +48,7 @@ import {
 } from "./qa-types";
 import type { QaIssueListOptions, ResolveQaIssueInput } from "./qa-runs";
 import { withStorageErrors } from "./storage-errors";
+import { writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
 import { normalizeStationCode } from "./traverse";
 import type { ValidationResult } from "./validation";
@@ -98,14 +99,18 @@ async function resolveQaIssueImpl(
   const stamp = now();
   return dbInstance.transaction(
     "rw",
-    dbInstance.qaIssues,
-    dbInstance.datasets,
+    [
+      dbInstance.qaIssues,
+      dbInstance.datasets,
     // `memberships` + `projects` are in scope for the
     // in-transaction membership re-check (M2) and the freeze
     // re-check inside `openDatasetForWrite`: a table read inside a
     // Dexie transaction must be in scope.
-    dbInstance.memberships,
-    dbInstance.projects,
+      dbInstance.memberships,
+      dbInstance.projects,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+    ],
     async () => {
       // Freeze re-check inside the transaction (PS-03 §5.1.6): the
       // dataset or project may have been archived since the
@@ -161,6 +166,23 @@ async function resolveQaIssueImpl(
         resolvedAt: stamp,
       };
       await dbInstance.qaIssues.put(updated);
+      // qa.resolve covers the whole resolution lifecycle
+      // (acknowledge included); details name the transition.
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action: "qa.resolve",
+        entity: "qaIssues",
+        recordId: updated.id,
+        intents: [{ entity: "qaIssues", recordId: updated.id, datasetId }],
+        details: {
+          runId: updated.runId,
+          fromStatus: fresh.status,
+          toStatus: input.status,
+        },
+        at: stamp,
+      });
       return { ok: true, value: updated };
     },
   );

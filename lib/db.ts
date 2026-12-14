@@ -82,9 +82,9 @@
  *   as declared. No upgrade function: a new empty table moves no
  *   data.
  *
- * The v1, v2, v3, v4, v5, v6 and v7 declarations are kept: Dexie
- * runs upgrades in sequence (v1→v2→v3→v4→v5→v6→v7→v8), so a
- * database created at any earlier version reaches v8 in place. The v2 upgrade function seeds one admin
+ * The v1–v8 declarations are kept: Dexie runs upgrades in sequence
+ * (v1→…→v9), so a database created at any earlier version reaches
+ * v9 in place. The v2 upgrade function seeds one admin
  * membership per pre-existing project from its `createdBy` (F-02,
  * owner decision 2026-12-04), so a database created before P-06 never
  * orphans its projects. The v2→v3 step needs no upgrade function: the
@@ -111,6 +111,11 @@ import Dexie, { type Table } from "dexie";
 import type { ExportRecord } from "./export-types";
 import type { ImportSession } from "./import-types";
 import type { QaIssue, QaRun } from "./qa-types";
+import type {
+  AuditEntry,
+  ProjectSyncState,
+  SyncOutboxEntry,
+} from "./sync-types";
 import type { TraverseRun } from "./traverse-types";
 import type {
   Dataset,
@@ -131,6 +136,9 @@ export class SurvemDb extends Dexie {
   qaRuns!: Table<QaRun, string>;
   qaIssues!: Table<QaIssue, string>;
   exports!: Table<ExportRecord, string>;
+  syncOutbox!: Table<SyncOutboxEntry, string>;
+  auditLog!: Table<AuditEntry, string>;
+  syncState!: Table<ProjectSyncState, string>;
 
   constructor(name = "survem") {
     super(name);
@@ -276,6 +284,38 @@ export class SurvemDb extends Dexie {
       qaIssues:
         "id, runId, datasetId, [runId+severity], [datasetId+status]",
       exports: "id, datasetId, createdAt, [datasetId+createdAt]",
+    });
+    // Schema v9 (PS-10 P-03, spec §6.2): additive only — the new
+    // `syncOutbox` / `auditLog` / `syncState` tables. Every v8
+    // table and index stays exactly as declared. No upgrade
+    // function: three new empty tables move no data, and existing
+    // records are NOT assumed synced (§6.2 adoption scan).
+    this.version(9).stores({
+      projects: "id, status, createdAt",
+      datasets: "id, projectId, status, [projectId+name], createdAt",
+      memberships:
+        "id, projectId, userId, [projectId+userId], [userId+projectId], createdAt",
+      points:
+        "id, datasetId, code, status, createdAt, [datasetId+code], [datasetId+status], [datasetId+createdAt], [datasetId+status+createdAt]",
+      observations:
+        "id, datasetId, pointId, targetCode, status, createdAt, [datasetId+pointId], [datasetId+targetCode], [datasetId+createdAt], [datasetId+status+createdAt]",
+      imports: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+      traverses: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+      qaRuns: "id, datasetId, createdAt, [datasetId+createdAt]",
+      qaIssues:
+        "id, runId, datasetId, [runId+severity], [datasetId+status]",
+      exports: "id, datasetId, createdAt, [datasetId+createdAt]",
+      // Outbox: per-project pending scans in creation order, and
+      // per-dataset conflict hold-back lookups.
+      syncOutbox:
+        "id, projectId, datasetId, entity, createdAt, [projectId+createdAt], [projectId+entity]",
+      // Audit: per-project history in time order (admin read,
+      // D-115), per-record lookup. Append-only in the data layer:
+      // no update/delete path exists for this table.
+      auditLog:
+        "id, projectId, datasetId, actorId, action, at, [projectId+at], [entity+recordId]",
+      // One state row per project (id = projectId).
+      syncState: "id, projectId, updatedAt",
     });
   }
 }

@@ -30,7 +30,6 @@
 import {
   bumpDatasetVersion,
   findCodeClashes,
-  listDatasetRecords,
   openDatasetForWrite,
   requireDatasetWritable,
   requireMembershipInTransaction,
@@ -38,12 +37,13 @@ import {
 } from "./dataset-write";
 import { db, type SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
+import { getPoint, type ListPointsOptions } from "./points-read";
 import { resolveActingUserId } from "./permissions";
+import { writeSyncHook } from "./sync-hooks";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
 import type { PointAccuracy, PointOrigin, SurveyPoint } from "./types";
 import type { ValidationResult } from "./validation";
-import { isUuid } from "./validation";
 import { validatePoint } from "./validation-points";
 import { validateDatasetEdit } from "./versioning";
 
@@ -84,18 +84,6 @@ export interface PointUpdate {
   accuracy?: SurveyPoint["accuracy"];
   description?: string;
   changeNote?: string;
-}
-
-export interface ListPointsOptions extends ListOptions {}
-
-function pointNotFoundError(
-  datasetId: string,
-  pointId: string,
-): { ok: false; errors: string[] } {
-  return {
-    ok: false,
-    errors: [`point ${pointId} not found in dataset ${datasetId}`],
-  };
 }
 
 /** Create a point (FR-01): the dataset must declare a `crs` (FR-09)
@@ -163,15 +151,19 @@ async function createPointImpl(
   };
   return dbInstance.transaction(
     "rw",
-    dbInstance.points,
-    dbInstance.datasets,
-    // `projects` is in scope because `openDatasetForWrite` re-reads
+    [
+      dbInstance.points,
+      dbInstance.datasets,
+      // `projects` is in scope because `openDatasetForWrite` re-reads
     // it for the in-transaction freeze check (PS-03 §5.1.6, P-08 M1),
     // and `memberships` for the in-transaction membership re-check
     // (PS-04 P-07 M2): a table read inside a Dexie transaction must
     // be in scope.
-    dbInstance.memberships,
-    dbInstance.projects,
+      dbInstance.memberships,
+      dbInstance.projects,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+    ],
     async () => {
       const dataset = await openDatasetForWrite(
         dbInstance,
@@ -215,6 +207,26 @@ async function createPointImpl(
       // in practice (the dataset was just re-read in this same
       // transaction), but the guarantee must not rest on that.
       if (!bumped.ok) throw new Error(bumped.errors.join("; "));
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action: "point.create",
+        entity: "points",
+        recordId: validated.value.id,
+        intents: [
+          { entity: "points", recordId: validated.value.id, datasetId, datasetVersion: bumped.value.version },
+          { entity: "datasets", recordId: datasetId, datasetId, datasetVersion: bumped.value.version },
+        ],
+        details: {
+          code: validated.value.code,
+          origin: validated.value.origin,
+          changeNote,
+          datasetVersionBefore: bumped.value.version - 1,
+          datasetVersionAfter: bumped.value.version,
+        },
+        at: stamp,
+      });
       return validated;
     },
   );
@@ -224,68 +236,6 @@ export const createPoint = withStorageErrors(
   "createPoint",
   createPointImpl,
 );
-
-/**
- * List a dataset's points in creation order. Active only by default;
- * `includeArchived` lists everything. Paginated (100/page by
- * default). Dataset-scoped query (PS-02 §6.3, P-08 F-01, v4):
- * `listDatasetRecords` — a bounded range on the
- * `[datasetId+status+createdAt]` compound index (active-only) or
- * `[datasetId+createdAt]` (includeArchived), no JS filter, +
- * offset/limit on the index cursor — so one page is O(page) in
- * both the single-dataset and multi-dataset cases. `createdAt` is
- * monotonic (lib/time.ts), so index order is creation order. Reads
- * work on archived datasets (AC-06).
- */
-async function listPointsImpl(
-  projectId: string,
-  datasetId: string,
-  options: ListPointsOptions = {},
-  dbInstance: SurvemDb = db,
-  actingUserId?: string,
-): Promise<ValidationResult<SurveyPoint[]>> {
-  const actor = resolveActingUserId(actingUserId);
-  const scope = await requireDatasetRole(projectId, datasetId, actor, "viewPoint", dbInstance);
-  if (!scope.ok) {
-    return scope;
-  }
-  return listDatasetRecords(dbInstance.points, datasetId, options);
-}
-
-export const listPoints = withStorageErrors("listPoints", listPointsImpl);
-
-/**
- * Scoped read: the point is returned only when it belongs to the given
- * dataset of the given project. A point of another dataset fails exactly
- * like a missing one (AC-03); a non-member fails with the dataset
- * not-found error (AC-07).
- */
-async function getPointImpl(
-  projectId: string,
-  datasetId: string,
-  pointId: string,
-  dbInstance: SurvemDb = db,
-  actingUserId?: string,
-): Promise<ValidationResult<SurveyPoint>> {
-  if (!isUuid(projectId) || !isUuid(datasetId) || !isUuid(pointId)) {
-    return {
-      ok: false,
-      errors: ["projectId, datasetId and pointId must be valid UUIDs"],
-    };
-  }
-  const actor = resolveActingUserId(actingUserId);
-  const scope = await requireDatasetRole(projectId, datasetId, actor, "viewPoint", dbInstance);
-  if (!scope.ok) {
-    return scope;
-  }
-  const point = await dbInstance.points.get(pointId);
-  if (point === undefined || point.datasetId !== datasetId) {
-    return pointNotFoundError(datasetId, pointId);
-  }
-  return { ok: true, value: point };
-}
-
-export const getPoint = withStorageErrors("getPoint", getPointImpl);
 
 /** Deep-equality for the optional accuracy record (all fields optional). */
 function isSameAccuracy(
@@ -413,15 +363,19 @@ async function updatePointImpl(
   };
   return dbInstance.transaction(
     "rw",
-    dbInstance.points,
-    dbInstance.datasets,
-    // `projects` is in scope because `openDatasetForWrite` re-reads
+    [
+      dbInstance.points,
+      dbInstance.datasets,
+      // `projects` is in scope because `openDatasetForWrite` re-reads
     // it for the in-transaction freeze check (PS-03 §5.1.6, P-08 M1),
     // and `memberships` for the in-transaction membership re-check
     // (PS-04 P-07 M2): a table read inside a Dexie transaction must
     // be in scope.
-    dbInstance.memberships,
-    dbInstance.projects,
+      dbInstance.memberships,
+      dbInstance.projects,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+    ],
     async () => {
       const dataset = await openDatasetForWrite(
         dbInstance,
@@ -465,6 +419,25 @@ async function updatePointImpl(
       // point already written. Unreachable in practice (the dataset
       // was just re-read in this same transaction).
       if (!bumped.ok) throw new Error(bumped.errors.join("; "));
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action: "point.update",
+        entity: "points",
+        recordId: validated.value.id,
+        intents: [
+          { entity: "points", recordId: validated.value.id, datasetId, datasetVersion: bumped.value.version },
+          { entity: "datasets", recordId: datasetId, datasetId, datasetVersion: bumped.value.version },
+        ],
+        details: {
+          code: validated.value.code,
+          changeNote,
+          datasetVersionBefore: bumped.value.version - 1,
+          datasetVersionAfter: bumped.value.version,
+        },
+        at: stamp,
+      });
       return validated;
     },
   );
@@ -475,3 +448,6 @@ export const updatePoint = withStorageErrors(
   updatePointImpl,
 );
 
+// Read paths live in lib/points-read.ts (500-line split, PS-10
+// P-03); re-exported here so existing import sites are unchanged.
+export { getPoint, listPoints, type ListPointsOptions } from "./points-read";

@@ -27,6 +27,7 @@ import {
 } from "./dataset-write";
 import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
+import { writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
 import type { TraverseRun } from "./traverse-types";
 import type { SaveTraverseRunInput } from "./traverse-runs";
@@ -90,14 +91,18 @@ async function saveTraverseRunImpl(
   };
   return dbInstance.transaction(
     "rw",
-    dbInstance.traverses,
-    dbInstance.datasets,
+    [
+      dbInstance.traverses,
+      dbInstance.datasets,
     // `memberships` + `projects` are in scope for the
     // in-transaction membership re-check (M2) and the freeze
     // re-check inside `openDatasetForWrite`: a table read inside a
     // Dexie transaction must be in scope.
-    dbInstance.memberships,
-    dbInstance.projects,
+      dbInstance.memberships,
+      dbInstance.projects,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+    ],
     async () => {
       // Freeze re-check inside the transaction (PS-03 §5.1.6): the
       // dataset or project may have been archived since the
@@ -142,6 +147,17 @@ async function saveTraverseRunImpl(
         };
       }
       await dbInstance.traverses.add(run);
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action: "traverse.save",
+        entity: "traverses",
+        recordId: run.id,
+        intents: [{ entity: "traverses", recordId: run.id, datasetId, datasetVersion: run.datasetVersion }],
+        details: { name: run.name, datasetVersion: run.datasetVersion },
+        at: stamp,
+      });
       return { ok: true, value: run };
     },
   );

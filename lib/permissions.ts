@@ -5,7 +5,8 @@
  * §6.5 (P-05) with the COGO rows, SURVEM-PS-05 §6.5 (P-05)
  * with the traverse rows, and SURVEM-PS-06 §6.5 (P-05) with
  * the QA/QC rows, SURVEM-PS-07 (P-05) with the export rows, and
- * SURVEM-PS-08 §6.5 (P-05) with the map row.
+ * SURVEM-PS-08 §6.5 (P-05) with the map row, and SURVEM-PS-10
+ * §6.5 with the sync/audit rows (D-115/D-121).
  *
  * This module is PURE: it knows the approved §6.3 matrix and the
  * §6.5 extension, the acting-user placeholder and the safe error
@@ -61,7 +62,11 @@ export type PermissionOperation =
   | "exportDataset"
   | "viewExport"
   | "viewMap"
-  | "viewConverted";
+  | "viewConverted"
+  | "syncProject"
+  | "pullProject"
+  | "forceSyncProject"
+  | "viewAuditLog";
 
 /**
  * The approved §6.3 matrix (decision D-04, 2026-12-03), as data,
@@ -159,6 +164,20 @@ export const PERMISSION_MATRIX: Record<
   // Egypt 1907 block (D-99) sits above every role, Admin
   // included; it is an engineering block, not a permission.
   viewConverted: ["admin", "engineer", "field"],
+  // PS-10 §6.5 extension (decided 2026-12-14, D-115/D-121): pull
+  // is a read — every assigned member, Field included. Push is a
+  // cloud write and follows the write rule (admin/engineer); Field
+  // is pull-only, so field-recorded local work is pushed by an
+  // admin/engineer syncing, or the owner widens this row (and the
+  // cloud RLS with it, migration 0004). Force-push overwrites a
+  // newer cloud state (§5.4) — admin only. Audit read is admin
+  // only (O-3 settled by D-115, mirroring the tested cloud policy).
+  // Enforcement in the sync data layer lands in PS-10 P-05–P-07;
+  // the matrix rows are declared now so 0004 RLS mirrors them.
+  pullProject: ["admin", "engineer", "field"],
+  syncProject: ["admin", "engineer"],
+  forceSyncProject: ["admin"],
+  viewAuditLog: ["admin"],
 };
 
 /**

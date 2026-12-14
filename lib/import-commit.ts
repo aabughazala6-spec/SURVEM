@@ -45,6 +45,7 @@ import {
   resolveActingUserId,
 } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
+import { writeOutboxOnly, writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
 import type { SurveyPoint } from "./types";
 import type { ValidationResult } from "./validation";
@@ -166,15 +167,19 @@ async function commitImportImpl(
   try {
     transactionResult = await dbInstance.transaction(
       "rw",
-      dbInstance.points,
-      dbInstance.datasets,
-      dbInstance.imports,
+      [
+        dbInstance.points,
+        dbInstance.datasets,
+        dbInstance.imports,
       // `memberships` + `projects` are in scope for the
       // in-transaction membership re-check (M1) and the freeze
       // re-check inside `openDatasetForWrite` (M1): a table read
       // inside a Dexie transaction must be in scope.
-      dbInstance.memberships,
-      dbInstance.projects,
+        dbInstance.memberships,
+        dbInstance.projects,
+        dbInstance.syncOutbox,
+        dbInstance.auditLog,
+      ],
       async () => {
         // Re-read inside the transaction (§5.1.6): the dataset or
         // project may have been archived, or its CRS changed,
@@ -272,6 +277,32 @@ async function commitImportImpl(
           updatedAt: stamp,
         };
         await dbInstance.imports.put(committed);
+        await writeSyncHook(dbInstance, {
+          projectId,
+          datasetId,
+          actorId: actor,
+          action: "import.commit",
+          entity: "imports",
+          recordId: committed.id,
+          intents: [
+            ...points.map((point) => ({
+              entity: "points" as const,
+              recordId: point.id,
+              datasetId,
+              datasetVersion: bumped.value.version,
+            })),
+            { entity: "datasets", recordId: datasetId, datasetId, datasetVersion: bumped.value.version },
+            { entity: "imports", recordId: committed.id, datasetId, datasetVersion: bumped.value.version },
+          ],
+          details: {
+            fileName: committed.fileName,
+            pointCount: points.length,
+            changeNote,
+            datasetVersionBefore: bumped.value.version - 1,
+            datasetVersionAfter: bumped.value.version,
+          },
+          at: stamp,
+        });
         return {
           ok: true,
           value: {
@@ -288,7 +319,7 @@ async function commitImportImpl(
     // re-throw so `withStorageErrors` produces the standard
     // storage error — the caller still sees the failure, and the
     // session now says so too.
-    await markSessionFailed(dbInstance, sessionId);
+    await markSessionFailed(dbInstance, projectId, datasetId, sessionId, actor);
     throw caught;
   }
   return transactionResult;
@@ -304,16 +335,35 @@ async function commitImportImpl(
  */
 async function markSessionFailed(
   dbInstance: SurvemDb,
+  projectId: string,
+  datasetId: string,
   sessionId: string,
+  actor: string,
 ): Promise<void> {
   try {
     const current = await dbInstance.imports.get(sessionId);
     if (current === undefined || current.status !== "preview") return;
-    await dbInstance.imports.put({
+    const failed: ImportSession = {
       ...current,
       status: "failed",
       updatedAt: now(),
-    });
+    };
+    // Same transaction as the status write (PS-10); still
+    // best-effort overall — storage is already failing (M2).
+    await dbInstance.transaction(
+      "rw",
+      dbInstance.imports,
+      dbInstance.syncOutbox,
+      async () => {
+        await dbInstance.imports.put(failed);
+        await writeOutboxOnly(dbInstance, {
+          projectId,
+          actorId: actor,
+          at: failed.updatedAt,
+          intents: [{ entity: "imports", recordId: failed.id, datasetId }],
+        });
+      },
+    );
   } catch {
     // Best-effort only (M2): storage is already failing.
   }

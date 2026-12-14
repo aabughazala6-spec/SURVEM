@@ -55,6 +55,7 @@ import {
   resolveActingUserId,
 } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
+import { writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
 import type { SurveyPoint } from "./types";
 import type { ValidationResult } from "./validation";
@@ -360,14 +361,18 @@ async function saveCogoPointImpl(
   };
   return dbInstance.transaction(
     "rw",
-    dbInstance.points,
-    dbInstance.datasets,
+    [
+      dbInstance.points,
+      dbInstance.datasets,
     // `memberships` + `projects` are in scope for the
     // in-transaction membership re-check (M1) and the freeze
     // re-check inside `openDatasetForWrite` (M1): a table read
     // inside a Dexie transaction must be in scope.
-    dbInstance.memberships,
-    dbInstance.projects,
+      dbInstance.memberships,
+      dbInstance.projects,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+    ],
     async () => {
       // Re-read inside the transaction (§5.1 invariant 6, PS-03
       // §5.1.6): the dataset or project may have been archived, or
@@ -424,6 +429,30 @@ async function saveCogoPointImpl(
       // returned error value would commit the transaction with the
       // point already added.
       if (!bumped.ok) throw new Error(bumped.errors.join("; "));
+      // COGO save is a point creation (origin derived, D-31):
+      // point.create, with the COGO function in details. Running
+      // COGO itself writes nothing and is not audited (§5.5).
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action: "point.create",
+        entity: "points",
+        recordId: validated.value.id,
+        intents: [
+          { entity: "points", recordId: validated.value.id, datasetId, datasetVersion: bumped.value.version },
+          { entity: "datasets", recordId: datasetId, datasetId, datasetVersion: bumped.value.version },
+        ],
+        details: {
+          code: validated.value.code,
+          origin: "derived",
+          cogoFunction: input.result.function,
+          changeNote,
+          datasetVersionBefore: bumped.value.version - 1,
+          datasetVersionAfter: bumped.value.version,
+        },
+        at: stamp,
+      });
       return {
         ok: true,
         value: {

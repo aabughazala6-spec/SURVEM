@@ -49,6 +49,7 @@ import {
 import { db, type SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
 import { resolveActingUserId } from "./permissions";
+import { writeSyncHook } from "./sync-hooks";
 import { getPoint } from "./points";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
@@ -160,13 +161,17 @@ async function createObservationImpl(
   }
   return dbInstance.transaction(
     "rw",
-    dbInstance.observations,
-    dbInstance.datasets,
-    // `memberships` (membership re-check, P-07 M2) and `projects`
+    [
+      dbInstance.observations,
+      dbInstance.datasets,
+      // `memberships` (membership re-check, P-07 M2) and `projects`
     // (freeze re-check, openDatasetForWrite) are in scope: a
     // table read inside a Dexie transaction must be in scope.
-    dbInstance.memberships,
-    dbInstance.projects,
+      dbInstance.memberships,
+      dbInstance.projects,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+    ],
     async () => {
       // Freeze re-check inside the transaction (freeze-gap fix).
       // No CRS required: observations carry no CRS, and the
@@ -204,6 +209,26 @@ async function createObservationImpl(
       // dataset was just re-read by the pre-transaction gate in this
       // same serialized flow).
       if (!bumped.ok) throw new Error(bumped.errors.join("; "));
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action: "observation.create",
+        entity: "observations",
+        recordId: validated.value.id,
+        intents: [
+          { entity: "observations", recordId: validated.value.id, datasetId, datasetVersion: bumped.value.version },
+          { entity: "datasets", recordId: datasetId, datasetId, datasetVersion: bumped.value.version },
+        ],
+        details: {
+          targetCode: validated.value.targetCode,
+          method: validated.value.method,
+          changeNote,
+          datasetVersionBefore: bumped.value.version - 1,
+          datasetVersionAfter: bumped.value.version,
+        },
+        at: stamp,
+      });
       return validated;
     },
   );

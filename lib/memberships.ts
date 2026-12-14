@@ -39,6 +39,7 @@ import {
   resolveActingUserId,
   type PermissionOperation,
 } from "./permissions";
+import { writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
 import type { ProjectMembership, ProjectRole } from "./types";
 import {
@@ -245,7 +246,25 @@ async function addMemberImpl(
       ],
     };
   }
-  await dbInstance.memberships.add(validated.value);
+  await dbInstance.transaction(
+    "rw",
+    dbInstance.memberships,
+    dbInstance.syncOutbox,
+    dbInstance.auditLog,
+    async () => {
+      await dbInstance.memberships.add(validated.value);
+      await writeSyncHook(dbInstance, {
+        projectId,
+        actorId: actor,
+        action: "membership.add",
+        entity: "memberships",
+        recordId: validated.value.id,
+        intents: [{ entity: "memberships", recordId: validated.value.id }],
+        details: { userId, role },
+        at: stamp,
+      });
+    },
+  );
   return validated;
 }
 
@@ -296,7 +315,34 @@ async function removeMemberImpl(
       };
     }
   }
-  await dbInstance.memberships.delete(member.id);
+  await dbInstance.transaction(
+    "rw",
+    dbInstance.memberships,
+    dbInstance.syncOutbox,
+    dbInstance.auditLog,
+    async () => {
+      await dbInstance.memberships.delete(member.id);
+      // The one synced delete (D-120): the intent carries the
+      // identifiers because the record itself is gone (§4.2).
+      await writeSyncHook(dbInstance, {
+        projectId,
+        actorId: actor,
+        action: "membership.remove",
+        entity: "memberships",
+        recordId: member.id,
+        intents: [
+          {
+            entity: "memberships",
+            recordId: member.id,
+            operation: "membership-delete",
+            membershipUserId: userId,
+          },
+        ],
+        details: { userId, role: member.role },
+        at: now(),
+      });
+    },
+  );
   return { ok: true, value: member };
 }
 
@@ -356,7 +402,25 @@ async function changeMemberRoleImpl(
   if (!validated.ok) {
     return validated;
   }
-  await dbInstance.memberships.put(validated.value);
+  await dbInstance.transaction(
+    "rw",
+    dbInstance.memberships,
+    dbInstance.syncOutbox,
+    dbInstance.auditLog,
+    async () => {
+      await dbInstance.memberships.put(validated.value);
+      await writeSyncHook(dbInstance, {
+        projectId,
+        actorId: actor,
+        action: "membership.update",
+        entity: "memberships",
+        recordId: validated.value.id,
+        intents: [{ entity: "memberships", recordId: validated.value.id }],
+        details: { userId, fromRole: member.role, toRole: newRole },
+        at: validated.value.updatedAt,
+      });
+    },
+  );
   return validated;
 }
 

@@ -30,6 +30,7 @@ import {
 } from "./dataset-write";
 import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
+import { writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
 import { encodeTraverseDerivedFrom, normalizeStationCode } from "./traverse";
 import type { TraverseRun } from "./traverse-types";
@@ -197,15 +198,19 @@ async function applyTraverseImpl(
   });
   return dbInstance.transaction(
     "rw",
-    dbInstance.points,
-    dbInstance.datasets,
-    dbInstance.traverses,
+    [
+      dbInstance.points,
+      dbInstance.datasets,
+      dbInstance.traverses,
     // `memberships` + `projects` are in scope for the
     // in-transaction membership re-check (M2) and the freeze
     // re-check inside `openDatasetForWrite`: a table read inside a
     // Dexie transaction must be in scope.
-    dbInstance.memberships,
-    dbInstance.projects,
+      dbInstance.memberships,
+      dbInstance.projects,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+    ],
     async () => {
       // Re-read inside the transaction (§5.1 invariant 6, PS-03
       // §5.1.6): the dataset or project may have been archived, or
@@ -286,6 +291,32 @@ async function applyTraverseImpl(
         ...freshRun,
         status: "applied",
         updatedAt: stamp,
+      });
+      await writeSyncHook(dbInstance, {
+        projectId,
+        datasetId,
+        actorId: actor,
+        action: "traverse.apply",
+        entity: "traverses",
+        recordId: freshRun.id,
+        intents: [
+          ...validated.map((point) => ({
+            entity: "points" as const,
+            recordId: point.id,
+            datasetId,
+            datasetVersion: bumped.value.version,
+          })),
+          { entity: "datasets", recordId: datasetId, datasetId, datasetVersion: bumped.value.version },
+          { entity: "traverses", recordId: freshRun.id, datasetId, datasetVersion: bumped.value.version },
+        ],
+        details: {
+          name: freshRun.name,
+          pointCount: validated.length,
+          changeNote,
+          datasetVersionBefore: bumped.value.version - 1,
+          datasetVersionAfter: bumped.value.version,
+        },
+        at: stamp,
       });
       return {
         ok: true,

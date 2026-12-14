@@ -25,6 +25,7 @@ import {
 import type { ImportSession } from "./import-types";
 import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
+import { writeOutboxOnly } from "./sync-hooks";
 import { now } from "./time";
 import type { ValidationResult } from "./validation";
 /** Read import reports (§6.3): any assigned member may read. */
@@ -127,7 +128,22 @@ async function cancelImportImpl(
     status: "cancelled",
     updatedAt: now(),
   };
-  await dbInstance.imports.put(cancelled);
+  // PS-10: session syncs, no audit row (closed §5.5 list — see
+  // lib/import.ts preview note).
+  await dbInstance.transaction(
+    "rw",
+    dbInstance.imports,
+    dbInstance.syncOutbox,
+    async () => {
+      await dbInstance.imports.put(cancelled);
+      await writeOutboxOnly(dbInstance, {
+        projectId,
+        actorId: actor,
+        at: cancelled.updatedAt,
+        intents: [{ entity: "imports", recordId: cancelled.id, datasetId }],
+      });
+    },
+  );
   return { ok: true, value: cancelled };
 }
 

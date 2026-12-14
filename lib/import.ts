@@ -63,6 +63,7 @@ import {
 } from "./import-types";
 import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
+import { writeOutboxOnly } from "./sync-hooks";
 import { now } from "./time";
 import type { ValidationResult } from "./validation";
 
@@ -181,7 +182,25 @@ async function previewImportImpl(
       rowErrors: [],
       createdBy: actor,
     });
-    await dbInstance.imports.add(failed);
+    // PS-10: the session record syncs (outbox intent, same
+    // transaction) but no audit row — the closed §5.5 list names
+    // import.commit alone (§4.3: never invent an action).
+    await dbInstance.transaction(
+      "rw",
+      dbInstance.imports,
+      dbInstance.syncOutbox,
+      async () => {
+        await dbInstance.imports.add(failed);
+        await writeOutboxOnly(dbInstance, {
+          projectId,
+          actorId: actor,
+          at: failed.createdAt,
+          intents: [
+            { entity: "imports", recordId: failed.id, datasetId },
+          ],
+        });
+      },
+    );
     return parsed;
   }
 
@@ -234,7 +253,20 @@ async function previewImportImpl(
       : []),
     ...mapped.warnings,
   ];
-  await dbInstance.imports.add(session);
+  await dbInstance.transaction(
+    "rw",
+    dbInstance.imports,
+    dbInstance.syncOutbox,
+    async () => {
+      await dbInstance.imports.add(session);
+      await writeOutboxOnly(dbInstance, {
+        projectId,
+        actorId: actor,
+        at: session.createdAt,
+        intents: [{ entity: "imports", recordId: session.id, datasetId }],
+      });
+    },
+  );
   return { ok: true, value: { session, points, warnings } };
 }
 
