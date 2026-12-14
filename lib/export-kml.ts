@@ -24,7 +24,7 @@ import {
 import { requireExportable } from "./export-assess";
 import {
   conversionHeaderLine,
-  convertExportPoints,
+  convertExportSnapshotPoints,
   formatConvertedAxes,
   resolveExportConversion,
 } from "./export-convert";
@@ -40,25 +40,29 @@ function dataEntry(name: string, value: string): string {
   return `<Data name="${name}"><value>${xmlEscape(value)}</value></Data>`;
 }
 
+/** Constant conversion ExtendedData prefix, built once per file. */
+function conversionDataPrefix(
+  conversion: ExportConversionContext,
+): string {
+  return [
+    dataEntry("sourceCrs", conversion.sourceCrs),
+    dataEntry("targetCrs", conversion.targetCrs),
+    dataEntry("parameterSetVersion", conversion.parameterSetVersion),
+    dataEntry("validationStatus", conversion.validationStatus),
+  ].join("");
+}
+
 function placemark(
   point: SurveyPoint,
   convertedAxes?: [string, string],
-  conversion?: ExportConversionContext,
+  conversionPrefix = "",
 ): string {
   const lines: string[] = ["<Placemark>"];
   lines.push(`<name>${xmlEscape(point.code)}</name>`);
   if ((point.description ?? "") !== "") {
     lines.push(`<description>${xmlEscape(point.description ?? "")}</description>`);
   }
-  const data: string[] =
-    conversion === undefined
-      ? []
-      : [
-          dataEntry("sourceCrs", conversion.sourceCrs),
-          dataEntry("targetCrs", conversion.targetCrs),
-          dataEntry("parameterSetVersion", conversion.parameterSetVersion),
-          dataEntry("validationStatus", conversion.validationStatus),
-        ];
+  const data: string[] = conversionPrefix === "" ? [] : [conversionPrefix];
   data.push(
     dataEntry("origin", point.origin),
     dataEntry("status", point.status),
@@ -101,13 +105,13 @@ function folder(
   name: string,
   points: SurveyPoint[],
   axesByCode: Map<string, [string, string]> | null,
-  conversion?: ExportConversionContext,
+  conversionPrefix = "",
 ): string {
   return [
     "<Folder>",
     `<name>${name}</name>`,
     ...points.map((point) =>
-      placemark(point, axesByCode?.get(point.code), conversion),
+      placemark(point, axesByCode?.get(point.code), conversionPrefix),
     ),
     "</Folder>",
   ].join(LF);
@@ -135,7 +139,12 @@ export function serializeKmlExport(
   const axesByCode =
     conversion.kind === "converted"
       ? new Map(
-          convertExportPoints(points, conversion.context).converted.map(
+          convertExportSnapshotPoints(
+            snapshot,
+            points,
+            parameters,
+            conversion.context,
+          ).converted.map(
             (entry) => [
               entry.point.code,
               formatConvertedAxes(
@@ -146,6 +155,10 @@ export function serializeKmlExport(
           ),
         )
       : null;
+  const conversionPrefix =
+    conversion.kind === "converted"
+      ? conversionDataPrefix(conversion.context)
+      : "";
   const context =
     `crs: ${parameters.targetCrs ?? snapshot.crs?.id ?? ""}; units: degrees (elevation metres); ` +
     `datasetVersion: ${snapshot.datasetVersion}; kind: ${parameters.kind}; ` +
@@ -159,21 +172,11 @@ export function serializeKmlExport(
     "<Document>",
     `<name>${xmlEscape(snapshot.datasetName)}</name>`,
     `<description>${xmlEscape(context)}</description>`,
-    folder(
-      "Active",
-      active,
-      axesByCode,
-      conversion.kind === "converted" ? conversion.context : undefined,
-    ),
+    folder("Active", active, axesByCode, conversionPrefix),
   ];
   if (parameters.includeArchived) {
     lines.push(
-      folder(
-        "Archived",
-        archived,
-        axesByCode,
-        conversion.kind === "converted" ? conversion.context : undefined,
-      ),
+      folder("Archived", archived, axesByCode, conversionPrefix),
     );
   }
   lines.push("</Document>", "</kml>");

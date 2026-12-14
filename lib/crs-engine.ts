@@ -75,6 +75,33 @@ function converterFor(source: CrsId, target: CrsId): Converter {
 }
 
 /**
+ * The three converters one (source, target) route needs,
+ * resolved once per route — a 50,000-point batch must not pay
+ * per-point cache-key construction (§6.3, AC-09). The math is
+ * unchanged: same definitions, same legs, same refinement.
+ */
+interface LegConverters {
+  toPivot: Converter;
+  refineForward: Converter;
+  fromPivot: Converter;
+}
+
+const legCache = new Map<string, LegConverters>();
+
+function legsFor(source: CrsId, target: CrsId): LegConverters {
+  const key = `${source}->${target}`;
+  const cached = legCache.get(key);
+  if (cached !== undefined) return cached;
+  const legs: LegConverters = {
+    toPivot: converterFor(source, "EPSG:4326"),
+    refineForward: converterFor("EPSG:4326", source),
+    fromPivot: converterFor("EPSG:4326", target),
+  };
+  legCache.set(key, legs);
+  return legs;
+}
+
+/**
  * Stored point axes in their dataset CRS, named (D-100):
  * geographic datasets store longitude in `easting` and
  * latitude in `northing` (PS-02 model); this is the one place
@@ -204,9 +231,9 @@ function refinePivot(
   pivot: [number, number],
   projectedInput: [number, number],
   source: CrsId,
+  forward: Converter,
 ): [number, number] {
   let [longitude, latitude] = pivot;
-  const forward = converterFor("EPSG:4326", source);
   for (let i = 0; i < REFINE_MAX_ITERATIONS; i += 1) {
     const guess = runConverter(
       forward,
@@ -245,18 +272,17 @@ export function crsConversionContext(
 }
 
 /**
- * Convert one coordinate (FR-01). Throws a named `CrsError` for
- * every refusal in §5.6; the application layer converts it to a
- * `Result`. Full double precision out — rounding is display
- * only (§5.3, D-100).
+ * Convert one coordinate value on pre-resolved legs. Throws a
+ * named `CrsError` for every refusal in §5.6. Full double
+ * precision out — rounding is display only (§5.3, D-100).
  */
-export function convertCoordinate(
+function convertValue(
   coordinate: CrsCoordinate,
   source: CrsId,
   target: CrsId,
-): CrsConversionResult {
+  legs: LegConverters,
+): CrsCoordinate {
   const values = checkInput(coordinate, source);
-  const context = crsConversionContext(source, target);
   if (source === target) {
     // Identity (§5.3): values exactly as given, declared as no
     // conversion — never routed through the engine to pick up
@@ -267,15 +293,10 @@ export function convertCoordinate(
     } else {
       // Validity is still judged (on the pivot) even though the
       // values themselves pass through untouched.
-      const pivot = runConverter(
-        converterFor(source, "EPSG:4326"),
-        values,
-        source,
-        "EPSG:4326",
-      );
+      const pivot = runConverter(legs.toPivot, values, source, "EPSG:4326");
       checkValidity(pivot[0], pivot[1], source, "source");
     }
-    return { coordinate: { ...coordinate }, context };
+    return { ...coordinate };
   }
 
   // Leg 1: source -> WGS84 geographic pivot (D-93). For a
@@ -284,9 +305,10 @@ export function convertCoordinate(
     source === "EPSG:4326"
       ? values
       : refinePivot(
-          runConverter(converterFor(source, "EPSG:4326"), values, source, "EPSG:4326"),
+          runConverter(legs.toPivot, values, source, "EPSG:4326"),
           values,
           source,
+          legs.refineForward,
         );
   checkValidity(pivot[0], pivot[1], "EPSG:4326", "source");
   checkValidity(pivot[0], pivot[1], source, "source");
@@ -296,12 +318,9 @@ export function convertCoordinate(
   // is the result.
   if (target === "EPSG:4326") {
     return {
-      coordinate: {
-        kind: "geographic",
-        longitude: pivot[0],
-        latitude: pivot[1],
-      },
-      context,
+      kind: "geographic",
+      longitude: pivot[0],
+      latitude: pivot[1],
     };
   }
   // No refinement on this leg: refining both directions makes
@@ -309,14 +328,26 @@ export function convertCoordinate(
   // projected -> pivot leg makes BOTH round-trips exact: this
   // leg is the exact function the pivot refinement inverts.
   const [easting, northing] = runConverter(
-    converterFor("EPSG:4326", target),
+    legs.fromPivot,
     pivot,
     "EPSG:4326",
     target,
   );
+  return { kind: "projected", easting, northing };
+}
+
+/**
+ * Convert one coordinate (FR-01): value + §4.1 context. The
+ * application layer converts a thrown `CrsError` to a `Result`.
+ */
+export function convertCoordinate(
+  coordinate: CrsCoordinate,
+  source: CrsId,
+  target: CrsId,
+): CrsConversionResult {
   return {
-    coordinate: { kind: "projected", easting, northing },
-    context,
+    coordinate: convertValue(coordinate, source, target, legsFor(source, target)),
+    context: crsConversionContext(source, target),
   };
 }
 
@@ -332,12 +363,13 @@ export function convertBatch(
   target: CrsId,
 ): CrsBatchResult {
   const context = crsConversionContext(source, target);
+  const legs = legsFor(source, target);
   const successes: CrsBatchResult["successes"] = [];
   const failures: CrsBatchResult["failures"] = [];
   for (const item of items) {
     try {
-      const result = convertCoordinate(item.coordinate, source, target);
-      successes.push({ code: item.code, coordinate: result.coordinate });
+      const coordinate = convertValue(item.coordinate, source, target, legs);
+      successes.push({ code: item.code, coordinate });
     } catch (caught) {
       if (caught instanceof CrsError) {
         failures.push({

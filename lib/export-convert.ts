@@ -149,6 +149,45 @@ export function convertExportPoints(
 }
 
 /**
+ * Per-snapshot memo of the converted batch (AC-09): one
+ * generation assesses the snapshot (batch-converting for the
+ * D-103 failure check) and then serializes it (batch-converting
+ * again for the writer) — the same pure conversion of the same
+ * selected points, twice. Memoizing on the snapshot object
+ * (WeakMap: no retention beyond the snapshot's lifetime) halves
+ * that cost with identical results. Contract: a snapshot is
+ * immutable once assembled (export-runs builds it, then every
+ * consumer only reads), and selection is a pure function of
+ * snapshot + kind + archived inclusion, which is exactly the
+ * cache key beside the conversion route.
+ */
+const convertedBatchCache = new WeakMap<
+  ExportSnapshot,
+  Map<string, ConvertedExportBatch>
+>();
+
+export function convertExportSnapshotPoints(
+  snapshot: ExportSnapshot,
+  points: readonly SurveyPoint[],
+  parameters: ExportParameters,
+  context: ExportConversionContext,
+): ConvertedExportBatch {
+  const key =
+    `${parameters.kind}|${parameters.includeArchived}|` +
+    `${context.sourceCrs}->${context.targetCrs}`;
+  let byKey = convertedBatchCache.get(snapshot);
+  if (byKey === undefined) {
+    byKey = new Map();
+    convertedBatchCache.set(snapshot, byKey);
+  }
+  const cached = byKey.get(key);
+  if (cached !== undefined) return cached;
+  const batch = convertExportPoints(points, context);
+  byKey.set(key, batch);
+  return batch;
+}
+
+/**
  * Converted coordinate as file text at declared precision
  * (§5.3): [first axis, second axis] — easting/northing
  * projected, longitude/latitude geographic.
@@ -198,7 +237,12 @@ export function conversionFailureProblems(
 ): ExportProblem[] {
   const conversion = resolveExportConversion(snapshot, parameters);
   if (conversion.kind !== "converted") return [];
-  const batch = convertExportPoints(points, conversion.context);
+  const batch = convertExportSnapshotPoints(
+    snapshot,
+    points,
+    parameters,
+    conversion.context,
+  );
   if (batch.failures.length === 0) return [];
   // D-103: one failed point refuses the whole converted
   // export, declared by count and first codes — a departing

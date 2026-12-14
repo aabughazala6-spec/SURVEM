@@ -26,7 +26,7 @@ import {
 import { requireExportable } from "./export-assess";
 import {
   conversionHeaderLine,
-  convertExportPoints,
+  convertExportSnapshotPoints,
   formatConvertedAxes,
   resolveExportConversion,
 } from "./export-convert";
@@ -285,8 +285,10 @@ function tableFor(
     case "points": {
       const conversion = resolveExportConversion(snapshot, parameters);
       if (conversion.kind === "converted") {
-        const batch = convertExportPoints(
+        const batch = convertExportSnapshotPoints(
+          snapshot,
           selection.points,
+          parameters,
           conversion.context,
         );
         const axesByCode = new Map(
@@ -363,7 +365,12 @@ export function serializeTabularExport(
     const axesByCode =
       conversion.kind === "converted"
         ? new Map(
-            convertExportPoints(points, conversion.context).converted.map(
+            convertExportSnapshotPoints(
+              snapshot,
+              points,
+              parameters,
+              conversion.context,
+            ).converted.map(
               (entry) => [
                 entry.point.code,
                 formatConvertedAxes(

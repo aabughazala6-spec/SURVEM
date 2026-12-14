@@ -8,7 +8,7 @@
     "react-dom": "^19.3.1",
     "zustand": "^5.0.0"
   },
-  "description": "SURVEM — engineering-grade survey operations and data-intelligence platform (MVP). Scaffold for SURVEM-PS-01: Project & Multi-Dataset Foundation.",
+  "description": "SURVEM \u2014 engineering-grade survey operations and data-intelligence platform (MVP). Scaffold for SURVEM-PS-01: Project & Multi-Dataset Foundation.",
   "devDependencies": {
     "@playwright/test": "^1.65.2",
     "@testing-library/react": "^16.3.3",
@@ -28,13 +28,14 @@
   "name": "survem",
   "private": true,
   "scripts": {
-    "bench": "vite-node scripts/benchmark.ts && vite-node scripts/benchmark-import.ts && vite-node scripts/benchmark-cogo.ts && vite-node scripts/benchmark-traverse.ts && vite-node scripts/benchmark-qa.ts && vite-node scripts/benchmark-export.ts && vite-node scripts/benchmark-map.ts",
+    "bench": "vite-node scripts/benchmark.ts && vite-node scripts/benchmark-import.ts && vite-node scripts/benchmark-cogo.ts && vite-node scripts/benchmark-traverse.ts && vite-node scripts/benchmark-qa.ts && vite-node scripts/benchmark-export.ts && vite-node scripts/benchmark-map.ts && vite-node scripts/benchmark-crs.ts",
     "bench:import": "vite-node scripts/benchmark-import.ts",
     "bench:cogo": "vite-node scripts/benchmark-cogo.ts",
     "bench:traverse": "vite-node scripts/benchmark-traverse.ts",
     "bench:qa": "vite-node scripts/benchmark-qa.ts",
     "bench:export": "vite-node scripts/benchmark-export.ts",
     "bench:map": "vite-node scripts/benchmark-map.ts",
+    "bench:crs": "vite-node scripts/benchmark-crs.ts",
     "test:e2e": "playwright test",
     "build": "next build",
     "dev": "next dev",
