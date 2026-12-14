@@ -267,9 +267,14 @@ describe("runQaQc atomic snapshot (P-07 M5)", () => {
       .spyOn(db, "transaction")
       .mockImplementation((async (...args: unknown[]) => {
         const [mode, ...rest] = args as [string, ...unknown[]];
-        const tables = rest
-          .slice(0, -1)
-          .map((table) => (table as { name: string }).name);
+        // PS-12: the snapshot transaction passes its tables as
+        // one array (Dexie variadic typing caps below 7 tables).
+        const tableArgs = Array.isArray(rest[0])
+          ? (rest[0] as unknown[])
+          : rest.slice(0, -1);
+        const tables = tableArgs.map(
+          (table) => (table as { name: string }).name,
+        );
         seen.push({ mode, tables });
         return (original as (...a: unknown[]) => Promise<unknown>)(...args);
       }) as typeof db.transaction);
@@ -294,6 +299,7 @@ describe("runQaQc atomic snapshot (P-07 M5)", () => {
         "points",
         "observations",
         "traverses",
+        "levelingRuns",
       ]),
     );
   });

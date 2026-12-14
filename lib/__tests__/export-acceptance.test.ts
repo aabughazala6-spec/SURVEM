@@ -32,6 +32,7 @@ import {
   type QaRun,
 } from "../qa-types";
 import type { ValidationResult } from "../validation";
+import { fabricatedLevelingRun } from "./leveling-runs-helpers";
 import {
   TEST_CRS,
   TEST_CRS_ID,
@@ -390,6 +391,10 @@ describe("export acceptance — dataset isolation (AC-03)", () => {
     const qaB = qaRun(datasetB.id, "B-QA");
     await db.traverses.bulkAdd([traverseA, traverseB]);
     await db.qaRuns.bulkAdd([qaA, qaB]);
+    await db.levelingRuns.bulkAdd([
+      fabricatedLevelingRun(datasetA.id, { name: "A-LEVELING" }),
+      fabricatedLevelingRun(datasetB.id, { name: "B-LEVELING" }),
+    ]);
     await db.qaIssues.bulkAdd([
       qaIssue(qaA, "A1"),
       qaIssue(qaB, "B-ONLY"),
@@ -400,8 +405,9 @@ describe("export acceptance — dataset isolation (AC-03)", () => {
       { kind: "points", count: 2, marker: "A1" },
       { kind: "observations", count: 1, marker: "A-OBS" },
       { kind: "traverse-runs", count: 5, marker: "A-TRAVERSE" },
-      { kind: "qa-runs", count: 9, marker: "A-QA" },
+      { kind: "qa-runs", count: 10, marker: "A-QA" },
       { kind: "qa-issues", count: 1, marker: "A-QA" },
+      { kind: "leveling-runs", count: 3, marker: "A-LEVELING" },
     ] as const;
     for (const testCase of cases) {
       const generated = must(
@@ -420,6 +426,7 @@ describe("export acceptance — dataset isolation (AC-03)", () => {
       expect(generatedText(generated)).not.toContain("B-OBS");
       expect(generatedText(generated)).not.toContain("B-TRAVERSE");
       expect(generatedText(generated)).not.toContain("B-QA");
+      expect(generatedText(generated)).not.toContain("B-LEVELING");
     }
 
     const recordsA = must(
