@@ -121,7 +121,9 @@ test("points journey works in the browser (AC-01)", async ({ page }) => {
   await expect(
     page.getByText("No points yet in this dataset."),
   ).toBeVisible();
-  await page.getByLabel("Show archived").check();
+  // Exact: the Map panel's "Show archived points on map"
+  // checkbox (PS-08) also matches the substring label.
+  await page.getByLabel("Show archived", { exact: true }).check();
   await expect(
     page.getByRole("cell", { name: "P-001", exact: true }),
   ).toBeVisible();
