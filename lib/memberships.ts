@@ -380,6 +380,10 @@ async function changeMemberRoleImpl(
       errors: [`user ${userId} is not a member of project ${projectId}`],
     };
   }
+  // No-op role change: succeeds with no write/audit/intent.
+  if (member.role === newRole) {
+    return { ok: true, value: member };
+  }
   if (member.role === "admin" && newRole !== "admin") {
     const members = await dbInstance.memberships
       .where("projectId")

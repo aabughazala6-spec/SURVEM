@@ -62,6 +62,13 @@ export interface SyncHookInput {
   details?: Record<string, unknown>;
   /** Epoch ms stamp of the operation (the mutation's own stamp). */
   at: number;
+  /**
+   * Declared local-only row beyond the pre-adoption case
+   * (M4: a Field member's sync.pull audit row — Field cannot
+   * push, so the row is local-only by declaration instead of
+   * pending forever).
+   */
+  localOnly?: boolean;
 }
 
 function buildIntent(
@@ -104,7 +111,8 @@ export async function writeSyncHook(
   dbInstance: SurvemDb,
   input: SyncHookInput,
 ): Promise<{ audit: AuditEntry; outbox: SyncOutboxEntry[] }> {
-  const localOnly = isLocalOnlyActor(input.actorId);
+  const localOnly =
+    input.localOnly === true || isLocalOnlyActor(input.actorId);
   const audit: AuditEntry = {
     id: crypto.randomUUID(),
     projectId: input.projectId,

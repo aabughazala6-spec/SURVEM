@@ -1,61 +1,36 @@
 /**
- * Sync engine — SURVEM-PS-10 P-05/P-07 (§5.2–§5.4, §6.3, §6.5,
- * decisions D-108–D-121).
+ * Sync engine — SURVEM-PS-10 P-05/P-07 + review fixes
+ * (§5.2–§5.4, §6.3, §6.5, decisions D-108–D-121, B1/B3/M1/M4).
  *
- * The declared contract, end to end: preview builds the plan
- * the user confirms (pending by entity, per-dataset decisions,
- * conflicts named before anything moves); execution pulls
- * first, then pushes what did not conflict; a conflicted
- * dataset is refused before any write while the rest of the
- * project proceeds (FR-05); the only ways past a conflict are
- * the two human resolutions — pull over local after saving a
- * conflict copy, or admin force-push with an audit row (§5.4).
+ * Preview builds the declared plan the user confirms (pending
+ * by entity including first-sync scan candidates, per-dataset
+ * content judgements, project metadata judgement, conflicts
+ * named before anything moves); execution runs the declared
+ * first-sync scan (B3), pulls first, then pushes what did not
+ * conflict. A conflicted dataset — or a conflicted project
+ * row (M1) — is refused before any write while the rest
+ * proceeds. Sync state advances only for confirmed datasets
+ * (B1, lib/sync-state-update.ts). A Field member's sync.pull
+ * audit row is declared local-only (M4): Field cannot push,
+ * so it never sits pending forever and pending-0 stays true.
  * There is no last-writer-wins and no merge anywhere here.
- *
- * Permission enforcement (§6.5, P-07) lives in this layer, not
- * the UI: pullProject every member, syncProject admin/engineer,
- * forceSyncProject admin, viewAuditLog admin — checked against
- * the local membership before any cloud call, with the AC-07
- * not-found discipline for non-members. The cloud RLS is the
- * second, authoritative gate; its refusals surface by name
- * (FR-10) and stop the push. Signed-out / local-user sync is
- * declared unavailable (D-118): local work continues and the
- * outbox accumulates, visibly.
  */
 
 import type { SurvemDb } from "./db";
 import { LOCAL_USER_ID } from "./local-user";
-import { getMembershipRole } from "./memberships";
-import {
-  PERMISSION_MATRIX,
-  canPerform,
-  datasetNotFoundError,
-  permissionDeniedError,
-  projectNotFoundError,
-  type PermissionOperation,
-} from "./permissions";
 import { describeCloudError, type SyncCloudClient } from "./sync-client";
-import { fromCloudRecord } from "./sync-convert";
-import { fetchCloudProject, type CloudProjectSnapshot } from "./sync-fetch";
-import { writeSyncHook } from "./sync-hooks";
 import {
-  DATASET_SCOPED_ENTITIES,
-  clearIntents,
-  ensureSyncState,
-  loadLocalProject,
-  localDatasetCounts,
-  saveConflictCopy,
-  withDatasetState,
-  writeSyncState,
-  type LocalProjectData,
-} from "./sync-local";
+  buildAssessments,
+  gate,
+  syncErrorMessage,
+  updateSyncStateAfterRun,
+  writeSyncAudit,
+  type ProjectAssessment,
+} from "./sync-engine-core";
+import { fetchCloudProject } from "./sync-fetch";
+import { loadLocalProject } from "./sync-local";
 import {
-  assessDatasetSync,
-  datasetFingerprint,
   planSync,
-  summarizePending,
-  type DatasetConflictInput,
-  type DatasetSyncAssessment,
   type PendingSummary,
   type SyncPlan,
 } from "./sync-planner";
@@ -69,26 +44,16 @@ import {
   type SyncRunOptions,
 } from "./sync-report";
 import {
-  SyncError,
-  type AuditAction,
-  type AuditEntry,
-  type ProjectSyncState,
-  type SyncOutboxEntry,
-} from "./sync-types";
+  ensureFirstSyncIntents,
+  firstSyncScanCandidates,
+} from "./sync-scan";
+import type { ProjectSyncState } from "./sync-types";
 import { now } from "./time";
-import type { Dataset, Project, ProjectRole } from "./types";
+import type { Project, ProjectRole } from "./types";
 import type { ValidationResult } from "./validation";
 
 export type { SyncMode, SyncReport, SyncRunOptions } from "./sync-report";
 
-
-import {
-  buildAssessments,
-  gate,
-  syncErrorMessage,
-  updateSyncStateAfterRun,
-  writeSyncAudit,
-} from "./sync-engine-core";
 export interface SyncPreview {
   plan: SyncPlan;
   pending: PendingSummary;
@@ -96,12 +61,17 @@ export interface SyncPreview {
   cloudProjectArchived: boolean;
   role: ProjectRole;
   state: ProjectSyncState | undefined;
+  /** Records the declared first-sync scan will intent (B3). */
+  firstSyncScanRecords: number;
+  /** Project metadata judgement (M1). */
+  project: ProjectAssessment;
 }
 
 /**
  * The declared plan before execution (D-108): read-only cloud
  * fetch + planner judgement. Any member may preview
- * (pullProject); nothing moves.
+ * (pullProject); nothing moves and nothing is written — the
+ * first-sync scan is counted here, executed in the run.
  */
 export async function previewSyncProject(
   dbInstance: SurvemDb,
@@ -126,21 +96,29 @@ export async function previewSyncProject(
     };
   }
   try {
-    const { inputs } = buildAssessments(gated.local, fetched.value);
+    const { inputs, project } = buildAssessments(gated.local, fetched.value);
     const plan = planSync({
       projectId,
       outbox: gated.local.outbox,
       datasets: inputs,
+      holdProject: project.decision === "conflict",
     });
+    const scanRecords = firstSyncScanCandidates(gated.local).length;
+    const pending: PendingSummary = {
+      ...plan.push.pending,
+      totalRecords: plan.push.pending.totalRecords + scanRecords,
+    };
     return {
       ok: true,
       value: {
         plan,
-        pending: plan.push.pending,
+        pending,
         cloudExists: fetched.value.project !== null,
         cloudProjectArchived: fetched.value.project?.status === "archived",
         role: gated.role,
         state: gated.local.state,
+        firstSyncScanRecords: scanRecords,
+        project,
       },
     };
   } catch (caught) {
@@ -173,45 +151,60 @@ export async function executeSyncProject(
       ],
     };
   }
-  const fetched = await fetchCloudProject(
-    client,
-    projectId,
-    gated.local.datasets.map((dataset) => dataset.id),
-    gated.role === "admin",
-  );
-  if (!fetched.ok) {
-    return {
-      ok: false,
-      errors: [
-        describeCloudError("sync", "projects", projectId, fetched.error),
-      ],
-    };
-  }
-  const cloud = fetched.value;
-  if (
-    mode === "sync" &&
-    cloud.project === null &&
-    project.createdBy !== actorId
-  ) {
-    return {
-      ok: false,
-      errors: [
-        `project does not exist in the cloud and was created by ${project.createdBy}; only its creator can first-push it (cloud created_by = signed-in user)`,
-      ],
-    };
-  }
-
   const report = newSyncReport(projectId, mode);
   try {
-    const { inputs, assessments } = buildAssessments(gated.local, cloud);
+    // B3: declared first-sync scan for every project — records
+    // without confirmed state or an intent get one, so this
+    // run can never report synced over unsynced records.
+    const scanned = await ensureFirstSyncIntents(
+      dbInstance,
+      gated.local,
+      projectId,
+      actorId,
+      stamp,
+    );
+    if (scanned > 0) {
+      report.notes.push(
+        `first-sync scan created ${scanned} sync intent(s) for records without confirmed sync state (B3)`,
+      );
+    }
+    const local = await loadLocalProject(dbInstance, projectId);
+    const fetched = await fetchCloudProject(
+      client,
+      projectId,
+      local.datasets.map((dataset) => dataset.id),
+      gated.role === "admin",
+    );
+    if (!fetched.ok) {
+      return {
+        ok: false,
+        errors: [
+          describeCloudError("sync", "projects", projectId, fetched.error),
+        ],
+      };
+    }
+    const cloud = fetched.value;
+    if (
+      mode === "sync" &&
+      cloud.project === null &&
+      project.createdBy !== actorId
+    ) {
+      return {
+        ok: false,
+        errors: [
+          `project does not exist in the cloud and was created by ${project.createdBy}; only its creator can first-push it (cloud created_by = signed-in user)`,
+        ],
+      };
+    }
+
+    const { inputs, assessments, project: projectAssessment } =
+      buildAssessments(local, cloud);
     report.conflicts = assessments.filter(
       (assessment) => assessment.decision === "conflict",
     );
-    const plan = planSync({
-      projectId,
-      outbox: gated.local.outbox,
-      datasets: inputs,
-    });
+    if (projectAssessment.decision === "conflict") {
+      report.projectConflict = projectAssessment.reason;
+    }
 
     options.onProgress?.({
       phase: "pull",
@@ -219,18 +212,26 @@ export async function executeSyncProject(
       total: 0,
       label: "pulling cloud state",
     });
-    await applyPull(dbInstance, gated.local, cloud, assessments, stamp, report);
+    const pullOutcome = await applyPull(
+      dbInstance,
+      local,
+      cloud,
+      assessments,
+      stamp,
+      report,
+      { projectDecision: projectAssessment.decision, actorId },
+    );
 
-    let stopped = false;
-    const settledDatasetIds = new Set<string>();
+    const confirmed = new Set<string>();
     if (mode === "sync") {
       const localAfterPull = await loadLocalProject(dbInstance, projectId);
       const planAfterPull = planSync({
         projectId,
         outbox: localAfterPull.outbox,
         datasets: inputs,
+        holdProject: projectAssessment.decision === "conflict",
       });
-      const outcome = await executePush({
+      await executePush({
         dbInstance,
         client,
         projectId,
@@ -242,28 +243,15 @@ export async function executeSyncProject(
         report,
         options,
         stamp,
+        confirmed,
       });
-      stopped = outcome.stopped;
-      for (const batch of planAfterPull.push.batches) {
-        if (batch.entity !== "datasets") continue;
-        for (const item of batch.items) {
-          if (
-            !report.held.some(
-              (held) =>
-                held.entity === "datasets" && held.recordId === item.recordId,
-            )
-          ) {
-            settledDatasetIds.add(item.recordId);
-          }
-        }
-      }
-      void plan;
     } else {
       report.notes.push(
         "pull-only run — pending local changes were not pushed (Field path, D-121)",
       );
     }
 
+    const fieldPullAudit = gated.role === "field";
     const audit = await writeSyncAudit(
       dbInstance,
       projectId,
@@ -276,12 +264,25 @@ export async function executeSyncProject(
         pulled: report.pulled,
         held: report.held.length,
         conflicts: report.conflicts.map((entry) => entry.datasetId),
+        ...(report.projectConflict !== undefined
+          ? { projectConflict: report.projectConflict }
+          : {}),
+        membershipConflicts: report.membershipConflicts,
         errors: report.errors.length,
         cancelled: report.cancelled,
+        ...(fieldPullAudit
+          ? { localOnlyReason: "field-pull-audit (M4)" }
+          : {}),
       },
       stamp,
+      undefined,
+      fieldPullAudit ? { localOnly: true } : undefined,
     );
-    if (gated.role === "admin" || gated.role === "engineer") {
+    if (fieldPullAudit) {
+      report.notes.push(
+        "sync.pull audit row is declared local-only for Field (M4) — it does not sit pending and pending counts stay truthful",
+      );
+    } else {
       await flushOwnAuditRows(
         dbInstance,
         client,
@@ -290,35 +291,19 @@ export async function executeSyncProject(
         stamp,
         report,
       );
-    } else {
-      report.notes.push(
-        "sync audit row stays pending locally — Field is pull-only (D-121)",
-      );
+      confirmed.add(`auditLog:${audit.id}`);
     }
 
-    await updateSyncStateAfterRun(
-      dbInstance,
-      projectId,
-      report,
-      assessments,
-      new Set(cloud.datasets.map((row) => String(row.id))),
-      settledDatasetIds,
+    await updateSyncStateAfterRun(dbInstance, projectId, report, assessments, {
       stamp,
-      {
-        pulled: cloud.project !== null,
-        pushed: mode === "sync" && !stopped && !report.cancelled,
-      },
-    );
+      confirmed,
+      pulledDatasetIds: pullOutcome.pulledDatasetIds,
+      cloud,
+      client,
+      projectDecision: projectAssessment.decision,
+    });
     return { ok: true, value: finalizeReport(report) };
   } catch (caught) {
     return { ok: false, errors: [syncErrorMessage(caught)] };
   }
 }
-
-/**
- * Admin force-push of one conflicted dataset (§5.4): the cloud
- * copy is overwritten by the local one, by explicit decision,
- * with a `sync.force-push` audit row carrying both versions.
- * The local version advances past the cloud version first, so
- * no other device ever sees the cloud go backwards.
- */

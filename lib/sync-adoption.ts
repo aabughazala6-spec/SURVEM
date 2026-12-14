@@ -43,6 +43,7 @@ import type { SurvemDb } from "./db";
 import { LOCAL_USER_ID } from "./local-user";
 import { describeCloudError, type SyncCloudClient } from "./sync-client";
 import { executeSyncProject } from "./sync-engine";
+import { projectFingerprint } from "./sync-fingerprint";
 import { SIGNED_OUT_ERROR } from "./sync-engine-core";
 import { writeSyncHook } from "./sync-hooks";
 import {
@@ -68,6 +69,9 @@ export interface AdoptableProject {
   recordCount: number;
   /** Owner previously declined; still adoptable, declared. */
   declined: boolean;
+  /** A previous attempt reached the cloud but not the local
+   *  rewrite (B5): retrying adoption finishes it. */
+  started: boolean;
 }
 
 /** Local-user projects awaiting an adoption decision. */
@@ -85,10 +89,12 @@ export async function listAdoptableProjects(
       .where("projectId")
       .equals(project.id)
       .toArray();
-    const isLocalUserProject =
-      project.createdBy === LOCAL_USER_ID ||
-      memberships.some((member) => member.userId === LOCAL_USER_ID);
-    if (!isLocalUserProject) continue;
+    // B5: adoptable ONLY when the project was created by
+    // local-user (pre-account owner). Mere local-user
+    // MEMBERSHIP in someone else's project is not ownership
+    // and must never make the project adoptable (hijack).
+    void memberships;
+    if (project.createdBy !== LOCAL_USER_ID) continue;
     const state = await dbInstance.syncState.get(project.id);
     if (state?.adoptedAt !== undefined) continue;
     const local = await loadLocalProject(dbInstance, project.id);
@@ -105,6 +111,9 @@ export async function listAdoptableProjects(
       datasetCount: local.datasets.length,
       recordCount,
       declined: state?.adoptionDeclinedAt !== undefined,
+      started:
+        state?.adoptionStartedAt !== undefined &&
+        state?.adoptedAt === undefined,
     });
   }
   return { ok: true, value: adoptable };
@@ -120,7 +129,7 @@ export async function declineAdoption(
     return { ok: false, errors: [SIGNED_OUT_ERROR] };
   }
   const project = await dbInstance.projects.get(projectId);
-  if (project === undefined) {
+  if (project === undefined || project.createdBy !== LOCAL_USER_ID) {
     return { ok: false, errors: [projectNotFoundError(projectId)] };
   }
   const stamp = now();
@@ -175,18 +184,30 @@ export async function adoptProject(
   if (local.project === undefined) {
     return { ok: false, errors: [projectNotFoundError(projectId)] };
   }
-  const isLocalUserProject =
-    local.project.createdBy === LOCAL_USER_ID ||
-    local.memberships.some((member) => member.userId === LOCAL_USER_ID);
-  if (!isLocalUserProject) {
+  if (local.project.createdBy !== LOCAL_USER_ID) {
     return {
       ok: false,
       errors: [
-        "project does not belong to local-user — adoption does not apply; use normal sync",
+        "project was not created by local-user — adoption does not apply (mere local-user membership is not ownership, B5); use normal sync",
       ],
     };
   }
   const stamp = options.now ?? now();
+
+  // B5 half-adopted guard: record the attempt BEFORE the RPC,
+  // so a crash/failure after cloud creation is declared state
+  // ("adoption started — retry to finish"), never a silent
+  // half-adopted project. Cleared on RPC refusal/completion.
+  const priorState = ensureSyncState(
+    projectId,
+    await dbInstance.syncState.get(projectId),
+    stamp,
+  );
+  await writeSyncState(
+    dbInstance,
+    { ...priorState, adoptionStartedAt: stamp },
+    stamp,
+  );
 
   // 1. Cloud creation first, same id, active for sequencing.
   const rpc = await client.rpc("adopt_project", {
@@ -196,6 +217,9 @@ export async function adoptProject(
     p_status: "active",
   });
   if (!rpc.ok) {
+    const { adoptionStartedAt: _started, ...cleared } = priorState;
+    void _started;
+    await writeSyncState(dbInstance, cleared, stamp);
     return {
       ok: false,
       errors: [
@@ -210,7 +234,8 @@ export async function adoptProject(
   const bump = (entity: SyncEntity) => {
     rewritten[entity] = (rewritten[entity] ?? 0) + 1;
   };
-  await dbInstance.transaction(
+  try {
+    await dbInstance.transaction(
     "rw",
     [
       dbInstance.projects,
@@ -234,13 +259,37 @@ export async function adoptProject(
         await dbInstance.projects.put({ ...project, createdBy: actorId });
         bump("projects");
       }
-      for (const member of fresh.memberships) {
-        if (member.userId === LOCAL_USER_ID) {
+      // B5 merge: if the actor is ALREADY a member, the
+      // local-user membership is removed and the actor's own
+      // row becomes admin — never two memberships for one user.
+      const actorMember = fresh.memberships.find(
+        (member) => member.userId === actorId,
+      );
+      const localUserMembers = fresh.memberships.filter(
+        (member) => member.userId === LOCAL_USER_ID,
+      );
+      if (actorMember !== undefined) {
+        for (const member of localUserMembers) {
+          await dbInstance.memberships.delete(member.id);
+          bump("memberships");
+        }
+        if (actorMember.role !== "admin") {
           await dbInstance.memberships.put({
-            ...member,
-            userId: actorId,
+            ...actorMember,
             role: "admin",
           });
+          bump("memberships");
+        }
+      } else if (localUserMembers.length > 0) {
+        const [first, ...extras] = localUserMembers;
+        await dbInstance.memberships.put({
+          ...(first as NonNullable<typeof first>),
+          userId: actorId,
+          role: "admin",
+        });
+        bump("memberships");
+        for (const extra of extras) {
+          await dbInstance.memberships.delete(extra.id);
           bump("memberships");
         }
       }
@@ -327,7 +376,11 @@ export async function adoptProject(
         });
       };
       scan("projects", projectId);
-      for (const member of fresh.memberships) {
+      const survivingMembers = await dbInstance.memberships
+        .where("projectId")
+        .equals(projectId)
+        .toArray();
+      for (const member of survivingMembers) {
         scan("memberships", member.id);
       }
       for (const dataset of fresh.datasets) {
@@ -371,13 +424,31 @@ export async function adoptProject(
         at: stamp,
       });
       const state = ensureSyncState(projectId, fresh.state, stamp);
+      const { adoptionStartedAt: _done, ...restState } = state;
+      void _done;
       await dbInstance.syncState.put({
-        ...state,
+        ...restState,
         adoptedAt: stamp,
+        // Baseline = the cloud row the RPC created (active),
+        // so a locally archived project reads as local-moved.
+        projectFingerprint: projectFingerprint({
+          name: project.name,
+          description: project.description,
+          status: "active",
+          createdBy: actorId,
+        }),
         updatedAt: stamp,
       });
     },
-  );
+    );
+  } catch {
+    return {
+      ok: false,
+      errors: [
+        "project was created in the cloud but the local identity rewrite did not complete — adoption is declared started; retry adoption to finish it idempotently, nothing was pushed (B5)",
+      ],
+    };
+  }
 
   // 4. Push everything through the normal declared sync.
   const sync = await executeSyncProject(

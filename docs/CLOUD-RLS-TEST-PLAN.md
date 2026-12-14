@@ -255,7 +255,8 @@ migration contents (0001/0002/0003) are unchanged.
    SELECT tablename, count(*) FROM pg_policies
    WHERE schemaname = 'public' GROUP BY tablename ORDER BY tablename;
    -- expect imports 3, traverses 3, qa_runs 2, qa_issues 3,
-   -- exports 2 (13 new; 31 total across all 11 tables)
+   -- exports 2 (13 new; 31 total across all 11 tables —
+   -- the audit_log insert policy is REPLACED, not added)
    SELECT pg_get_constraintdef(oid) FROM pg_constraint
    WHERE conname = 'points_origin_check';
    -- expect manual | imported | derived | adjusted
@@ -348,13 +349,43 @@ carrying changeNote/versions where declared. Engineer/field/
 outsider `GET /audit_log` → `[]` (admin-only, D-115). Pre-adoption
 local-only rows must NOT appear cloud-side (D-114).
 
+### 8.4b Audit trust + cross-project consistency (review M5)
+
+1. `POST /audit_log` as engineer **member** with `actor` = own uid
+   and `project_id` = P1 → 201. As engineer **non-member** naming
+   P1 → denied. As Field member → denied (pull-only; the app
+   keeps Field's sync.pull row local-only). With `project_id`
+   NULL → denied. With `actor` = someone else → denied.
+2. Audit row whose `record_id` is a point in P1 but
+   `project_id` = another project the caller admins → denied
+   (consistency trigger). Same with `details.datasetId` naming
+   a dataset of another project → denied. Audit row for a
+   removed membership (record gone) → 201 (uncheckable, allowed).
+3. `POST /qa_issues` with `run_id` of a run in D1 but
+   `dataset_id` = another dataset → denied. `POST /observations`
+   with `point_id` from another dataset → denied.
+4. `PATCH /qa_issues?id=eq.<QI-1>` resolving with
+   `resolved_by` = another user's uid → denied; with own uid → 200.
+5. Anon: `GET /projects`, `POST /rest/v1/rpc/is_admin_anywhere`
+   (and the other SECURITY DEFINER helpers) → permission denied
+   (execute revoked from anon/PUBLIC in 0004), NOT empty rows.
+   Authenticated member reads still work (policies call the
+   helpers as the querying role).
+6. Adoption: retry `adopt_project` as the existing admin with a
+   DIFFERENT `p_name` or `p_status` → denied with the named
+   mismatch message; identical retry → 200. Two concurrent
+   adoptions of one fresh `p_id` by different users → exactly
+   one 200, the other the named collision refusal (no raw
+   unique-violation leak).
+
 ### 8.5 What "done" looks like for 0004
 
 - §8.0 shape exact (5 tables RLS-on, 13 new policies, adjusted
   CHECK). §8.1 every row matches. §8.2 freezes + immutability +
   uniqueness produce the expected errors, exports exception
   included. §8.3 adoption behaves as declared. §8.4 real audit
-  rows visible to admin only.
+  rows visible to admin only. §8.4b audit trust, cross-project
+  consistency, anon helper revocation, adoption mismatch/race.
 - Record results in `docs/CLOUD-RLS-TEST-RESULTS.md` (new run).
   Security-gate closure additionally needs the two-account
   round-trip sync proof (PS-10 §5.7) — this section alone does

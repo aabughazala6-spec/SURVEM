@@ -90,10 +90,13 @@ and remain open by name.
 5. **Force-push version advance.** Local dataset version
    advances past the cloud version before overwriting, so no
    device ever sees the cloud go backwards.
-6. **Partial-push state.** When the dataset row is confirmed
-   but children remain pending, `lastSyncedVersion` advances
-   without a fingerprint, so resume reads as local-moved
-   rather than a never-synced collision.
+6. **Partial-push state (superseded by review B1).** The
+   original rule advanced `lastSyncedVersion` on partial push;
+   the independent review proved that false. Now last-synced
+   version/fingerprint advance only for fully confirmed
+   datasets; a partial push stores a `partialPush` marker
+   (cloud version + content fingerprint our confirmed records
+   produced) and resume judges from that. See spec §10.4.
 7. **Membership identity.** Membership is (project, user);
    the RPC-generated cloud membership id is adopted locally
    instead of colliding with the unique constraint.
@@ -105,7 +108,7 @@ and remain open by name.
 
 | AC | Criterion | Local evidence | Status |
 |---|---|---|---|
-| AC-01 | Full round-trip, all entities incl. `adjusted` | `sync-engine.test.ts` push→fresh-device pull (project/dataset/adjusted point/observation/audit/membership id adoption); converters round-trip from P-02 | **Local pass; live pending P-08** (run-record tables need 0004 live) |
+| AC-01 | Full round-trip, all entities incl. `adjusted` | `sync-review-majors.test.ts` M8: push→fresh-device pull with import/traverse/QA run/QA issue/export field-identical (`toEqual`), plus `sync-engine.test.ts` adjusted point/observation/audit/membership-id adoption — **mock cloud only** | **Local pass (mock); live pending P-08** (run-record tables need 0004 live) |
 | AC-02 | Idempotency + resume, empty-outbox zero op | `sync-engine.test.ts` partial failure → resume no duplicates, re-sync zero, cancellation | Pass (mock) |
 | AC-03 | Isolation; non-member empty/not-found | `sync-permissions-adoption.test.ts` outsider not-found; planner isolation from P-02 | **Local pass; live RLS pending P-08** |
 | AC-04 | Conflict refusal + both resolutions | `sync-engine.test.ts` conflict refusal before write, conflict copy, force-push + audit, engineer denied force | Pass (mock) |
@@ -113,7 +116,7 @@ and remain open by name.
 | AC-06 | Audit O-4 same-transaction, actor, admin read, append-only | P-03 hook tests; engine audit push actor-checked + held others; admin-only list test; panel append-only | **Local pass; live audit pending P-08** |
 | AC-07 | Permissions: Field pull-only, force admin, revocation, archived cloud | Matrix + gate tests; archived-cloud named hold test; RLS refusal naming in push | **Local pass; live revocation/RLS pending P-08** |
 | AC-08 | Degraded §5.8 behaviours | Signed-out/unconfigured declared (panel + e2e), batch failure stops named, corrupt record held named, cancellation; no non-Supabase network (adapter only) | Pass (local); live network observation pending P-08 |
-| AC-09 | Local prepare 50k < 2,000 ms median, 1k/5k/10k/50k | `docs/PS-10-SYNC-BENCHMARK.md`: 31.5 / 103.0 / 206.0 / **1,163.8 ms** median | Pass |
+| AC-09 | Local prepare 50k < 2,000 ms median, 1k/5k/10k/50k | `docs/PS-10-SYNC-BENCHMARK.md`: 42.4 / 209.4 / 317.0 / **1,875.6 ms** median (honest full prepare incl. Dexie load + scan + content fingerprints; ~6% margin, individual runs cross) | Pass, thin margin declared |
 | AC-10 | tsc zero, build ok, tests 100% | See verification below | Pass with declared flake note |
 
 Failure cases from §8: conflicted dataset with rest of
@@ -128,6 +131,22 @@ switch mid-sync — m6 context guards in the store slice ✓
 between batches ✓; pull over pending local without a shown
 plan — preview is a separate explicit step and conflict
 refusal prevents silent overwrite ✓.
+
+## Independent-review fixes (2026-12-14, local)
+
+All 5 BLOCKER + 8 MAJOR + minors from the independent review
+were fixed locally with proof tests
+(`lib/__tests__/sync-review-blockers.test.ts` 10 tests,
+`lib/__tests__/sync-review-majors.test.ts` 11 tests) against a
+mock cloud that now simulates live behaviours the old mock hid
+(PostgREST `+00:00` timestamps, no-UPDATE-policy tables,
+archived freezes, creator insert policies on upsert,
+conditional updates, adopt name/status mismatch). Spec §10.4
+declares every behaviour decision. **Proof strength, stated
+plainly: mock/local only.** Migration 0004 (incl. the M5 audit
+trust tightening) has not been applied or executed against a
+live Postgres in this step; SQL correctness beyond review is
+P-08 evidence, not claimed here.
 
 ## Verification (actually run, sequentially)
 
@@ -150,6 +169,13 @@ refusal prevents silent overwrite ✓.
   test-only backdoor in production code, so this split is
   declared instead).
 - Benchmark: `npm run bench:sync` PASS, numbers above.
+- Review-fix verification (2026-12-14, sequential): sync subset
+  82/82; full suite first run 1,287 passed / 2 timeout flakes
+  (1,289; points-ui green alone 11/11), second full run
+  **1,289/1,289 passed** (148 files; baseline 1,268 + 21 new
+  review tests); `npx tsc --noEmit` zero; `npm run build`
+  success; Playwright `e2e/sync-smoke.spec.ts` 1 passed;
+  `npm run bench:sync` PASS at the numbers above.
 
 ## What remains for live P-08 (owner-present)
 

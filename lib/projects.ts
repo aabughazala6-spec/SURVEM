@@ -256,6 +256,14 @@ async function updateProjectImpl(
     return current;
   }
   const project = current.value;
+  // No-op edit (incl. re-archive): succeeds with no write, no
+  // audit row and no sync intent (PS-10 review minor).
+  const isNoOp =
+    (changes.name === undefined || changes.name.trim() === project.name) &&
+    (changes.description === undefined ||
+      changes.description === project.description) &&
+    (changes.status === undefined || changes.status === project.status);
+  if (isNoOp) return current;
   if (project.status === "archived" && changes.status !== "active") {
     return {
       ok: false,

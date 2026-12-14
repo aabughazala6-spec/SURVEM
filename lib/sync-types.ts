@@ -235,11 +235,21 @@ export interface DatasetConflictState {
 
 export interface DatasetSyncState {
   datasetId: string;
-  /** Dataset version at last successful sync; null = never synced. */
+  /** Dataset version at last FULLY confirmed sync; null = never. */
   lastSyncedVersion: number | null;
-  /** Metadata+counts fingerprint at last sync (§5.4). */
+  /** Metadata+counts+content fingerprint at last full sync (§5.4). */
   fingerprint?: string;
   conflict?: DatasetConflictState;
+  /**
+   * Partially confirmed push (B1): some records confirmed
+   * cloud-side, the dataset as a whole not. lastSyncedVersion /
+   * fingerprint above keep the prior fully-synced values until
+   * the dataset fully settles; this records the cloud state
+   * our own confirmed records produced, for resume judgement.
+   */
+  partialPush?: { version: number; fingerprint: string };
+  /** Declared local-only (conflict copy, M3): never scanned/pushed. */
+  localOnly?: boolean;
 }
 
 /**
@@ -260,6 +270,17 @@ export interface ProjectSyncState {
    * oversight. Adoption remains possible afterwards.
    */
   adoptionDeclinedAt?: number;
+  /**
+   * Epoch ms an adoption attempt passed the cloud RPC but has
+   * not finished the local rewrite (B5 half-adopted guard):
+   * declared in the adoption list; retrying adoption finishes
+   * it idempotently. Cleared when adoption completes.
+   */
+  adoptionStartedAt?: number;
+  /** Project metadata fingerprint at last confirmed sync (M1). */
+  projectFingerprint?: string;
+  /** Membership roles at last confirmed sync, by userId (M1/M2). */
+  membershipRoles?: Record<string, string>;
   lastPushAt?: number; // epoch ms
   lastPullAt?: number; // epoch ms
   datasets: DatasetSyncState[];

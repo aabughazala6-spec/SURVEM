@@ -2,15 +2,21 @@
  * In-memory mock cloud for the PS-10 sync tests (P-05).
  *
  * Implements the injected SyncCloudClient surface against Maps,
- * faithfully where the engine depends on it: upsert on primary
- * key, ignore-duplicates for audit, update/delete affected-row
- * counts, membership unique (project_id, user_id), the
- * create_project / adopt_project RPC shapes (same id, caller
- * admin membership with a SERVER-generated membership id, the
- * adoption collision refusal), and failure injection for the
- * partial-failure / resume proofs (AC-02). It does not pretend
- * to be RLS — policy enforcement is the live P-08 proof; the
- * engine's own holds are what these tests judge.
+ * faithfully where the engine depends on it — including the
+ * live behaviours the PS-10 review found the old mock hiding
+ * (B4): PostgREST timestamptz spelling (`+00:00`, no `.000Z`),
+ * NO update policy on qa_runs/exports/audit_log (an identical
+ * re-push sent as an update/upsert is REFUSED, so AC-02 resume
+ * only passes if the engine confirms identical rows without a
+ * rewrite), archived-row trigger refusals, archived
+ * project/dataset freeze on child writes, creator insert
+ * policies on upsert (including the update path), conditional
+ * `expected` updates, membership unique (project_id, user_id),
+ * the create_project / adopt_project RPC shapes (same id,
+ * caller admin membership with a SERVER-generated membership
+ * id, collision + name/status-mismatch refusals), and failure
+ * injection for the partial-failure / resume proofs (AC-02).
+ * Full RLS remains the live P-08 proof.
  */
 import type {
   CloudResult,
@@ -32,6 +38,10 @@ export class MockCloud implements SyncCloudClient {
   failOnMutation: number | null = null;
   /** Fail every mutation touching this table. */
   failTable: string | null = null;
+  /** Race injection (M6): runs inside updateRow before the
+   *  conditional check, simulating another device moving the
+   *  cloud row between snapshot and write. */
+  beforeUpdate: ((table: string, id: string) => void) | null = null;
   mutations = 0;
   /** Ordered log of mutating calls, for sequencing assertions. */
   log: string[] = [];
@@ -50,7 +60,48 @@ export class MockCloud implements SyncCloudClient {
   }
 
   seed(table: string, row: CloudRow): void {
-    this.table(table).set(String(row.id), { ...row });
+    this.table(table).set(String(row.id), this.postgrestRow(row));
+  }
+
+  /** PostgREST timestamptz spelling: +00:00, trimmed fraction. */
+  private postgrestRow(row: CloudRow): CloudRow {
+    const out: CloudRow = {};
+    for (const [key, value] of Object.entries(row)) {
+      out[key] =
+        typeof value === "string" &&
+        (key.endsWith("_at") || key === "at") &&
+        value.endsWith("Z")
+          ? value.replace(/\.000Z$/, "+00:00").replace(/Z$/, "+00:00")
+          : value;
+    }
+    return out;
+  }
+
+  private actorRole(projectId: unknown): string | null {
+    const member = this.rows("memberships").find(
+      (row) =>
+        String(row.project_id) === String(projectId) &&
+        String(row.user_id) === this.actorId,
+    );
+    return member === undefined ? null : String(member.role);
+  }
+
+  private frozen(table: string, row: CloudRow): boolean {
+    const freezeExempt = ["exports", "audit_log", "projects", "memberships"];
+    if (freezeExempt.includes(table)) return false;
+    if (table === "datasets") {
+      const project = this.table("projects").get(String(row.project_id));
+      return project?.status === "archived";
+    }
+    const dataset = this.table("datasets").get(String(row.dataset_id));
+    if (dataset === undefined) return false;
+    if (dataset.status === "archived") return true;
+    const project = this.table("projects").get(String(dataset.project_id));
+    return project?.status === "archived";
+  }
+
+  private refusal<T>(message: string, code = "42501"): CloudResult<T> {
+    return { ok: false, error: { message, code } };
   }
 
   private maybeFail<T>(table: string): CloudResult<T> | null {
@@ -100,41 +151,175 @@ export class MockCloud implements SyncCloudClient {
     const failure = this.maybeFail<null>(table);
     if (failure !== null) return failure;
     this.log.push(`upsert ${table} x${rows.length}`);
-    for (const row of rows) {
+    const noUpdatePolicy = ["qa_runs", "exports", "audit_log"];
+    const creatorGated = [
+      "points", "observations", "imports", "traverses",
+      "qa_runs", "exports",
+    ];
+    for (const rawRow of rows) {
+      const row = this.postgrestRow(rawRow);
       const id = String(row.id);
+      const existing = this.table(table).get(id);
       if (table === "memberships") {
         const clash = this.rows(table).find(
-          (existing) =>
-            existing.project_id === row.project_id &&
-            existing.user_id === row.user_id &&
-            String(existing.id) !== id,
+          (candidate) =>
+            candidate.project_id === row.project_id &&
+            candidate.user_id === row.user_id &&
+            String(candidate.id) !== id,
         );
         if (clash !== undefined) {
-          return {
-            ok: false,
-            error: { message: "unique violation", code: "23505" },
-          };
+          return this.refusal("unique violation", "23505");
+        }
+        if (this.actorRole(row.project_id) !== "admin") {
+          return this.refusal("membership write requires admin");
         }
       }
-      if (options?.ignoreDuplicates === true && this.table(table).has(id)) {
+      if (existing !== undefined && options?.ignoreDuplicates === true) {
         continue;
       }
-      this.table(table).set(id, { ...row });
+      if (existing !== undefined && noUpdatePolicy.includes(table)) {
+        return this.refusal(
+          `${table} has no UPDATE policy — identical re-push must not be sent as a rewrite`,
+        );
+      }
+      // INSERT policy WITH CHECK applies to the proposed row
+      // even on the ON CONFLICT DO UPDATE path (live Postgres).
+      if (
+        creatorGated.includes(table) &&
+        row.created_by !== undefined &&
+        String(row.created_by) !== this.actorId
+      ) {
+        return this.refusal("created_by must equal auth.uid()");
+      }
+      if (table === "audit_log" && String(row.actor) !== this.actorId) {
+        return this.refusal("actor must equal auth.uid()");
+      }
+      if (this.frozen(table, row)) {
+        return this.refusal("archived freeze (FR-11)");
+      }
+      if (existing !== undefined) {
+        const triggerRefusal = this.updateTriggerRefusal(table, existing, row);
+        if (triggerRefusal !== null) return this.refusal(triggerRefusal, "P0001");
+      }
+      this.table(table).set(id, { ...existing, ...row });
     }
     return { ok: true, value: null };
+  }
+
+  /** Archived/immutable trigger rules (0001/0004), mock form. */
+  private updateTriggerRefusal(
+    table: string,
+    existing: CloudRow,
+    row: CloudRow,
+  ): string | null {
+    const changed = (keys: string[]) =>
+      keys.some(
+        (key) =>
+          JSON.stringify(existing[key] ?? null) !==
+          JSON.stringify(row[key] ?? null),
+      );
+    if (table === "projects" && existing.status === "archived" && row.status !== "active") {
+      return "project is archived — unarchive it before editing";
+    }
+    if (
+      table === "datasets" &&
+      existing.status === "archived" &&
+      row.status !== "active" &&
+      row.status !== "draft"
+    ) {
+      return "dataset is archived — unarchive it before editing";
+    }
+    if (table === "points" && existing.status === "archived") {
+      if (row.status !== "active") return "point is archived";
+      if (changed(["code", "easting", "northing", "elevation", "height_kind", "description", "accuracy"])) {
+        return "point is archived — unarchive only";
+      }
+    }
+    if (table === "observations") {
+      const keys = Object.keys({ ...existing, ...row }).filter(
+        (key) => key !== "status" && key !== "updated_at",
+      );
+      if (changed(keys)) return "observations are immutable (D-05)";
+    }
+    if (table === "imports") {
+      const keys = Object.keys({ ...existing, ...row }).filter(
+        (key) => key !== "status" && key !== "updated_at",
+      );
+      if (changed(keys)) return "import session: only status may change";
+      if (existing.status !== "preview" && row.status !== existing.status) {
+        return "import session is final";
+      }
+    }
+    if (table === "traverses") {
+      const keys = Object.keys({ ...existing, ...row }).filter(
+        (key) => key !== "status" && key !== "updated_at",
+      );
+      if (changed(keys)) return "traverse computed content is immutable";
+      if (existing.status === "applied" && row.status !== "applied") {
+        return "traverse run is already applied";
+      }
+    }
+    if (table === "qa_issues") {
+      const movable = ["status", "resolution_note", "resolved_by", "resolved_at"];
+      const keys = Object.keys({ ...existing, ...row }).filter(
+        (key) => !movable.includes(key),
+      );
+      if (changed(keys)) return "qa issue content is immutable (D-59)";
+      if (
+        row.resolved_by !== null &&
+        row.resolved_by !== undefined &&
+        String(row.resolved_by) !== String(existing.resolved_by ?? "") &&
+        String(row.resolved_by) !== this.actorId
+      ) {
+        return "resolved_by must equal auth.uid() on resolve";
+      }
+    }
+    return null;
   }
 
   async updateRow(
     table: string,
     id: string,
-    row: CloudRow,
+    rawRow: CloudRow,
+    options?: { expected?: Record<string, unknown> },
   ): Promise<CloudResult<number>> {
     const failure = this.maybeFail<number>(table);
     if (failure !== null) return failure;
+    this.beforeUpdate?.(table, id);
     const existing = this.table(table).get(id);
     if (existing === undefined) return { ok: true, value: 0 };
+    const row = this.postgrestRow(rawRow);
+    // No UPDATE policy: RLS makes the row invisible to UPDATE.
+    if (["qa_runs", "exports", "audit_log"].includes(table)) {
+      return { ok: true, value: 0 };
+    }
+    for (const [column, value] of Object.entries(options?.expected ?? {})) {
+      const current = existing[column] ?? null;
+      const wanted =
+        typeof value === "string" && value.endsWith("Z")
+          ? value.replace(/\.000Z$/, "+00:00").replace(/Z$/, "+00:00")
+          : value;
+      if (JSON.stringify(current) !== JSON.stringify(wanted ?? null)) {
+        return { ok: true, value: 0 };
+      }
+    }
+    if (table === "projects" && this.actorRole(id) !== "admin") {
+      return { ok: true, value: 0 };
+    }
+    if (
+      table === "memberships" &&
+      this.actorRole(existing.project_id) !== "admin"
+    ) {
+      return { ok: true, value: 0 };
+    }
+    const merged = { ...existing, ...row };
+    if (this.frozen(table, merged)) return { ok: true, value: 0 };
+    const triggerRefusal = this.updateTriggerRefusal(table, existing, merged);
+    if (triggerRefusal !== null) {
+      return this.refusal(triggerRefusal, "P0001");
+    }
     this.log.push(`update ${table} ${id} status=${String(row.status ?? "-")}`);
-    this.table(table).set(id, { ...existing, ...row });
+    this.table(table).set(id, merged);
     return { ok: true, value: 1 };
   }
 
@@ -144,6 +329,16 @@ export class MockCloud implements SyncCloudClient {
   ): Promise<CloudResult<number>> {
     const failure = this.maybeFail<number>(table);
     if (failure !== null) return failure;
+    this.beforeUpdate?.(table, id);
+    const existing = this.table(table).get(id);
+    if (
+      table === "memberships" &&
+      existing !== undefined &&
+      this.actorRole(existing.project_id) !== "admin"
+    ) {
+      return { ok: true, value: 0 };
+    }
+    if (table !== "memberships") return { ok: true, value: 0 };
     this.log.push(`delete ${table} ${id}`);
     return { ok: true, value: this.table(table).delete(id) ? 1 : 0 };
   }
@@ -166,6 +361,19 @@ export class MockCloud implements SyncCloudClient {
             member.role === "admin",
         );
         if (fn === "adopt_project" && ownAdmin) {
+          if (
+            String(existing.name) !== String(args.p_name) ||
+            String(existing.status) !== String(args.p_status ?? "active")
+          ) {
+            return {
+              ok: false,
+              error: {
+                message:
+                  "project already adopted with different name/status — mismatch declared, resolve explicitly",
+                code: "P0001",
+              },
+            };
+          }
           return { ok: true, value: { ...existing } };
         }
         return {
@@ -182,8 +390,8 @@ export class MockCloud implements SyncCloudClient {
         description: args.p_description ?? null,
         status: fn === "adopt_project" ? (args.p_status ?? "active") : "active",
         created_by: this.actorId,
-        created_at: new Date(1_700_000_000_000).toISOString(),
-        updated_at: new Date(1_700_000_000_000).toISOString(),
+        created_at: "2023-11-14T22:13:20+00:00",
+        updated_at: "2023-11-14T22:13:20+00:00",
       };
       this.table("projects").set(id, project);
       const membershipId = crypto.randomUUID();

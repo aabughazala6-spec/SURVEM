@@ -1,26 +1,16 @@
 /**
- * Sync engine core — SURVEM-PS-10 P-05/P-07 (§5.2–§5.4, §6.3, §6.5,
- * decisions D-108–D-121).
+ * Sync engine core — SURVEM-PS-10 P-05/P-07 + review fixes
+ * (§5.2–§5.4, §6.3, §6.5, decisions D-108–D-121, B1/M1/M4).
  *
- * The declared contract, end to end: preview builds the plan
- * the user confirms (pending by entity, per-dataset decisions,
- * conflicts named before anything moves); execution pulls
- * first, then pushes what did not conflict; a conflicted
- * dataset is refused before any write while the rest of the
- * project proceeds (FR-05); the only ways past a conflict are
- * the two human resolutions — pull over local after saving a
- * conflict copy, or admin force-push with an audit row (§5.4).
- * There is no last-writer-wins and no merge anywhere here.
- *
- * Permission enforcement (§6.5, P-07) lives in this layer, not
- * the UI: pullProject every member, syncProject admin/engineer,
- * forceSyncProject admin, viewAuditLog admin — checked against
- * the local membership before any cloud call, with the AC-07
- * not-found discipline for non-members. The cloud RLS is the
- * second, authoritative gate; its refusals surface by name
- * (FR-10) and stop the push. Signed-out / local-user sync is
- * declared unavailable (D-118): local work continues and the
- * outbox accumulates, visibly.
+ * Gate (permission enforcement in the data layer), assessment
+ * building (dataset content fingerprints + project metadata
+ * judgement), sync audit writing, and post-run state
+ * bookkeeping. State bookkeeping rule (B1): lastSyncedVersion /
+ * fingerprint advance ONLY for a dataset actually confirmed
+ * settled (pulled, fully pushed, or provably identical);
+ * failed / cancelled / held datasets keep their prior state,
+ * with a partialPush marker recording the cloud state our own
+ * confirmed records produced so resume judges correctly.
  */
 
 import type { SurvemDb } from "./db";
@@ -29,64 +19,39 @@ import { getMembershipRole } from "./memberships";
 import {
   PERMISSION_MATRIX,
   canPerform,
-  datasetNotFoundError,
   permissionDeniedError,
   projectNotFoundError,
   type PermissionOperation,
 } from "./permissions";
-import { describeCloudError, type SyncCloudClient } from "./sync-client";
 import { fromCloudRecord } from "./sync-convert";
-import { fetchCloudProject, type CloudProjectSnapshot } from "./sync-fetch";
+import type { CloudProjectSnapshot } from "./sync-fetch";
+import {
+  datasetFingerprint,
+  projectFingerprint,
+} from "./sync-fingerprint";
 import { writeSyncHook } from "./sync-hooks";
 import {
-  DATASET_SCOPED_ENTITIES,
-  clearIntents,
-  ensureSyncState,
+  EMPTY_CONTENT_GROUP,
+  groupCloudContent,
+  groupLocalContent,
   loadLocalProject,
-  localDatasetCounts,
-  saveConflictCopy,
-  withDatasetState,
-  writeSyncState,
   type LocalProjectData,
 } from "./sync-local";
 import {
   assessDatasetSync,
-  datasetFingerprint,
-  planSync,
-  summarizePending,
   type DatasetConflictInput,
   type DatasetSyncAssessment,
-  type PendingSummary,
-  type SyncPlan,
 } from "./sync-planner";
-import { applyPull } from "./sync-pull";
-import { executePush, flushOwnAuditRows } from "./sync-push";
-import {
-  finalizeReport,
-  newSyncReport,
-  type SyncMode,
-  type SyncReport,
-  type SyncRunOptions,
-} from "./sync-report";
+import type { ProjectSyncDecision } from "./sync-pull";
 import {
   SyncError,
   type AuditAction,
   type AuditEntry,
-  type ProjectSyncState,
-  type SyncOutboxEntry,
 } from "./sync-types";
-import { now } from "./time";
 import type { Dataset, Project, ProjectRole } from "./types";
-import type { ValidationResult } from "./validation";
-
-export type { SyncMode, SyncReport, SyncRunOptions } from "./sync-report";
 
 export const SIGNED_OUT_ERROR =
   "sync unavailable: sign in to sync — local work continues and pending changes accumulate (D-118)";
-
-// Split from lib/sync-engine.ts by the 500-line rule (P-05):
-// gate, assessment building, sync audit writing and state
-// bookkeeping shared by execute / resolve / queries.
 
 interface GateOk {
   ok: true;
@@ -121,10 +86,54 @@ export async function gate(
   return { ok: true, role, local };
 }
 
+export interface ProjectAssessment {
+  decision: ProjectSyncDecision;
+  reason: string;
+  localFingerprint?: string;
+  cloudFingerprint?: string;
+}
+
+function assessProject(
+  local: LocalProjectData,
+  cloud: CloudProjectSnapshot,
+): ProjectAssessment {
+  if (cloud.project === null) {
+    return { decision: "cloud-missing", reason: "project does not exist in the cloud yet" };
+  }
+  const cloudProject = fromCloudRecord("projects", cloud.project) as Project;
+  const cloudFingerprint = projectFingerprint(cloudProject);
+  if (local.project === undefined) {
+    return { decision: "pull", reason: "project exists only in the cloud", cloudFingerprint };
+  }
+  const localFp = projectFingerprint(local.project);
+  const base = { localFingerprint: localFp, cloudFingerprint };
+  if (localFp === cloudFingerprint) {
+    return { ...base, decision: "in-sync", reason: "project metadata identical on both sides" };
+  }
+  const baseline = local.state?.projectFingerprint;
+  if (baseline === undefined) {
+    if (local.state?.adoptedAt !== undefined) {
+      return { ...base, decision: "push", reason: "adopted project: local metadata (incl. archived state) pushes over the adoption-created cloud row" };
+    }
+    return { ...base, decision: "conflict", reason: "project exists on both sides with different metadata and was never synced — same id, different content (M1)" };
+  }
+  if (localFp === baseline) {
+    return { ...base, decision: "pull", reason: "project metadata changed in the cloud only" };
+  }
+  if (cloudFingerprint === baseline) {
+    return { ...base, decision: "push", reason: "project metadata changed locally only" };
+  }
+  return { ...base, decision: "conflict", reason: "project metadata changed on BOTH sides since last sync — neither side overwritten (M1)" };
+}
+
 export function buildAssessments(
   local: LocalProjectData,
   cloud: CloudProjectSnapshot,
-): { inputs: DatasetConflictInput[]; assessments: DatasetSyncAssessment[] } {
+): {
+  inputs: DatasetConflictInput[];
+  assessments: DatasetSyncAssessment[];
+  project: ProjectAssessment;
+} {
   const cloudDatasets = new Map<string, Dataset>();
   for (const row of cloud.datasets) {
     const dataset = fromCloudRecord("datasets", row) as Dataset;
@@ -135,32 +144,23 @@ export function buildAssessments(
   );
   const pendingDatasets = new Set<string>();
   for (const entry of local.outbox) {
+    if (entry.entity === "auditLog") continue;
     if (entry.datasetId !== undefined) pendingDatasets.add(entry.datasetId);
     if (entry.entity === "datasets") pendingDatasets.add(entry.recordId);
   }
   const stateByDataset = new Map(
     (local.state?.datasets ?? []).map((entry) => [entry.datasetId, entry]),
   );
+  const localGroups = groupLocalContent(local);
+  const cloudGroups = groupCloudContent(cloud);
   const ids = new Set([...localDatasets.keys(), ...cloudDatasets.keys()]);
   const inputs: DatasetConflictInput[] = [];
   for (const datasetId of ids) {
     const localDataset = localDatasets.get(datasetId);
     const cloudDataset = cloudDatasets.get(datasetId);
     const state = stateByDataset.get(datasetId);
-    const cloudCounts = {
-      points: 0,
-      observations: 0,
-      imports: 0,
-      traverses: 0,
-      qaRuns: 0,
-      qaIssues: 0,
-      exports: 0,
-    };
-    for (const entity of DATASET_SCOPED_ENTITIES) {
-      cloudCounts[entity] = cloud.scoped[entity].filter(
-        (row) => String(row.dataset_id) === datasetId,
-      ).length;
-    }
+    const localGroup = localGroups.get(datasetId) ?? EMPTY_CONTENT_GROUP;
+    const cloudGroup = cloudGroups.get(datasetId) ?? EMPTY_CONTENT_GROUP;
     inputs.push({
       datasetId,
       localVersion: localDataset?.version ?? null,
@@ -170,28 +170,50 @@ export function buildAssessments(
         ? {
             localFingerprint: datasetFingerprint(
               localDataset,
-              localDatasetCounts(local, datasetId),
+              localGroup.counts,
+              localGroup.hashes,
             ),
           }
         : {}),
       ...(cloudDataset !== undefined
         ? {
-            cloudFingerprint: datasetFingerprint(cloudDataset, cloudCounts),
+            cloudFingerprint: datasetFingerprint(
+              cloudDataset,
+              cloudGroup.counts,
+              cloudGroup.hashes,
+            ),
           }
         : {}),
       ...(state?.fingerprint !== undefined
         ? { lastSyncedFingerprint: state.fingerprint }
         : {}),
       hasPendingLocal: pendingDatasets.has(datasetId),
+      ...(state?.partialPush !== undefined
+        ? {
+            partialPushVersion: state.partialPush.version,
+            partialPushFingerprint: state.partialPush.fingerprint,
+          }
+        : {}),
+      ...(state?.localOnly === true ? { localOnly: true } : {}),
     });
   }
-  return { inputs, assessments: inputs.map(assessDatasetSync) };
+  return {
+    inputs,
+    assessments: inputs.map(assessDatasetSync),
+    project: assessProject(local, cloud),
+  };
 }
 
+/**
+ * Safe error rendering: named SyncErrors carry entity + record
+ * + problem by construction; anything else is rendered
+ * generically — raw exception text (which can carry row
+ * values, paths, or provider detail) never reaches the UI.
+ */
 export function syncErrorMessage(caught: unknown): string {
   return caught instanceof SyncError
     ? caught.message
-    : `sync failed: ${caught instanceof Error ? caught.message : String(caught)}`;
+    : "sync failed unexpectedly — local data and pending intents are unchanged; retry, and check the connection if it repeats";
 }
 
 export async function writeSyncAudit(
@@ -203,6 +225,7 @@ export async function writeSyncAudit(
   details: Record<string, unknown>,
   stamp: number,
   datasetId?: string,
+  options?: { localOnly?: boolean },
 ): Promise<AuditEntry> {
   const { audit } = await dbInstance.transaction(
     "rw",
@@ -218,94 +241,13 @@ export async function writeSyncAudit(
         intents: [],
         details,
         at: stamp,
+        ...(options?.localOnly === true ? { localOnly: true } : {}),
       }),
   );
   return audit;
 }
 
-export async function updateSyncStateAfterRun(
-  dbInstance: SurvemDb,
-  projectId: string,
-  report: SyncReport,
-  assessments: readonly DatasetSyncAssessment[],
-  cloudDatasetIds: ReadonlySet<string>,
-  settledDatasetIds: ReadonlySet<string>,
-  stamp: number,
-  flags: { pulled: boolean; pushed: boolean },
-): Promise<void> {
-  const local = await loadLocalProject(dbInstance, projectId);
-  let state = ensureSyncState(projectId, local.state, stamp);
-  if (flags.pulled) state = { ...state, lastPullAt: stamp };
-  if (flags.pushed) state = { ...state, lastPushAt: stamp };
-  const heldDatasets = new Set(
-    report.held
-      .map((item) => item.datasetId)
-      .filter((id): id is string => id !== undefined),
-  );
-  const pendingDatasets = new Set<string>();
-  for (const entry of local.outbox) {
-    if (entry.datasetId !== undefined) pendingDatasets.add(entry.datasetId);
-    if (entry.entity === "datasets") pendingDatasets.add(entry.recordId);
-  }
-  for (const assessment of assessments) {
-    if (assessment.decision === "conflict") {
-      state = withDatasetState(state, {
-        datasetId: assessment.datasetId,
-        lastSyncedVersion: assessment.lastSyncedVersion,
-        ...(state.datasets.find(
-          (entry) => entry.datasetId === assessment.datasetId,
-        )?.fingerprint !== undefined
-          ? {
-              fingerprint: state.datasets.find(
-                (entry) => entry.datasetId === assessment.datasetId,
-              )?.fingerprint,
-            }
-          : {}),
-        conflict: {
-          localVersion: assessment.localVersion ?? 0,
-          cloudVersion: assessment.cloudVersion ?? 0,
-          lastSyncedVersion: assessment.lastSyncedVersion,
-          detectedAt: stamp,
-        },
-      });
-      continue;
-    }
-    const dataset = local.datasets.find(
-      (candidate) => candidate.id === assessment.datasetId,
-    );
-    if (dataset === undefined) continue;
-    const knownCloud =
-      cloudDatasetIds.has(dataset.id) || settledDatasetIds.has(dataset.id);
-    const fullySettled =
-      knownCloud &&
-      !pendingDatasets.has(dataset.id) &&
-      !heldDatasets.has(dataset.id);
-    if (fullySettled) {
-      state = withDatasetState(state, {
-        datasetId: dataset.id,
-        lastSyncedVersion: dataset.version,
-        fingerprint: datasetFingerprint(
-          dataset,
-          localDatasetCounts(local, dataset.id),
-        ),
-      });
-    } else if (settledDatasetIds.has(dataset.id)) {
-      // The dataset row itself is confirmed cloud-side but
-      // children are still pending (partial push): record the
-      // version without a fingerprint, so the resume reads as
-      // "local moved, cloud unchanged" instead of a never-synced
-      // collision. The fingerprint lands when fully settled.
-      state = withDatasetState(state, {
-        datasetId: dataset.id,
-        lastSyncedVersion: dataset.version,
-      });
-    }
-  }
-  await writeSyncState(dbInstance, state, stamp);
-  report.pendingAfter = summarizePending(projectId, local.outbox).totalRecords;
-}
-
-/**
- * Execute one explicit sync (D-108): pull, then push.
- * `pull-only` is the Field path (D-121) and stops after pull.
- */
+export {
+  updateSyncStateAfterRun,
+  type StateUpdateOptions,
+} from "./sync-state-update";

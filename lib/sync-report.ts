@@ -41,6 +41,11 @@ export interface SyncReport {
   held: SyncHeldItem[];
   /** Datasets refused before any write (FR-05), with versions. */
   conflicts: DatasetSyncAssessment[];
+  /** Project metadata conflict (M1), named; project row held. */
+  projectConflict?: string;
+  /** Membership role conflicts resolved cloud-wins (M1/D-119),
+   *  each naming the rejected local change. */
+  membershipConflicts: string[];
   /** Named failures that stopped or limited the run. */
   errors: string[];
   /** Declared side-notes (no-ops, kept extras, sequencing). */
@@ -85,6 +90,7 @@ export function newSyncReport(
     pushed: emptyEntityCounts(),
     held: [],
     conflicts: [],
+    membershipConflicts: [],
     errors: [],
     notes: [],
     cancelled: false,
@@ -92,11 +98,27 @@ export function newSyncReport(
   };
 }
 
-/** Derive the run status from what actually happened. */
+/**
+ * Derive the run status from what actually happened. Held
+ * records, rejected membership changes, or anything still
+ * pending after the run mean the run did NOT complete (M4) —
+ * "completed" is reserved for a run that settled everything
+ * it declared.
+ */
 export function finalizeReport(report: SyncReport): SyncReport {
   if (report.cancelled) report.status = "cancelled";
   else if (report.errors.length > 0) report.status = "partial";
-  else if (report.conflicts.length > 0) report.status = "conflict";
-  else report.status = "completed";
+  else if (
+    report.conflicts.length > 0 ||
+    report.projectConflict !== undefined
+  ) {
+    report.status = "conflict";
+  } else if (
+    report.held.length > 0 ||
+    report.membershipConflicts.length > 0 ||
+    report.pendingAfter > 0
+  ) {
+    report.status = "partial";
+  } else report.status = "completed";
   return report;
 }

@@ -89,6 +89,9 @@ export default function AdoptionPanel() {
                   {entry.status} — {entry.datasetCount} dataset(s),{" "}
                   {entry.recordCount} record(s)
                   {entry.declined ? " — kept local by your decision" : ""}
+                  {entry.started
+                    ? " — adoption started but not finished; adopt again to finish it"
+                    : ""}
                 </span>
                 <div className="mt-2 flex gap-2">
                   <button

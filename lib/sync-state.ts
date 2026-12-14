@@ -31,6 +31,7 @@ export interface SyncStateData {
   syncError: string | null;
   auditPage: AuditLogPage | null;
   auditError: string | null;
+  auditOffset: number;
   adoptableProjects: AdoptableProject[];
   cloudProjects: CloudProjectSummary[];
   adoptionError: string | null;
@@ -47,6 +48,7 @@ export function initialSyncData(): SyncStateData {
     syncError: null,
     auditPage: null,
     auditError: null,
+    auditOffset: 0,
     adoptableProjects: [],
     cloudProjects: [],
     adoptionError: null,
@@ -70,7 +72,7 @@ export interface SyncState extends SyncStateData {
   cancelSync: () => void;
   forcePushSyncDataset: (datasetId: string) => Promise<void>;
   resolveSyncConflictPull: (datasetId: string) => Promise<void>;
-  loadAuditLog: () => Promise<void>;
+  loadAuditLog: (offset?: number) => Promise<void>;
   loadAdoption: () => Promise<void>;
   adoptSyncProject: (projectId: string) => Promise<void>;
   declineSyncAdoption: (projectId: string) => Promise<void>;

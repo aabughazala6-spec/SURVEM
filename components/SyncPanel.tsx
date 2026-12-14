@@ -17,7 +17,7 @@
 
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { pendingLabel } from "../lib/sync-state";
 import { useSurvemStore } from "../lib/store";
 
@@ -43,6 +43,16 @@ export default function SyncPanel() {
   const cancelSync = useSurvemStore((s) => s.cancelSync);
   const forcePush = useSurvemStore((s) => s.forcePushSyncDataset);
   const resolvePull = useSurvemStore((s) => s.resolveSyncConflictPull);
+  // M7 explicit confirmations: sync requires the previewed
+  // plan + a confirm step naming what overwrites what;
+  // force/pull-over each name their overwrite direction.
+  const [confirmSync, setConfirmSync] = useState<
+    "sync" | "pull-only" | null
+  >(null);
+  const [confirmResolution, setConfirmResolution] = useState<{
+    kind: "force" | "pull";
+    datasetId: string;
+  } | null>(null);
 
   useEffect(() => {
     void loadSyncStatus();
@@ -132,16 +142,16 @@ export default function SyncPanel() {
         </button>
         <button
           type="button"
-          disabled={busy || availability !== "ready" || !canPush}
-          onClick={() => void runSync("sync")}
+          disabled={busy || availability !== "ready" || !canPush || preview === null}
+          onClick={() => setConfirmSync("sync")}
           className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
         >
           Sync now (pull then push)
         </button>
         <button
           type="button"
-          disabled={busy || availability !== "ready"}
-          onClick={() => void runSync("pull-only")}
+          disabled={busy || availability !== "ready" || preview === null}
+          onClick={() => setConfirmSync("pull-only")}
           className="rounded border border-neutral-700 px-3 py-1 text-sm disabled:opacity-50"
         >
           Pull only
@@ -156,6 +166,41 @@ export default function SyncPanel() {
           </button>
         )}
       </div>
+
+      {confirmSync !== null && preview !== null && (
+        <div className="mt-4 rounded border border-sky-800 p-3 text-sm text-neutral-200">
+          <p>
+            Confirm {confirmSync === "sync" ? "sync (pull then push)" : "pull only"}:
+            cloud changes overwrite local copies of pulled datasets
+            {confirmSync === "sync"
+              ? ", and local pending changes overwrite the cloud for pushed datasets"
+              : ""}
+            . Conflicted datasets are held, never overwritten.{" "}
+            {pendingLabel(preview.pending)}.
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const mode = confirmSync;
+                setConfirmSync(null);
+                void runSync(mode);
+              }}
+              className="rounded bg-sky-600 px-3 py-1 text-white disabled:opacity-50"
+            >
+              Confirm {confirmSync === "sync" ? "sync" : "pull"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmSync(null)}
+              className="rounded border border-neutral-700 px-3 py-1"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {preview !== null && (
         <div className="mt-4 text-sm text-neutral-300">
@@ -173,6 +218,17 @@ export default function SyncPanel() {
               </li>
             ))}
           </ul>
+          {preview.firstSyncScanRecords > 0 && (
+            <p className="mt-1 text-amber-300">
+              First-sync scan will create intents for{" "}
+              {preview.firstSyncScanRecords} record(s) without
+              confirmed sync state.
+            </p>
+          )}
+          <p className="mt-1">
+            Project metadata: {preview.project.decision} —{" "}
+            {preview.project.reason}
+          </p>
           {preview.plan.heldBack.length > 0 && (
             <p className="mt-1 text-amber-300">
               {preview.plan.heldBack.length} record(s) held back by
@@ -204,7 +260,12 @@ export default function SyncPanel() {
                   <button
                     type="button"
                     disabled={busy || !canPush}
-                    onClick={() => void resolvePull(conflict.datasetId)}
+                    onClick={() =>
+                      setConfirmResolution({
+                        kind: "pull",
+                        datasetId: conflict.datasetId,
+                      })
+                    }
                     className="rounded border border-neutral-700 px-3 py-1 disabled:opacity-50"
                   >
                     Pull over local (save conflict copy first)
@@ -213,7 +274,12 @@ export default function SyncPanel() {
                     <button
                       type="button"
                       disabled={busy}
-                      onClick={() => void forcePush(conflict.datasetId)}
+                      onClick={() =>
+                        setConfirmResolution({
+                          kind: "force",
+                          datasetId: conflict.datasetId,
+                        })
+                      }
                       className="rounded border border-red-700 px-3 py-1 text-red-300 disabled:opacity-50"
                     >
                       Force-push local over cloud (admin, audited)
@@ -223,6 +289,44 @@ export default function SyncPanel() {
               </li>
             ))}
           </ul>
+        </div>
+      )}
+
+      {confirmResolution !== null && (
+        <div className="mt-4 rounded border border-red-800 p-3 text-sm text-neutral-200">
+          <p>
+            {confirmResolution.kind === "force"
+              ? `Confirm force-push: the LOCAL copy of dataset ${confirmResolution.datasetId} will OVERWRITE the cloud copy (admin, audited with both versions).`
+              : `Confirm pull over local: the CLOUD copy of dataset ${confirmResolution.datasetId} will OVERWRITE the local copy, after saving a full local conflict copy of every record kind.`}
+          </p>
+          <div className="mt-2 flex gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const resolution = confirmResolution;
+                setConfirmResolution(null);
+                if (resolution.kind === "force") {
+                  void forcePush(resolution.datasetId);
+                } else {
+                  void resolvePull(resolution.datasetId);
+                }
+              }}
+              className="rounded bg-red-700 px-3 py-1 text-white disabled:opacity-50"
+            >
+              Confirm{" "}
+              {confirmResolution.kind === "force"
+                ? "force-push overwrite"
+                : "pull overwrite"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmResolution(null)}
+              className="rounded border border-neutral-700 px-3 py-1"
+            >
+              Cancel
+            </button>
+          </div>
         </div>
       )}
 
@@ -238,6 +342,16 @@ export default function SyncPanel() {
             {Object.values(report.pulled).reduce((a, b) => a + b, 0)}{" "}
             record(s), pending after: {report.pendingAfter}.
           </p>
+          {report.projectConflict !== undefined && (
+            <p role="alert" className="mt-1 text-amber-300">
+              Project conflict: {report.projectConflict}
+            </p>
+          )}
+          {report.membershipConflicts.map((message) => (
+            <p key={message} className="mt-1 text-amber-300">
+              {message}
+            </p>
+          ))}
           {report.errors.map((message) => (
             <p key={message} role="alert" className="mt-1 text-red-400">
               {message}

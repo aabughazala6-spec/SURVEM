@@ -19,10 +19,13 @@ import type { SurvemDb } from "./db";
 import type { ExportRecord } from "./export-types";
 import type { ImportSession } from "./import-types";
 import type { QaIssue, QaRun } from "./qa-types";
+import { fromCloudRecord } from "./sync-convert";
+import type { CloudProjectSnapshot } from "./sync-fetch";
 import {
   EMPTY_DATASET_COUNTS,
+  recordContentHash,
   type DatasetEntityCounts,
-} from "./sync-planner";
+} from "./sync-fingerprint";
 import type {
   AuditEntry,
   DatasetSyncState,
@@ -98,18 +101,32 @@ export async function loadLocalProject(
   const scoped = emptyScoped();
   const datasetIds = datasets.map((dataset) => dataset.id);
   if (datasetIds.length > 0) {
+    // Per-dataset `equals`, never `anyOf` (PS-10 review bench):
+    // Dexie anyOf over a large index range is quadratic in
+    // practice (~36 s for 10k points under fake-indexeddb; the
+    // datasets.ts anyOf lesson) and would freeze sync prepare
+    // at the 50k working size. Datasets per project are few.
+    const byDataset = async <T>(
+      table: {
+        where: (index: string) => {
+          equals: (value: string) => { toArray: () => Promise<T[]> };
+        };
+      },
+    ): Promise<T[]> => {
+      const parts = await Promise.all(
+        datasetIds.map((id) => table.where("datasetId").equals(id).toArray()),
+      );
+      return parts.flat();
+    };
     const [points, observations, imports, traverses, qaRuns, qaIssues, exports] =
       await Promise.all([
-        dbInstance.points.where("datasetId").anyOf(datasetIds).toArray(),
-        dbInstance.observations
-          .where("datasetId")
-          .anyOf(datasetIds)
-          .toArray(),
-        dbInstance.imports.where("datasetId").anyOf(datasetIds).toArray(),
-        dbInstance.traverses.where("datasetId").anyOf(datasetIds).toArray(),
-        dbInstance.qaRuns.where("datasetId").anyOf(datasetIds).toArray(),
-        dbInstance.qaIssues.where("datasetId").anyOf(datasetIds).toArray(),
-        dbInstance.exports.where("datasetId").anyOf(datasetIds).toArray(),
+        byDataset<SurveyPoint>(dbInstance.points),
+        byDataset<Observation>(dbInstance.observations),
+        byDataset<ImportSession>(dbInstance.imports),
+        byDataset<TraverseRun>(dbInstance.traverses),
+        byDataset<QaRun>(dbInstance.qaRuns),
+        byDataset<QaIssue>(dbInstance.qaIssues),
+        byDataset<ExportRecord>(dbInstance.exports),
       ]);
     scoped.points = points;
     scoped.observations = observations;
@@ -121,6 +138,60 @@ export async function loadLocalProject(
   }
   return { project, datasets, memberships, scoped, audit, outbox, state };
 }
+
+interface GroupedContent {
+  counts: DatasetEntityCounts;
+  hashes: string[];
+}
+
+export function groupLocalContent(local: LocalProjectData): Map<string, GroupedContent> {
+  const grouped = new Map<string, GroupedContent>();
+  const entry = (datasetId: string): GroupedContent => {
+    let found = grouped.get(datasetId);
+    if (found === undefined) {
+      found = { counts: { ...EMPTY_DATASET_COUNTS }, hashes: [] };
+      grouped.set(datasetId, found);
+    }
+    return found;
+  };
+  for (const entity of DATASET_SCOPED_ENTITIES) {
+    for (const record of local.scoped[entity]) {
+      const datasetId = (record as { datasetId?: string }).datasetId;
+      if (datasetId === undefined) continue;
+      const group = entry(datasetId);
+      group.counts[entity] += 1;
+      group.hashes.push(`${entity}:${recordContentHash(record)}`);
+    }
+  }
+  return grouped;
+}
+
+export function groupCloudContent(
+  cloud: CloudProjectSnapshot,
+): Map<string, GroupedContent> {
+  const grouped = new Map<string, GroupedContent>();
+  for (const entity of DATASET_SCOPED_ENTITIES) {
+    for (const row of cloud.scoped[entity]) {
+      const datasetId = String(row.dataset_id);
+      let group = grouped.get(datasetId);
+      if (group === undefined) {
+        group = { counts: { ...EMPTY_DATASET_COUNTS }, hashes: [] };
+        grouped.set(datasetId, group);
+      }
+      group.counts[entity] += 1;
+      group.hashes.push(
+        `${entity}:${recordContentHash(fromCloudRecord(entity, row))}`,
+      );
+    }
+  }
+  return grouped;
+}
+
+export const EMPTY_CONTENT_GROUP: GroupedContent = {
+  counts: EMPTY_DATASET_COUNTS,
+  hashes: [],
+};
+
 
 /** Fingerprint counts for one dataset from loaded local records. */
 export function localDatasetCounts(
@@ -323,88 +394,46 @@ export function withDatasetState(
 }
 
 /**
- * Save the declared conflict copy (§5.4) before a pull-over-local
- * resolution overwrites the local dataset: a new archived local
- * dataset holding the local points, exportable through the
- * PS-07 paths. It is local-only by construction — no outbox
- * intents are written for it, so it never pushes — and the
- * resolution's audit row names it. Returns the copy's id.
- */
-export async function saveConflictCopy(
-  dbInstance: SurvemDb,
-  dataset: Dataset,
-  points: SurveyPoint[],
-  stamp: number,
-): Promise<string> {
-  const copyId = crypto.randomUUID();
-  const siblings = await dbInstance.datasets
-    .where("projectId")
-    .equals(dataset.projectId)
-    .toArray();
-  const taken = new Set(
-    siblings.map((sibling) => sibling.name.trim().toLowerCase()),
-  );
-  const base = `${dataset.name} (conflict copy ${new Date(stamp).toISOString().slice(0, 10)})`;
-  let name = base;
-  let suffix = 2;
-  while (taken.has(name.trim().toLowerCase())) {
-    name = `${base} ${suffix}`;
-    suffix += 1;
-  }
-  const copy: Dataset = {
-    ...dataset,
-    id: copyId,
-    name,
-    status: "archived",
-    createdAt: stamp,
-    updatedAt: stamp,
-  };
-  const copiedPoints: SurveyPoint[] = points.map((point) => ({
-    ...point,
-    id: crypto.randomUUID(),
-    datasetId: copyId,
-  }));
-  await dbInstance.transaction(
-    "rw",
-    [dbInstance.datasets, dbInstance.points],
-    async () => {
-      await dbInstance.datasets.add(copy);
-      if (copiedPoints.length > 0) {
-        await dbInstance.points.bulkAdd(copiedPoints);
-      }
-    },
-  );
-  return copyId;
-}
-
-/**
- * Canonical equality of two cloud rows, ignoring `updated_at`
- * (the cloud trigger rewrites it on every update, so it can
- * never match the local stamp). Used to make a resumed push
- * truly idempotent: a record the cloud already holds exactly
- * is confirmed without a rewrite — which also avoids the
- * archived-row triggers refusing a no-op re-upsert.
+ * Canonical equality of two cloud rows (B4). PostgREST returns
+ * timestamptz as `2026-12-14T10:00:00+00:00` while the local
+ * converter emits `...T10:00:00.000Z` for the same instant, so
+ * timestamp-shaped strings compare by parsed instant, never by
+ * spelling. `updated_at` is ignored (the cloud trigger rewrites
+ * it on every update). A missing key and an explicit NULL are
+ * the same absence. Used to confirm an identical re-push
+ * WITHOUT a rewrite — tables with no UPDATE policy (qa_runs,
+ * exports, audit_log) and archived rows refuse even a no-op
+ * update live, so the rewrite must never be attempted (AC-02).
  */
 export function cloudRowsEqual(
   a: Record<string, unknown>,
   b: Record<string, unknown>,
 ): boolean {
-  return canonical(a) === canonical(b);
+  return canonicalRow(a) === canonicalRow(b);
 }
 
-function canonical(value: unknown): string {
-  if (value === null || typeof value !== "object") {
-    return JSON.stringify(value) ?? "null";
+const TIMESTAMP_SHAPE =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/;
+
+function canonicalValue(value: unknown): string {
+  if (value === null || value === undefined) return "null";
+  if (typeof value === "string" && TIMESTAMP_SHAPE.test(value)) {
+    const epoch = Date.parse(value);
+    if (Number.isFinite(epoch)) return `ts:${epoch}`;
   }
   if (Array.isArray(value)) {
-    return `[${value.map(canonical).join(",")}]`;
+    return `[${value.map(canonicalValue).join(",")}]`;
   }
-  const row = value as Record<string, unknown>;
+  if (typeof value === "object") return canonicalRow(value as Record<string, unknown>);
+  return JSON.stringify(value) ?? "null";
+}
+
+function canonicalRow(row: Record<string, unknown>): string {
   const keys = Object.keys(row)
-    .filter((key) => key !== "updated_at")
+    .filter((key) => key !== "updated_at" && row[key] !== undefined && row[key] !== null)
     .sort();
   return `{${keys
-    .map((key) => `${JSON.stringify(key)}:${canonical(row[key])}`)
+    .map((key) => `${JSON.stringify(key)}:${canonicalValue(row[key])}`)
     .join(",")}}`;
 }
 

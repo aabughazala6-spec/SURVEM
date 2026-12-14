@@ -60,6 +60,12 @@ export function createSyncState(
   get: StoreApi<SurvemState>["getState"],
 ): SyncState {
   let abortController: AbortController | null = null;
+  // M7: a run token + last context key. Switching project or
+  // actor invalidates the in-flight run's right to paint state
+  // AND clears busy, so the new context is never stuck behind
+  // the old context's spinner.
+  let runToken = 0;
+  let lastContextKey = "";
 
   function availability(actorId: string): SyncAvailability {
     if (getSyncCloudClientOverride() === null && !isSupabaseConfigured()) {
@@ -106,13 +112,18 @@ export function createSyncState(
 
     loadSyncStatus: async () => {
       const ctx = context();
-      if (ctx === null) {
+      const key =
+        ctx === null ? "" : `${ctx.projectId}:${ctx.actorId}`;
+      if (key !== lastContextKey) {
+        lastContextKey = key;
+        runToken += 1;
+        abortController = null;
         set({
           ...initialSyncData(),
           syncAvailability: availability(get().actingUserId),
         });
-        return;
       }
+      if (ctx === null) return;
       await refreshStatus(ctx);
     },
 
@@ -124,6 +135,7 @@ export function createSyncState(
         set({ syncAvailability: availability(ctx.actorId) });
         return;
       }
+      const token = ++runToken;
       set({ syncBusy: true, syncError: null });
       const result = await previewSyncProject(
         dbInstance,
@@ -131,7 +143,11 @@ export function createSyncState(
         ctx.projectId,
         ctx.actorId,
       );
-      if (!isCurrent(ctx)) return;
+      if (token !== runToken) return;
+      if (!isCurrent(ctx)) {
+        set({ syncBusy: false });
+        return;
+      }
       set({
         syncBusy: false,
         syncPreview: result.ok ? result.value : null,
@@ -142,11 +158,21 @@ export function createSyncState(
     runSync: async (mode) => {
       const ctx = context();
       if (ctx === null || get().syncBusy) return;
+      // D-108/M7: execution requires a previewed plan the user
+      // confirmed — no preview, no sync.
+      if (get().syncPreview === null) {
+        set({
+          syncError:
+            "Preview the sync plan first, then confirm it — sync never runs unpreviewed (D-108)",
+        });
+        return;
+      }
       const client = resolveClient();
       if (client === null || ctx.actorId === LOCAL_USER_ID) {
         set({ syncAvailability: availability(ctx.actorId) });
         return;
       }
+      const token = ++runToken;
       abortController = new AbortController();
       set({
         syncBusy: true,
@@ -168,7 +194,11 @@ export function createSyncState(
         },
       );
       abortController = null;
-      if (!isCurrent(ctx)) return;
+      if (token !== runToken) return;
+      if (!isCurrent(ctx)) {
+        set({ syncBusy: false, syncProgress: null });
+        return;
+      }
       set({
         syncBusy: false,
         syncProgress: null,
@@ -191,6 +221,7 @@ export function createSyncState(
       if (ctx === null || get().syncBusy) return;
       const client = resolveClient();
       if (client === null) return;
+      const token = ++runToken;
       set({ syncBusy: true, syncError: null });
       const result = await forcePushDataset(
         dbInstance,
@@ -199,7 +230,11 @@ export function createSyncState(
         datasetId,
         ctx.actorId,
       );
-      if (!isCurrent(ctx)) return;
+      if (token !== runToken) return;
+      if (!isCurrent(ctx)) {
+        set({ syncBusy: false });
+        return;
+      }
       set({
         syncBusy: false,
         syncPreview: null,
@@ -214,6 +249,7 @@ export function createSyncState(
       if (ctx === null || get().syncBusy) return;
       const client = resolveClient();
       if (client === null) return;
+      const token = ++runToken;
       set({ syncBusy: true, syncError: null });
       const result = await resolveConflictPull(
         dbInstance,
@@ -222,7 +258,11 @@ export function createSyncState(
         datasetId,
         ctx.actorId,
       );
-      if (!isCurrent(ctx)) return;
+      if (token !== runToken) return;
+      if (!isCurrent(ctx)) {
+        set({ syncBusy: false });
+        return;
+      }
       set({
         syncBusy: false,
         syncPreview: null,
@@ -233,18 +273,21 @@ export function createSyncState(
       await get().refreshDatasets();
     },
 
-    loadAuditLog: async () => {
+    loadAuditLog: async (offset = 0) => {
       const ctx = context();
       if (ctx === null) return;
       const result = await listAuditLog(
         dbInstance,
         ctx.projectId,
         ctx.actorId,
+        20,
+        offset,
       );
       if (!isCurrent(ctx)) return;
       set({
         auditPage: result.ok ? result.value : null,
         auditError: result.ok ? null : result.errors.join("; "),
+        auditOffset: offset,
       });
     },
 
@@ -278,6 +321,7 @@ export function createSyncState(
       if (client === null || actorId === LOCAL_USER_ID || get().syncBusy) {
         return;
       }
+      const token = ++runToken;
       set({ syncBusy: true, adoptionError: null });
       const result = await adoptProject(
         dbInstance,
@@ -286,7 +330,11 @@ export function createSyncState(
         actorId,
         true,
       );
-      if (get().actingUserId !== actorId) return;
+      if (token !== runToken) return;
+      if (get().actingUserId !== actorId) {
+        set({ syncBusy: false });
+        return;
+      }
       set({
         syncBusy: false,
         syncReport: result.ok ? result.value.sync : null,
@@ -312,6 +360,7 @@ export function createSyncState(
       if (client === null || actorId === LOCAL_USER_ID || get().syncBusy) {
         return;
       }
+      const token = ++runToken;
       set({ syncBusy: true, adoptionError: null });
       const result = await pullCloudProject(
         dbInstance,
@@ -319,7 +368,11 @@ export function createSyncState(
         projectId,
         actorId,
       );
-      if (get().actingUserId !== actorId) return;
+      if (token !== runToken) return;
+      if (get().actingUserId !== actorId) {
+        set({ syncBusy: false });
+        return;
+      }
       set({
         syncBusy: false,
         syncReport: result.ok ? result.value : null,

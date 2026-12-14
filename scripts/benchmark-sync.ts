@@ -6,11 +6,14 @@
  *
  * AC-09 / D-117: local prepare of a sync plan + push batches
  * for 50,000 pending records under 2,000 ms median, measured
- * at 1k/5k/10k/50k. "Local prepare" is exactly what the
- * engine does before the first network byte: read the outbox
- * and the records from Dexie, build the planner's batches
- * (collapse + order + 500-record batches), and convert every
- * record to its cloud row. Network and cloud time are NOT in
+ * at 1k/5k/10k/50k. "Local prepare" is the real pre-network
+ * work the engine does (review minor — not a narrowed
+ * subset): load the whole local project from Dexie, run the
+ * first-sync scan judgement, build assessments incl. content
+ * fingerprints over every record, build the planner's
+ * batches (collapse + order + 500-record batches, incl. the
+ * batched-update grouping), and convert every record to its
+ * cloud row. Only the cloud fetch/push network time is NOT in
  * the bar and are declared as such (§5.6) — the bar proves the
  * interface does not freeze preparing the push, and that
  * batches stay bounded, cancellable and resumable.
@@ -26,7 +29,10 @@ import "fake-indexeddb/auto";
 import { SIZES, median, timed } from "./bench-common";
 import { SurvemDb } from "../lib/db";
 import { toCloudRecord } from "../lib/sync-convert";
-import { planPush } from "../lib/sync-planner";
+import { buildAssessments } from "../lib/sync-engine-core";
+import { loadLocalProject } from "../lib/sync-local";
+import { planSync } from "../lib/sync-planner";
+import { firstSyncScanCandidates } from "../lib/sync-scan";
 import type { SyncOutboxEntry } from "../lib/sync-types";
 import type { Dataset, Project, SurveyPoint } from "../lib/types";
 
@@ -107,21 +113,44 @@ async function seed(size: number): Promise<{
   return { db, projectId, datasetId };
 }
 
-/** The timed local prepare: read + plan + convert, no network. */
+/** The timed local prepare: real pre-network engine work. */
 async function prepare(
   db: SurvemDb,
   projectId: string,
   datasetId: string,
 ): Promise<{ batches: number; records: number; checksum: number }> {
-  const [outbox, points] = await Promise.all([
-    db.syncOutbox.where("projectId").equals(projectId).toArray(),
-    db.points.where("datasetId").equals(datasetId).toArray(),
-  ]);
-  const plan = planPush(projectId, outbox);
-  const byId = new Map(points.map((point) => [point.id, point]));
+  const local = await loadLocalProject(db, projectId);
+  const scanCandidates = firstSyncScanCandidates(local).length;
+  const { inputs } = buildAssessments(local, {
+    project: null,
+    datasets: [],
+    memberships: [],
+    scoped: {
+      points: [],
+      observations: [],
+      imports: [],
+      traverses: [],
+      qaRuns: [],
+      qaIssues: [],
+      exports: [],
+    },
+    audit: [],
+    auditFetched: false,
+  });
+  const plan = planSync({
+    projectId,
+    outbox: local.outbox,
+    datasets: inputs,
+  });
+  const byId = new Map(
+    local.scoped.points.map((point) => [point.id, point]),
+  );
   let records = 0;
-  let checksum = 0;
-  for (const batch of plan.batches) {
+  let checksum = scanCandidates;
+  for (const batch of plan.push.batches) {
+    // Batched-update grouping (M6): updates travel in the same
+    // <=500 planner batches as one upsert request each.
+    if (batch.items.length > 500) throw new Error("batch over 500");
     for (const item of batch.items) {
       const point = byId.get(item.recordId);
       if (point === undefined) throw new Error("planned record missing");
@@ -130,7 +159,8 @@ async function prepare(
       records += 1;
     }
   }
-  return { batches: plan.batches.length, records, checksum };
+  void datasetId;
+  return { batches: plan.push.batches.length, records, checksum };
 }
 
 async function main(): Promise<void> {

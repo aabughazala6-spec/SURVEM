@@ -58,6 +58,9 @@ describe("SyncPanel", () => {
     fireEvent.click(
       screen.getByRole("button", { name: "Sync now (pull then push)" }),
     );
+    // M7: explicit confirm naming the overwrite directions.
+    expect(await screen.findByText(/Confirm sync \(pull then push\)/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Confirm sync" }));
     expect(await screen.findByText(/Last sync: completed/)).toBeTruthy();
     expect(await screen.findByText(/pending after: 0/)).toBeTruthy();
     expect(cloud.rows("points")).toHaveLength(1);

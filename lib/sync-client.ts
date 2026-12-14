@@ -60,11 +60,17 @@ export interface SyncCloudClient {
     rows: readonly CloudRow[],
     options?: { ignoreDuplicates?: boolean },
   ): Promise<CloudResult<null>>;
-  /** Returns the number of rows actually updated (0 = RLS refusal). */
+  /**
+   * Returns the number of rows actually updated (0 = RLS
+   * refusal OR a failed `expected` condition — M6 conditional
+   * write: the row must still carry the snapshot values the
+   * plan was judged against, e.g. dataset `version`).
+   */
   updateRow(
     table: string,
     id: string,
     row: CloudRow,
+    options?: { expected?: Record<string, unknown> },
   ): Promise<CloudResult<number>>;
   /** Returns the number of rows actually deleted (0 = RLS refusal). */
   deleteRow(table: string, id: string): Promise<CloudResult<number>>;
@@ -142,13 +148,18 @@ export function createSupabaseSyncClient(
         });
         return fromPostgrest(null, error);
       }),
-    updateRow: (table, id, row) =>
+    updateRow: (table, id, row, options) =>
       guard(async () => {
-        const { data, error } = await client
-          .from(table)
-          .update(row)
-          .eq("id", id)
-          .select("id");
+        let query = client.from(table).update(row).eq("id", id);
+        for (const [column, value] of Object.entries(
+          options?.expected ?? {},
+        )) {
+          query =
+            value === null
+              ? query.is(column, null)
+              : query.eq(column, value as string);
+        }
+        const { data, error } = await query.select("id");
         return fromPostgrest((data ?? []).length, error);
       }),
     deleteRow: (table, id) =>
@@ -216,6 +227,9 @@ export function describeCloudError(
     reason = "refused by a cloud CHECK constraint (a value the cloud schema does not accept yet — migration 0004 may not be applied)";
   } else if (code === "42P01" || code === "PGRST205") {
     reason = "cloud table does not exist yet (migration 0004 has not been applied — D-113 owner step)";
+  } else if (code === "P0001") {
+    reason =
+      "refused by a named cloud rule (same-id collision, adoption mismatch, or a lifecycle guard — resolve it explicitly)";
   } else if (code === "PGRST301" || code === "401") {
     reason = "cloud session is not authenticated (sign in again)";
   } else if (

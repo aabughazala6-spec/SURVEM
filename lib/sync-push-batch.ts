@@ -6,40 +6,10 @@
  * cloud client, in foreign-key order, in batches of 500, with
  * progress and cancellation between batches. The rules that
  * make this more than an upsert loop, each declared in the
- * report rather than silently absorbed:
- *
- * - Outbox intents clear ONLY after cloud confirmation; a
  *   failed batch marks its intents with the named refusal and
  *   stops the project push (§5.8), leaving the rest pending
  *   for a resumable retry. Re-pushing a record the cloud
- *   already holds identically is confirmed without a rewrite
- *   (idempotent resume, FR-03).
- * - Insert vs update is decided from the pre-push snapshot:
- *   cloud insert policies require created_by/actor =
- *   auth.uid(), so a record created by another user can only
- *   be first-pushed by its creator. Such records (and audit
- *   rows of another actor) are HELD with that reason, never
- *   sent to fail and never dropped. Existing cloud records
- *   update normally whoever created them.
- * - Archived sequencing (FR-11): records created before an
- *   archive must not silently fail against the cloud freeze.
- *   A locally archived project/dataset whose children are
- *   still pending pushes its children first and its archived
- *   state LAST. The mirror case — archived in the cloud with
- *   pending local child writes and still archived locally —
- *   is a named hold, because unarchiving someone else's
- *   freeze to sneak writes in is exactly what F-03 forbids.
- *   Exports and audit rows are exempt from the freeze (D-71,
- *   append-only accountability) and still push.
- * - Project creation is RPC-only (§5.2, F-R1/F-R3); membership
- *   identity is (project, user), so a membership the RPC
- *   created cloud-side is updated by its cloud id and the
- *   local row adopts that id. A membership-delete for a
- *   membership that never reached the cloud is a declared
- *   no-op.
- * - Project/membership writes are admin-only cloud-side; an
- *   engineer pushing a project with such intents pending sees
- *   them held by name while their data records still push.
+ * (Full contract: lib/sync-push.ts header / spec §5.2.)
  */
 
 import type { SurvemDb } from "./db";
@@ -67,6 +37,8 @@ import {
 import type { ProjectRole } from "./types";
 
 export interface PushContext {
+  /** Records confirmed cloud-side this run, `entity:recordId` (B1). */
+  confirmed: Set<string>;
   dbInstance: SurvemDb;
   client: SyncCloudClient;
   projectId: string;
@@ -89,18 +61,13 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "exports",
 ]);
 
-const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
-  "exports",
-  "auditLog",
-]);
+const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set(["exports", "auditLog"]);
 
 interface DeferredArchive {
   entity: "projects" | "datasets";
   item: PushPlanItem;
 }
 
-// Split from lib/sync-push.ts by the 500-line rule (P-05):
-// generic entity batches + audit flush.
 
 export interface GenericHelpers {
   localByEntity: Record<SyncEntity, Map<string, LocalSyncRecord>>;
@@ -117,6 +84,7 @@ export interface GenericHelpers {
   ) => Promise<{ stopped: boolean }>;
   cancelled: () => boolean;
   advance: (count: number) => void;
+  confirm: (entity: SyncEntity, recordId: string) => void;
 }
 
 export async function pushGenericBatch(
@@ -128,8 +96,15 @@ export async function pushGenericBatch(
   const entity = batch.entity;
   const table = SYNC_CLOUD_TABLES[entity];
   const inserts: { item: PushPlanItem; row: CloudRow }[] = [];
-  const updates: { item: PushPlanItem; row: CloudRow; cloudId: string }[] =
-    [];
+  interface UpdateEntry {
+    item: PushPlanItem;
+    row: CloudRow;
+    cloudId: string;
+    expected?: Record<string, unknown>;
+    batchable: boolean;
+  }
+  const updates: UpdateEntry[] = [];
+  const confirm = helpers.confirm;
 
   for (const item of batch.items) {
     const record = helpers.localByEntity[entity]?.get(item.recordId);
@@ -158,7 +133,6 @@ export async function pushGenericBatch(
       );
       continue;
     }
-    // Archived freezes (FR-11), exports/audit exempt.
     if (!FREEZE_EXEMPT.has(entity) && entity !== "memberships") {
       if (helpers.projectFreezeActive) {
         helpers.hold(
@@ -235,15 +209,12 @@ export async function pushGenericBatch(
       continue;
     }
 
-    // Membership identity is (project, user), not the row id.
     if (entity === "memberships") {
       const cloudMember = ctx.cloud.memberships.find(
         (candidate) => String(candidate.user_id) === membership.userId,
       );
       if (cloudMember !== undefined) {
         if (String(cloudMember.id) !== item.recordId) {
-          // Adopt the cloud membership id locally (the RPC
-          // generated it) so one row identity survives.
           await ctx.dbInstance.transaction(
             "rw",
             ctx.dbInstance.memberships,
@@ -258,6 +229,7 @@ export async function pushGenericBatch(
         }
         if (String(cloudMember.role) === String(row.role)) {
           await clearIntents(ctx.dbInstance, item.outboxIds);
+          confirm(entity, item.recordId);
           report.pushed.memberships += 1;
           helpers.advance(1);
         } else {
@@ -265,6 +237,8 @@ export async function pushGenericBatch(
             item,
             row: { role: row.role, updated_at: row.updated_at },
             cloudId: String(cloudMember.id),
+            expected: { role: cloudMember.role },
+            batchable: false,
           });
         }
         continue;
@@ -276,6 +250,7 @@ export async function pushGenericBatch(
     const existing = helpers.cloudByEntity.get(entity)?.get(item.recordId);
     if (existing !== undefined && cloudRowsEqual(row, existing)) {
       await clearIntents(ctx.dbInstance, item.outboxIds);
+      confirm(entity, item.recordId);
       if (entity === "auditLog") {
         await markAuditSynced(ctx.dbInstance, [item.recordId], ctx.stamp);
       }
@@ -296,6 +271,17 @@ export async function pushGenericBatch(
         continue;
       }
     }
+    if (
+      existing !== undefined &&
+      (entity === "qaRuns" || entity === "exports" || entity === "auditLog")
+    ) {
+      helpers.hold(
+        entity,
+        item,
+        `cloud already holds a DIFFERENT ${entity} record under this id and the table is immutable (no update policy) — resolve the same-id collision explicitly`,
+      );
+      continue;
+    }
     if (entity === "datasets") {
       const dataset = record as { status: string };
       const cloudDataset = existing;
@@ -305,16 +291,41 @@ export async function pushGenericBatch(
         (helpers.freezeChildren.get(item.recordId) ?? 0) > 0 &&
         !helpers.datasetFreezeHeld.has(item.recordId)
       ) {
-        // Push the dataset active now; archive lands last.
         row = { ...row, status: "active" };
         helpers.deferred.push({ entity: "datasets", item });
         if (existing === undefined) inserts.push({ item, row });
-        else updates.push({ item, row, cloudId: item.recordId });
+        else {
+          updates.push({
+            item,
+            row,
+            cloudId: item.recordId,
+            expected: { version: existing.version },
+            batchable: false,
+          });
+        }
         continue;
       }
     }
-    if (existing === undefined) inserts.push({ item, row });
-    else updates.push({ item, row, cloudId: item.recordId });
+    if (existing === undefined) {
+      inserts.push({ item, row });
+    } else {
+      const batchableEntities: SyncEntity[] = [
+        "points", "observations", "imports", "traverses", "qaIssues",
+      ];
+      const createdBy = (record as { createdBy?: string }).createdBy;
+      const batchable =
+        batchableEntities.includes(entity) &&
+        (createdBy === undefined || createdBy === ctx.actorId);
+      const expected: Record<string, unknown> =
+        entity === "datasets"
+          ? { version: existing.version }
+          : entity === "qaIssues"
+            ? { status: existing.status }
+            : existing.updated_at !== undefined
+              ? { updated_at: existing.updated_at }
+              : {};
+      updates.push({ item, row, cloudId: item.recordId, expected, batchable });
+    }
   }
 
   if (inserts.length > 0) {
@@ -336,7 +347,6 @@ export async function pushGenericBatch(
         ),
       );
     }
-    // Deferred-archive dataset intents clear only at the end.
     const deferredIds = new Set(
       helpers.deferred.map((entry) => entry.item.recordId),
     );
@@ -347,6 +357,12 @@ export async function pushGenericBatch(
       ctx.dbInstance,
       settled.flatMap((entry) => entry.item.outboxIds),
     );
+    for (const entry of settled) confirm(entity, entry.item.recordId);
+    for (const entry of inserts) {
+      if (deferredIds.has(entry.item.recordId)) {
+        confirm(entity, entry.item.recordId);
+      }
+    }
     if (entity === "auditLog") {
       await markAuditSynced(
         ctx.dbInstance,
@@ -358,12 +374,51 @@ export async function pushGenericBatch(
     helpers.advance(settled.length);
   }
 
-  for (const update of updates) {
+  const deferredRecordIds = new Set(
+    helpers.deferred.map((entry) => entry.item.recordId),
+  );
+  const batchable = updates.filter(
+    (update) => update.batchable && !deferredRecordIds.has(update.item.recordId),
+  );
+  const individual = updates.filter((update) => !batchable.includes(update));
+  if (batchable.length > 0) {
+    if (helpers.cancelled()) return { stopped: true };
+    const result = await ctx.client.upsertRows(
+      table,
+      batchable.map((update) => update.row),
+    );
+    if (!result.ok) {
+      return helpers.failBatch(
+        entity,
+        batchable.map((update) => update.item),
+        describeCloudError(
+          "push",
+          entity,
+          batchable[0]?.item.recordId,
+          result.error,
+        ),
+      );
+    }
+    await clearIntents(
+      ctx.dbInstance,
+      batchable.flatMap((update) => update.item.outboxIds),
+    );
+    for (const update of batchable) {
+      confirm(entity, update.item.recordId);
+    }
+    report.pushed[entity] += batchable.length;
+    helpers.advance(batchable.length);
+  }
+  for (const update of individual) {
     if (helpers.cancelled()) return { stopped: true };
     const result = await ctx.client.updateRow(
       table,
       update.cloudId,
       update.row,
+      update.expected !== undefined &&
+        Object.keys(update.expected).length > 0
+        ? { expected: update.expected }
+        : undefined,
     );
     if (!result.ok) {
       return helpers.failBatch(
@@ -376,12 +431,11 @@ export async function pushGenericBatch(
       return helpers.failBatch(
         entity,
         [update.item],
-        `sync push ${entity} record ${update.item.recordId}: refused by cloud row-level security (membership, role, or archived freeze — FR-10/FR-11)`,
+        `sync push ${entity} record ${update.item.recordId}: conditional update matched 0 rows — the cloud row moved since the snapshot this plan was judged against, or row-level security refused it (membership, role, or archived freeze); re-preview before retrying (M6/FR-10/FR-11)`,
       );
     }
-    const isDeferred = helpers.deferred.some(
-      (entry) => entry.item.recordId === update.item.recordId,
-    );
+    confirm(entity, update.item.recordId);
+    const isDeferred = deferredRecordIds.has(update.item.recordId);
     if (!isDeferred) {
       await clearIntents(ctx.dbInstance, update.item.outboxIds);
       report.pushed[entity] += 1;

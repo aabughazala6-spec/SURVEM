@@ -1,31 +1,32 @@
 /**
- * Pull application — SURVEM-PS-10 P-05 (§5.2, §5.4, FR-04).
+ * Pull application — SURVEM-PS-10 P-05 + review fixes
+ * (§5.2, §5.4, FR-04, M1/M2/M3, B3).
  *
- * Applies the cloud snapshot to the local replica for every
- * dataset the planner judged `pull` / `local-missing`, each in
- * one Dexie transaction. Conflicted datasets are never touched
- * here (FR-05); datasets judged `push` / `in-sync` keep their
- * local state. Project and membership rows follow §5.4:
- * memberships are cloud-wins (RLS + last-admin are the cloud
- * authority, D-119) except a membership with a pending local
- * change, which is kept and declared so the push phase can
- * attempt it and surface any refusal. A project row with a
- * pending local edit is likewise kept for the push phase.
- *
- * Nothing local is deleted for being absent cloud-side except
- * memberships (the one delete the model allows, D-120) with no
- * pending intent. Dataset-scoped extras are counted and
- * declared in the report notes.
+ * Applies the cloud snapshot for datasets judged `pull` /
+ * `local-missing`, each in one Dexie transaction. Conflicted
+ * datasets are never touched (FR-05). Project metadata follows
+ * its own judgement (M1): both-sides-moved is a named conflict
+ * and neither row overwrites the other. Memberships are
+ * cloud-wins (D-119): a local role change that collides with
+ * a cloud role change is REJECTED by name in the report and
+ * its intent cleared, never pushed over the cloud; a pending
+ * membership DELETE suppresses pull re-applying that member
+ * (M2 — no resurrection before the delete pushes). Local
+ * records absent cloud-side in a pulled dataset are kept (no
+ * blind deletion) AND given a sync intent (B3), so they are
+ * visibly pending instead of silently unsynced.
  */
 
 import type { SurvemDb } from "./db";
 import { fromCloudRecord } from "./sync-convert";
 import type { CloudProjectSnapshot } from "./sync-fetch";
+import { projectFingerprint } from "./sync-fingerprint";
 import {
   DATASET_SCOPED_ENTITIES,
   applyPulledAudit,
   applyPulledDataset,
   applyPulledProject,
+  clearIntents,
   type DatasetScopedEntity,
   type LocalProjectData,
 } from "./sync-local";
@@ -34,6 +35,7 @@ import type { SyncReport } from "./sync-report";
 import type {
   AuditEntry,
   LocalSyncRecord,
+  SyncOutboxEntry,
 } from "./sync-types";
 import type {
   Dataset,
@@ -46,6 +48,21 @@ export interface PullOutcome {
   pulledDatasetIds: Set<string>;
 }
 
+export type ProjectSyncDecision =
+  | "in-sync"
+  | "push"
+  | "pull"
+  | "conflict"
+  | "cloud-missing";
+
+export interface PullOptions {
+  projectDecision?: ProjectSyncDecision;
+  /** Actor for extra-record intents (B3). */
+  actorId?: string;
+  /** False for pull-over-local resolution (extras superseded). */
+  createExtraIntents?: boolean;
+}
+
 export async function applyPull(
   dbInstance: SurvemDb,
   local: LocalProjectData,
@@ -53,6 +70,7 @@ export async function applyPull(
   assessments: readonly DatasetSyncAssessment[],
   stamp: number,
   report: SyncReport,
+  options: PullOptions = {},
 ): Promise<PullOutcome> {
   const pulledDatasetIds = new Set<string>();
   if (cloud.project === null) {
@@ -62,67 +80,124 @@ export async function applyPull(
     return { pulledDatasetIds };
   }
 
-  // --- project + memberships (cloud wins, D-119) -------------------
+  // --- project row (M1 judgement) ----------------------------------
   const cloudProject = fromCloudRecord("projects", cloud.project) as Project;
-  const pendingProjectIntent = local.outbox.some(
-    (entry) => entry.entity === "projects",
-  );
+  const decision = options.projectDecision ?? "pull";
   const projectToApply =
-    pendingProjectIntent && local.project !== undefined
+    (decision === "push" || decision === "conflict") &&
+    local.project !== undefined
       ? local.project
       : cloudProject;
-  if (pendingProjectIntent && local.project !== undefined) {
+  if (decision === "conflict") {
     report.notes.push(
-      "project has a pending local edit — local project row kept for the push phase",
+      "project metadata changed on both sides since last sync — neither row overwritten; project push held (M1)",
+    );
+  } else if (decision === "push") {
+    report.notes.push(
+      "project has a pending local edit and the cloud row is unchanged — local project row kept for the push phase",
     );
   }
+  const projectChanged =
+    local.project === undefined ||
+    projectFingerprint(local.project) !== projectFingerprint(projectToApply);
 
+  // --- memberships (cloud wins, D-119; M1/M2) ----------------------
   const cloudMemberships = cloud.memberships.map(
     (row) => fromCloudRecord("memberships", row) as ProjectMembership,
   );
-  const pendingMembershipIds = new Set(
-    local.outbox
-      .filter((entry) => entry.entity === "memberships")
-      .map((entry) => entry.recordId),
-  );
+  const baselineRoles = local.state?.membershipRoles;
+  const pendingUpsertByRecord = new Map<string, SyncOutboxEntry[]>();
+  const pendingDeleteUsers = new Set<string>();
+  for (const entry of local.outbox) {
+    if (entry.entity !== "memberships") continue;
+    if (entry.operation === "membership-delete") {
+      if (entry.membershipUserId !== undefined) {
+        pendingDeleteUsers.add(entry.membershipUserId);
+      }
+    } else {
+      const list = pendingUpsertByRecord.get(entry.recordId) ?? [];
+      list.push(entry);
+      pendingUpsertByRecord.set(entry.recordId, list);
+    }
+  }
   const cloudByUser = new Map(
     cloudMemberships.map((member) => [member.userId, member]),
   );
   const membershipsToApply: ProjectMembership[] = [];
   const removeMembershipIds: string[] = [];
+  let membershipChanges = 0;
   for (const cloudMember of cloudMemberships) {
-    const localMember = local.memberships.find(
-      (member) => member.userId === cloudMember.userId,
-    );
-    if (
-      localMember !== undefined &&
-      pendingMembershipIds.has(localMember.id)
-    ) {
+    if (pendingDeleteUsers.has(cloudMember.userId)) {
+      // M2: a pending local removal must not resurrect locally.
       report.notes.push(
-        `membership of ${cloudMember.userId} has a pending local change — kept locally for the push phase (cloud role: ${cloudMember.role})`,
+        `membership of ${cloudMember.userId} has a pending local removal — not re-applied from the cloud; the delete pushes next (M2)`,
       );
       continue;
     }
+    const localMember = local.memberships.find(
+      (member) => member.userId === cloudMember.userId,
+    );
+    const pendingIntents =
+      localMember === undefined
+        ? []
+        : (pendingUpsertByRecord.get(localMember.id) ?? []);
+    if (localMember !== undefined && pendingIntents.length > 0) {
+      const baseline = baselineRoles?.[cloudMember.userId];
+      const cloudMoved =
+        baseline === undefined || cloudMember.role !== baseline;
+      const localMoved =
+        baseline === undefined || localMember.role !== baseline;
+      if (cloudMember.role !== localMember.role && cloudMoved && localMoved) {
+        // M1/D-119: cloud wins; the rejected local change is
+        // named and its intent cleared so it cannot push over.
+        const message = `membership role conflict for ${cloudMember.userId}: local role ${localMember.role} rejected, cloud role ${cloudMember.role} kept (cloud wins, D-119)`;
+        report.membershipConflicts.push(message);
+        report.held.push({
+          entity: "memberships",
+          recordId: localMember.id,
+          reason: message,
+        });
+        await clearIntents(
+          dbInstance,
+          pendingIntents.map((entry) => entry.id),
+        );
+        if (localMember.id !== cloudMember.id) {
+          removeMembershipIds.push(localMember.id);
+        }
+        membershipsToApply.push(cloudMember);
+        membershipChanges += 1;
+        continue;
+      }
+      if (cloudMember.role !== localMember.role) {
+        report.notes.push(
+          `membership of ${cloudMember.userId} has a pending local change — kept locally for the push phase (cloud role: ${cloudMember.role})`,
+        );
+        continue;
+      }
+    }
+    if (
+      localMember === undefined ||
+      localMember.id !== cloudMember.id ||
+      localMember.role !== cloudMember.role
+    ) {
+      membershipChanges += 1;
+    }
     if (localMember !== undefined && localMember.id !== cloudMember.id) {
-      // Same user, different row id (the RPC created the cloud
-      // membership): adopt the cloud id so future pushes update
-      // the one true row instead of colliding with the unique
-      // (project_id, user_id) constraint.
       removeMembershipIds.push(localMember.id);
     }
     membershipsToApply.push(cloudMember);
   }
   for (const localMember of local.memberships) {
     if (cloudByUser.has(localMember.userId)) continue;
-    if (pendingMembershipIds.has(localMember.id)) {
+    if (pendingDeleteUsers.has(localMember.userId)) continue;
+    if (pendingUpsertByRecord.has(localMember.id)) {
       report.notes.push(
         `membership of ${localMember.userId} exists only locally with a pending change — kept for the push phase`,
       );
       continue;
     }
-    // Removed cloud-side: membership removal is the one delete
-    // the model allows (D-120) and the cloud is its authority.
     removeMembershipIds.push(localMember.id);
+    membershipChanges += 1;
     report.notes.push(
       `membership of ${localMember.userId} was removed in the cloud — removed locally`,
     );
@@ -133,8 +208,8 @@ export async function applyPull(
     membershipsToApply,
     removeMembershipIds,
   );
-  report.pulled.projects += 1;
-  report.pulled.memberships += membershipsToApply.length;
+  if (projectChanged) report.pulled.projects += 1;
+  report.pulled.memberships += membershipChanges;
 
   // --- datasets judged pull / local-missing (FR-04) ----------------
   const cloudDatasets = new Map(
@@ -143,6 +218,10 @@ export async function applyPull(
       fromCloudRecord("datasets", row) as Dataset,
     ]),
   );
+  const pendingKeys = new Set(
+    local.outbox.map((entry) => `${entry.entity}:${entry.recordId}`),
+  );
+  const extraIntents: SyncOutboxEntry[] = [];
   for (const assessment of assessments) {
     if (
       assessment.decision !== "pull" &&
@@ -169,13 +248,32 @@ export async function applyPull(
       );
       if (extras.length > 0) {
         report.notes.push(
-          `${extras.length} local ${entity} record(s) in dataset ${dataset.id} are absent in the cloud — kept locally (no blind deletion), they push on the next sync`,
+          `${extras.length} local ${entity} record(s) in dataset ${dataset.id} are absent in the cloud — kept locally (no blind deletion)${options.createExtraIntents === false ? ", superseded by the explicit pull resolution" : " with a sync intent, they push on the next sync (B3)"}`,
         );
+        if (options.createExtraIntents !== false) {
+          for (const extra of extras) {
+            if (pendingKeys.has(`${entity}:${extra.id}`)) continue;
+            extraIntents.push({
+              id: crypto.randomUUID(),
+              projectId: dataset.projectId,
+              datasetId: dataset.id,
+              entity,
+              recordId: extra.id,
+              operation: "upsert",
+              actorId: options.actorId ?? "sync",
+              createdAt: stamp,
+              attempts: 0,
+            });
+          }
+        }
       }
     }
     await applyPulledDataset(dbInstance, dataset, records);
     report.pulled.datasets += 1;
     pulledDatasetIds.add(dataset.id);
+  }
+  if (extraIntents.length > 0) {
+    await dbInstance.syncOutbox.bulkAdd(extraIntents);
   }
 
   // --- audit (admin read only, D-115) ------------------------------

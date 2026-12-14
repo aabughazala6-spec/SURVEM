@@ -358,6 +358,18 @@ async function updateDatasetImpl(
     return current;
   }
   const dataset = current.value;
+  // No-op edit (incl. re-archive): no write/audit/intent.
+  const sameJson = (a: unknown, b: unknown) =>
+    JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+  const isNoOp =
+    update.dataChanged !== true &&
+    (update.name === undefined || update.name.trim() === dataset.name) &&
+    (update.type === undefined || update.type === dataset.type) &&
+    (update.ownerId === undefined || update.ownerId === dataset.ownerId) &&
+    (update.source === undefined || sameJson(update.source, dataset.source)) &&
+    (update.status === undefined || update.status === dataset.status) &&
+    (update.crs === undefined || sameJson(update.crs, dataset.crs));
+  if (isNoOp) return current;
   if (dataset.status === "archived" && update.status !== "active" && update.status !== "draft") {
     return {
       ok: false,

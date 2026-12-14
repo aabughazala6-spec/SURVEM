@@ -253,7 +253,9 @@ describe("planSync + fingerprint + synced definition", () => {
     const state = {
       id: PROJECT,
       projectId: PROJECT,
-      datasets: [{ datasetId: "d1", lastSyncedVersion: 5 }],
+      datasets: [
+        { datasetId: "d1", lastSyncedVersion: 5, fingerprint: "fp-5" },
+      ],
       updatedAt: 1,
     };
     expect(isProjectSynced(state, [], PROJECT)).toBe(true);
@@ -267,6 +269,7 @@ describe("planSync + fingerprint + synced definition", () => {
             {
               datasetId: "d1",
               lastSyncedVersion: 5,
+              fingerprint: "fp-5",
               conflict: {
                 localVersion: 6,
                 cloudVersion: 7,

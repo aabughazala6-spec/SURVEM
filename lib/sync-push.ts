@@ -12,34 +12,7 @@
  *   failed batch marks its intents with the named refusal and
  *   stops the project push (§5.8), leaving the rest pending
  *   for a resumable retry. Re-pushing a record the cloud
- *   already holds identically is confirmed without a rewrite
- *   (idempotent resume, FR-03).
- * - Insert vs update is decided from the pre-push snapshot:
- *   cloud insert policies require created_by/actor =
- *   auth.uid(), so a record created by another user can only
- *   be first-pushed by its creator. Such records (and audit
- *   rows of another actor) are HELD with that reason, never
- *   sent to fail and never dropped. Existing cloud records
- *   update normally whoever created them.
- * - Archived sequencing (FR-11): records created before an
- *   archive must not silently fail against the cloud freeze.
- *   A locally archived project/dataset whose children are
- *   still pending pushes its children first and its archived
- *   state LAST. The mirror case — archived in the cloud with
- *   pending local child writes and still archived locally —
- *   is a named hold, because unarchiving someone else's
- *   freeze to sneak writes in is exactly what F-03 forbids.
- *   Exports and audit rows are exempt from the freeze (D-71,
- *   append-only accountability) and still push.
- * - Project creation is RPC-only (§5.2, F-R1/F-R3); membership
- *   identity is (project, user), so a membership the RPC
- *   created cloud-side is updated by its cloud id and the
- *   local row adopts that id. A membership-delete for a
- *   membership that never reached the cloud is a declared
- *   no-op.
- * - Project/membership writes are admin-only cloud-side; an
- *   engineer pushing a project with such intents pending sees
- *   them held by name while their data records still push.
+ * (Full contract: lib/sync-push.ts header / spec §5.2.)
  */
 
 import type { SurvemDb } from "./db";
@@ -120,9 +93,14 @@ export async function executePush(
     report.held.push({
       ...held,
       reason:
-        "dataset is conflicted — push refused before any write for this dataset (FR-05); resolve the conflict explicitly",
+        held.entity === "projects"
+          ? "project metadata is conflicted — project row held, neither side overwritten (M1); resolve explicitly"
+          : "dataset is conflicted — push refused before any write for this dataset (FR-05); resolve the conflict explicitly",
     });
   }
+  const confirm = (entity: SyncEntity, recordId: string) => {
+    ctx.confirmed.add(`${entity}:${recordId}`);
+  };
 
   const total = plan.push.batches.reduce(
     (sum, batch) => sum + batch.items.length,
@@ -236,6 +214,7 @@ export async function executePush(
         );
         if (cloudMember === undefined) {
           await clearIntents(ctx.dbInstance, item.outboxIds);
+          confirm("memberships", item.recordId);
           report.notes.push(
             `membership of ${item.membershipUserId ?? item.recordId} was never synced — removal is a no-op cloud-side`,
           );
@@ -266,6 +245,7 @@ export async function executePush(
           );
         }
         await clearIntents(ctx.dbInstance, item.outboxIds);
+        confirm("memberships", item.recordId);
         report.pushed.memberships += 1;
         done += 1;
       }
@@ -318,6 +298,7 @@ export async function executePush(
               cloudRowsById(freshMembers.value),
             );
           }
+          confirm("projects", item.recordId);
           if (localProjectArchived) {
             // Created active on purpose: pending children push
             // first, the archived state lands last (FR-11).
@@ -345,6 +326,7 @@ export async function executePush(
         const existing = cloudByEntity.get("projects")?.get(item.recordId);
         if (existing !== undefined && cloudRowsEqual(row, existing)) {
           await clearIntents(ctx.dbInstance, item.outboxIds);
+          confirm("projects", item.recordId);
           report.pushed.projects += 1;
           done += 1;
           continue;
@@ -353,6 +335,9 @@ export async function executePush(
           SYNC_CLOUD_TABLES.projects,
           item.recordId,
           row,
+          existing?.updated_at !== undefined
+            ? { expected: { updated_at: existing.updated_at } }
+            : undefined,
         );
         if (!result.ok) {
           return failBatch(
@@ -365,7 +350,7 @@ export async function executePush(
           return failBatch(
             "projects",
             [item],
-            `sync push projects record ${item.recordId}: refused by cloud row-level security (admin-only update — FR-10)`,
+            `sync push projects record ${item.recordId}: conditional update matched 0 rows — the cloud project moved since the snapshot, or row-level security refused it (admin-only update); re-preview (M6/FR-10)`,
           );
         }
         if (cloudProjectArchived && !localProjectArchived) {
@@ -375,6 +360,7 @@ export async function executePush(
           );
         }
         await clearIntents(ctx.dbInstance, item.outboxIds);
+        confirm("projects", item.recordId);
         report.pushed.projects += 1;
         done += 1;
       }
@@ -392,6 +378,7 @@ export async function executePush(
       hold,
       failBatch,
       cancelled,
+      confirm,
       advance: (count) => {
         done += count;
       },
@@ -401,7 +388,12 @@ export async function executePush(
   }
 
   // --- archived state lands last (FR-11 sequencing) ----------------
-  for (const entry of deferred) {
+  // Datasets archive BEFORE the project: a dataset update
+  // under an already-archived cloud project is frozen live.
+  const orderedDeferred = [...deferred].sort((a, b) =>
+    a.entity === b.entity ? 0 : a.entity === "datasets" ? -1 : 1,
+  );
+  for (const entry of orderedDeferred) {
     if (cancelled()) {
       report.notes.push(
         "archived state not yet pushed — it lands last on the next sync, after the children",
@@ -416,6 +408,9 @@ export async function executePush(
       SYNC_CLOUD_TABLES[entry.entity],
       entry.item.recordId,
       row,
+      entry.entity === "datasets"
+        ? { expected: { version: row.version } }
+        : { expected: { status: "active" } },
     );
     if (!result.ok || result.value === 0) {
       const message = result.ok
@@ -429,6 +424,7 @@ export async function executePush(
       return failBatch(entry.entity, [entry.item], message);
     }
     await clearIntents(ctx.dbInstance, entry.item.outboxIds);
+    confirm(entry.entity, entry.item.recordId);
     report.pushed[entry.entity] += 1;
     done += 1;
     report.notes.push(

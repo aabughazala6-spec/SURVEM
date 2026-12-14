@@ -405,10 +405,14 @@ CREATE POLICY exports_insert_admin_engineer ON public.exports
 -- ---------------------------------------------------------------------------
 -- Triggers — rules a policy cannot express (old row vs new row)
 -- ---------------------------------------------------------------------------
--- Idempotent upsert note (D-109): re-pushing an unchanged record
--- arrives as ON CONFLICT DO UPDATE with identical values. Every
--- rule below therefore allows same-status / identical-content
--- updates; only real transitions and content changes are judged.
+-- Idempotent re-push note (D-109, corrected by PS-10 review
+-- B4): an unchanged record must NOT arrive as an update at
+-- all. qa_runs / exports / audit_log have no UPDATE policy and
+-- archived rows refuse no-op updates, so the engine confirms
+-- an identical cloud row WITHOUT a rewrite (timestamp
+-- comparison by instant — PostgREST returns +00:00 spelling).
+-- The triggers below judge real transitions/content changes;
+-- same-status identical updates are not a supported path.
 
 DROP TRIGGER IF EXISTS trg_imports_updated_at ON public.imports;
 CREATE TRIGGER trg_imports_updated_at
@@ -511,6 +515,14 @@ BEGIN
   THEN
     RAISE EXCEPTION 'qa issue %: content is immutable (D-59); only status/resolution may change', OLD.id;
   END IF;
+  -- M5: whoever resolves/acknowledges is who resolved_by
+  -- names — a resolver cannot be forged for another user.
+  IF NEW.resolved_by IS DISTINCT FROM OLD.resolved_by
+     AND NEW.resolved_by IS NOT NULL
+     AND NEW.resolved_by <> auth.uid()
+  THEN
+    RAISE EXCEPTION 'qa issue %: resolved_by must equal the acting user', OLD.id;
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -519,6 +531,139 @@ DROP TRIGGER IF EXISTS trg_qa_issues_update_rules ON public.qa_issues;
 CREATE TRIGGER trg_qa_issues_update_rules
   BEFORE UPDATE ON public.qa_issues
   FOR EACH ROW EXECUTE FUNCTION public.enforce_qa_issue_update_rules();
+
+-- ---------------------------------------------------------------------------
+-- Audit trust + cross-project consistency (PS-10 review M5)
+-- ---------------------------------------------------------------------------
+-- audit_log insert was "any authenticated user, actor =
+-- auth.uid()" (0001): a non-member could write attributable
+-- rows naming any project. Tightened to the matrix: project
+-- admin/engineer members only (Field is pull-only D-121 and
+-- its sync.pull audit row is declared local-only, M4), actor
+-- still forced to auth.uid(), project_id required.
+
+DROP POLICY IF EXISTS audit_log_insert_authenticated ON public.audit_log;
+DROP POLICY IF EXISTS audit_log_insert_member_admin_engineer ON public.audit_log;
+CREATE POLICY audit_log_insert_member_admin_engineer ON public.audit_log
+  FOR INSERT WITH CHECK (
+    actor = auth.uid()
+    AND project_id IS NOT NULL
+    AND public.has_project_role(project_id, ARRAY['admin', 'engineer'])
+  );
+
+-- A QA issue's run must belong to the issue's dataset.
+CREATE OR REPLACE FUNCTION public.enforce_qa_issue_consistency()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_run_dataset uuid;
+BEGIN
+  SELECT r.dataset_id INTO v_run_dataset
+  FROM public.qa_runs r WHERE r.id = NEW.run_id;
+  IF v_run_dataset IS NOT NULL AND v_run_dataset <> NEW.dataset_id THEN
+    RAISE EXCEPTION 'qa issue %: run % belongs to dataset %, not %',
+      NEW.id, NEW.run_id, v_run_dataset, NEW.dataset_id;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_qa_issues_consistency ON public.qa_issues;
+CREATE TRIGGER trg_qa_issues_consistency
+  BEFORE INSERT OR UPDATE ON public.qa_issues
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_qa_issue_consistency();
+
+-- An observation's point must belong to the observation's dataset.
+CREATE OR REPLACE FUNCTION public.enforce_observation_consistency()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_point_dataset uuid;
+BEGIN
+  IF NEW.point_id IS NOT NULL THEN
+    SELECT p.dataset_id INTO v_point_dataset
+    FROM public.points p WHERE p.id = NEW.point_id;
+    IF v_point_dataset IS NOT NULL AND v_point_dataset <> NEW.dataset_id THEN
+      RAISE EXCEPTION 'observation %: point % belongs to dataset %, not %',
+        NEW.id, NEW.point_id, v_point_dataset, NEW.dataset_id;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_observations_consistency ON public.observations;
+CREATE TRIGGER trg_observations_consistency
+  BEFORE INSERT OR UPDATE ON public.observations
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_observation_consistency();
+
+-- An audit row's project must be the project its record (and
+-- its details.datasetId, when present) actually belongs to.
+-- A record that no longer exists (e.g. a removed membership)
+-- cannot be checked and is allowed; a record that exists in
+-- another project is refused.
+CREATE OR REPLACE FUNCTION public.enforce_audit_consistency()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_project uuid;
+  v_dataset uuid;
+BEGIN
+  IF NEW.project_id IS NULL THEN
+    RAISE EXCEPTION 'audit_log project_id is required';
+  END IF;
+  IF NEW.details IS NOT NULL AND NEW.details ? 'datasetId' THEN
+    BEGIN
+      v_dataset := (NEW.details ->> 'datasetId')::uuid;
+    EXCEPTION WHEN invalid_text_representation THEN
+      RAISE EXCEPTION 'audit_log details.datasetId is not a uuid';
+    END;
+    SELECT d.project_id INTO v_project
+    FROM public.datasets d WHERE d.id = v_dataset;
+    IF v_project IS NOT NULL AND v_project <> NEW.project_id THEN
+      RAISE EXCEPTION 'audit_log dataset % belongs to another project', v_dataset;
+    END IF;
+  END IF;
+  IF NEW.record_id IS NOT NULL THEN
+    v_project := NULL;
+    IF NEW.table_name = 'projects' THEN
+      v_project := NEW.record_id;
+    ELSIF NEW.table_name = 'datasets' THEN
+      SELECT d.project_id INTO v_project
+      FROM public.datasets d WHERE d.id = NEW.record_id;
+    ELSIF NEW.table_name = 'memberships' THEN
+      SELECT m.project_id INTO v_project
+      FROM public.memberships m WHERE m.id = NEW.record_id;
+    ELSIF NEW.table_name IN ('points', 'observations', 'imports',
+        'traverses', 'qa_runs', 'qa_issues', 'exports') THEN
+      EXECUTE format(
+        'SELECT d.project_id FROM public.%I r '
+        'JOIN public.datasets d ON d.id = r.dataset_id WHERE r.id = $1',
+        NEW.table_name)
+      INTO v_project USING NEW.record_id;
+    END IF;
+    IF v_project IS NOT NULL AND v_project <> NEW.project_id THEN
+      RAISE EXCEPTION 'audit_log record % in % belongs to another project',
+        NEW.record_id, NEW.table_name;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_audit_log_consistency ON public.audit_log;
+CREATE TRIGGER trg_audit_log_consistency
+  BEFORE INSERT ON public.audit_log
+  FOR EACH ROW EXECUTE FUNCTION public.enforce_audit_consistency();
 
 -- ---------------------------------------------------------------------------
 -- Adoption RPC (D-112) — same-id project creation + admin membership
@@ -572,6 +717,11 @@ BEGIN
         AND m.user_id = auth.uid()
         AND m.role = 'admin'
     ) THEN
+      -- Existing-admin retry is idempotent ONLY for the same
+      -- name/status; a mismatch is declared, never absorbed.
+      IF v_project.name <> p_name OR v_project.status <> p_status THEN
+        RAISE EXCEPTION 'project % already adopted with different name/status — resolve the mismatch explicitly (PS-10 §5.8)', p_id;
+      END IF;
       RETURN v_project; -- idempotent adoption retry
     END IF;
     RAISE EXCEPTION 'project % already exists in the cloud under another owner — adoption refused, resolve the collision explicitly (PS-10 §5.8)', p_id;
@@ -587,11 +737,30 @@ BEGIN
     RAISE EXCEPTION 'only a user with no memberships, or an admin somewhere, may adopt a project (bootstrap rule O-1)';
   END IF;
 
-  INSERT INTO public.projects (id, name, description, status, created_by)
-  VALUES (p_id, p_name, p_description, p_status, auth.uid())
-  RETURNING * INTO v_project;
-  INSERT INTO public.memberships (project_id, user_id, role)
-  VALUES (p_id, auth.uid(), 'admin');
+  BEGIN
+    INSERT INTO public.projects (id, name, description, status, created_by)
+    VALUES (p_id, p_name, p_description, p_status, auth.uid())
+    RETURNING * INTO v_project;
+    INSERT INTO public.memberships (project_id, user_id, role)
+    VALUES (p_id, auth.uid(), 'admin');
+  EXCEPTION WHEN unique_violation THEN
+    -- Concurrent adoption race: the winner's row is now
+    -- visible. Same outcome as the pre-check above — return
+    -- for the already-admin caller, named refusal otherwise.
+    SELECT * INTO v_project FROM public.projects p WHERE p.id = p_id;
+    IF FOUND AND EXISTS (
+      SELECT 1 FROM public.memberships m
+      WHERE m.project_id = p_id
+        AND m.user_id = auth.uid()
+        AND m.role = 'admin'
+    ) THEN
+      IF v_project.name <> p_name OR v_project.status <> p_status THEN
+        RAISE EXCEPTION 'project % already adopted with different name/status — resolve the mismatch explicitly (PS-10 §5.8)', p_id;
+      END IF;
+      RETURN v_project;
+    END IF;
+    RAISE EXCEPTION 'project % already exists in the cloud under another owner — adoption refused, resolve the collision explicitly (PS-10 §5.8)', p_id;
+  END;
   RETURN v_project;
 END;
 $$;
@@ -610,6 +779,42 @@ GRANT SELECT, INSERT, UPDATE, DELETE
      public.qa_issues,
      public.exports
   TO anon, authenticated;
+
+-- SECURITY DEFINER helpers: anon/PUBLIC execute revoked
+-- (minor). Authenticated keeps execute — RLS policies call
+-- these helpers as the querying role. Anon table reads now
+-- fail permission-denied instead of returning empty; the app
+-- never reads as anon (signed-out sync is unavailable, D-118).
+REVOKE EXECUTE ON FUNCTION public.is_project_member(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.project_role(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.has_project_role(uuid, text[]) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.is_admin_anywhere() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.project_is_archived(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.dataset_project_id(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.dataset_is_archived(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.is_dataset_member(uuid) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.has_dataset_role(uuid, text[]) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_dataset_crs_freeze() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_point_crs() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_membership_rules() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_qa_issue_consistency() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_observation_consistency() FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_audit_consistency() FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.is_project_member(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.project_role(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.has_project_role(uuid, text[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_admin_anywhere() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.project_is_archived(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.dataset_project_id(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.dataset_is_archived(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.is_dataset_member(uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.has_dataset_role(uuid, text[]) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.enforce_dataset_crs_freeze() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.enforce_point_crs() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.enforce_membership_rules() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.enforce_qa_issue_consistency() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.enforce_observation_consistency() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.enforce_audit_consistency() TO authenticated;
 
 -- Verification (run after applying, owner-present; expect
 -- rowsecurity = true on all five, and policy counts imports 3,

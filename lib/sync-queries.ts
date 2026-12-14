@@ -12,15 +12,7 @@
  * conflict copy, or admin force-push with an audit row (§5.4).
  * There is no last-writer-wins and no merge anywhere here.
  *
- * Permission enforcement (§6.5, P-07) lives in this layer, not
- * the UI: pullProject every member, syncProject admin/engineer,
- * forceSyncProject admin, viewAuditLog admin — checked against
- * the local membership before any cloud call, with the AC-07
- * not-found discipline for non-members. The cloud RLS is the
- * second, authoritative gate; its refusals surface by name
- * (FR-10) and stop the push. Signed-out / local-user sync is
- * declared unavailable (D-118): local work continues and the
- * outbox accumulates, visibly.
+ * (Full contract: lib/sync-push.ts header / spec §5.2.)
  */
 
 import type { SurvemDb } from "./db";
@@ -38,17 +30,7 @@ import { describeCloudError, type SyncCloudClient } from "./sync-client";
 import { fromCloudRecord } from "./sync-convert";
 import { fetchCloudProject, type CloudProjectSnapshot } from "./sync-fetch";
 import { writeSyncHook } from "./sync-hooks";
-import {
-  DATASET_SCOPED_ENTITIES,
-  clearIntents,
-  ensureSyncState,
-  loadLocalProject,
-  localDatasetCounts,
-  saveConflictCopy,
-  withDatasetState,
-  writeSyncState,
-  type LocalProjectData,
-} from "./sync-local";
+import type { LocalProjectData } from "./sync-local";
 import {
   assessDatasetSync,
   datasetFingerprint,
@@ -97,7 +79,9 @@ export interface CloudProjectSummary {
   role: ProjectRole;
 }
 
-/** Projects the signed-in user belongs to in the cloud (§3.2 journey 3). */
+/** Projects the signed-in user belongs to in the cloud (§3.2 journey 3).
+ *  Paged (minor): memberships and projects are read in pages /
+ *  id chunks, so >1,000 memberships never truncate silently. */
 export async function listCloudProjects(
   client: SyncCloudClient,
   actorId: string,
@@ -105,44 +89,57 @@ export async function listCloudProjects(
   if (actorId === LOCAL_USER_ID) {
     return { ok: false, errors: [SIGNED_OUT_ERROR] };
   }
-  const memberships = await client.selectRows(
-    "memberships",
-    [{ column: "user_id", value: actorId }],
-    { from: 0, to: 999 },
-  );
-  if (!memberships.ok) {
-    return {
-      ok: false,
-      errors: [
-        describeCloudError("pull", "memberships", undefined, memberships.error),
-      ],
-    };
+  const membershipRows: Record<string, unknown>[] = [];
+  for (let from = 0; ; from += 1000) {
+    const page = await client.selectRows(
+      "memberships",
+      [{ column: "user_id", value: actorId }],
+      { from, to: from + 999 },
+    );
+    if (!page.ok) {
+      return {
+        ok: false,
+        errors: [
+          describeCloudError("pull", "memberships", undefined, page.error),
+        ],
+      };
+    }
+    membershipRows.push(...page.value);
+    if (page.value.length < 1000) break;
   }
-  if (memberships.value.length === 0) return { ok: true, value: [] };
-  const projectIds = memberships.value.map((row) => String(row.project_id));
-  const projects = await client.selectRows(
-    "projects",
-    [{ column: "id", values: projectIds }],
-    { from: 0, to: 999 },
-  );
-  if (!projects.ok) {
-    return {
-      ok: false,
-      errors: [
-        describeCloudError("pull", "projects", undefined, projects.error),
-      ],
-    };
+  if (membershipRows.length === 0) return { ok: true, value: [] };
+  const projectIds = membershipRows.map((row) => String(row.project_id));
+  const projectRows: Record<string, unknown>[] = [];
+  for (let i = 0; i < projectIds.length; i += 200) {
+    const chunk = projectIds.slice(i, i + 200);
+    for (let from = 0; ; from += 1000) {
+      const page = await client.selectRows(
+        "projects",
+        [{ column: "id", values: chunk }],
+        { from, to: from + 999 },
+      );
+      if (!page.ok) {
+        return {
+          ok: false,
+          errors: [
+            describeCloudError("pull", "projects", undefined, page.error),
+          ],
+        };
+      }
+      projectRows.push(...page.value);
+      if (page.value.length < 1000) break;
+    }
   }
   try {
     const roleByProject = new Map(
-      memberships.value.map((row) => [
+      membershipRows.map((row) => [
         String(row.project_id),
         String(row.role) as ProjectRole,
       ]),
     );
     return {
       ok: true,
-      value: projects.value.map((row) => {
+      value: projectRows.map((row) => {
         const project = fromCloudRecord("projects", row) as Project;
         return { project, role: roleByProject.get(project.id) ?? "field" };
       }),
@@ -215,31 +212,53 @@ export async function pullCloudProject(
       outbox: [],
       state: undefined,
     };
-    const { assessments } = buildAssessments(emptyLocal, cloud);
+    const { assessments, project: projectAssessment } = buildAssessments(
+      emptyLocal,
+      cloud,
+    );
     if (role !== "admin") cloud.auditFetched = false;
-    await applyPull(dbInstance, emptyLocal, cloud, assessments, stamp, report);
+    const pullOutcome = await applyPull(
+      dbInstance,
+      emptyLocal,
+      cloud,
+      assessments,
+      stamp,
+      report,
+      { projectDecision: projectAssessment.decision, actorId },
+    );
+    const fieldPullAudit = role === "field";
     const audit = await writeSyncAudit(
       dbInstance,
       projectId,
       actorId,
       "sync.pull",
       projectId,
-      { firstPull: true, pulled: report.pulled },
+      {
+        firstPull: true,
+        pulled: report.pulled,
+        ...(fieldPullAudit
+          ? { localOnlyReason: "field-pull-audit (M4)" }
+          : {}),
+      },
       stamp,
+      undefined,
+      fieldPullAudit ? { localOnly: true } : undefined,
     );
-    if (role === "admin" || role === "engineer") {
+    if (fieldPullAudit) {
+      report.notes.push(
+        "sync.pull audit row is declared local-only for Field (M4)",
+      );
+    } else {
       await flushOwnAuditRows(dbInstance, client, [audit.id], actorId, stamp, report);
     }
-    await updateSyncStateAfterRun(
-      dbInstance,
-      projectId,
-      report,
-      assessments,
-      new Set(cloud.datasets.map((row) => String(row.id))),
-      new Set(),
+    await updateSyncStateAfterRun(dbInstance, projectId, report, assessments, {
       stamp,
-      { pulled: true, pushed: false },
-    );
+      confirmed: new Set(),
+      pulledDatasetIds: pullOutcome.pulledDatasetIds,
+      cloud,
+      client,
+      projectDecision: projectAssessment.decision,
+    });
     return { ok: true, value: finalizeReport(report) };
   } catch (caught) {
     return { ok: false, errors: [syncErrorMessage(caught)] };

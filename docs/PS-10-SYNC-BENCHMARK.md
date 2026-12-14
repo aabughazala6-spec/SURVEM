@@ -9,11 +9,14 @@ not a ceiling claim).
 
 ## What is measured — and what is not
 
-AC-09's bar is **local prepare**: read the outbox and the
-pending records from Dexie, build the planner's batches
-(collapse per record, foreign-key order, 500-record batches),
-and convert every record to its cloud row — everything the
-engine does before the first network byte. **Network and
+AC-09's bar is **local prepare** — the real pre-network work,
+not a narrowed subset (PS-10 review minor): load the whole
+local project from Dexie (`loadLocalProject`), run the
+first-sync scan judgement (B3), build assessments including
+content fingerprints over every record (M1), build the
+planner's batches (collapse per record, foreign-key order,
+500-record batches, batched-update grouping M6), and convert
+every record to its cloud row. **Network and
 cloud time are outside the bar, declared** (§5.6, D-117): the
 bar proves the interface does not freeze preparing a 50k push
 and that batches stay bounded, cancellable between batches,
@@ -29,15 +32,22 @@ median at/over 2,000 ms exits nonzero.
 
 | Pending records | Median | Range |
 |---|---|---|
-| 1,000 | 31.5 ms | 21.7–39.0 ms |
-| 5,000 | 103.0 ms | 99.3–176.0 ms |
-| 10,000 | 206.0 ms | 198.5–211.8 ms |
-| 50,000 | **1,163.8 ms** | 1,155.3–3,046.4 ms |
+| 1,000 | 42.4 ms | 29.6–71.7 ms |
+| 5,000 | 209.4 ms | 143.5–277.8 ms |
+| 10,000 | 317.0 ms | 308.6–330.3 ms |
+| 50,000 | **1,875.6 ms** | 1,737.8–2,269.6 ms |
 
-**PASS**: 50k local-prepare median 1,163.8 ms < 2,000 ms bar
-(D-117). Honest margin note: one of the five 50k runs took
-3,046.4 ms (first-run JIT / fake-indexeddb warm-up in this
-harness); the median — the bar's own statistic — passes with
-~42% headroom, and the four warm runs cluster at ~1,155–1,170
-ms. The dominant cost at 50k is the Dexie read of records +
-outbox under fake-indexeddb, not planning or conversion.
+**PASS, thin margin**: 50k median 1,875.6 ms < 2,000 ms bar
+(D-117) — ~6% headroom, and individual runs cross the bar
+(range to 2,269.6 ms). The earlier 1,163.8 ms figure measured
+a narrower prepare (planner + conversion over in-memory
+arrays); the review-required honest prepare above costs more,
+dominated by the Dexie load of 50k points + 50k outbox rows
+under fake-indexeddb and content hashing every record.
+Declared: the bar statistic is the median; on a slower
+machine this can fail, and the fix path is cheaper load/hash,
+not a narrower definition. One real defect was found and
+fixed by widening the measurement: `loadLocalProject` used
+Dexie `anyOf` over dataset ids — quadratic in practice
+(~36 s at 10k points in this harness); it now reads
+per-dataset `equals`.

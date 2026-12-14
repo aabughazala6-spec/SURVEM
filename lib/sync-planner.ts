@@ -16,7 +16,6 @@
  * There is no last-writer-wins and no merge anywhere in this module.
  */
 
-import type { Dataset } from "./types";
 import {
   SYNC_ENTITIES,
   SYNC_PUSH_BATCH_SIZE,
@@ -27,67 +26,15 @@ import {
   type SyncOutboxEntry,
 } from "./sync-types";
 
-// ---------------------------------------------------------------------------
-// Dataset fingerprint (§5.4)
-// ---------------------------------------------------------------------------
-
-/** Entity counts that ride in the fingerprint (declared, stable). */
-export interface DatasetEntityCounts {
-  points: number;
-  observations: number;
-  imports: number;
-  traverses: number;
-  qaRuns: number;
-  qaIssues: number;
-  exports: number;
-}
-
-export const EMPTY_DATASET_COUNTS: DatasetEntityCounts = {
-  points: 0,
-  observations: 0,
-  imports: 0,
-  traverses: 0,
-  qaRuns: 0,
-  qaIssues: 0,
-  exports: 0,
-};
-
-/**
- * Stable fingerprint of a dataset's metadata + entity counts.
- * Deliberately EXCLUDES `version` (judged separately, D-110) and
- * `updatedAt` (a clock never judges, §5.1.8). FNV-1a over a
- * canonical JSON form — deterministic across devices and runs, no
- * dependency (D-122); collision resistance beyond change detection
- * is not required here, the version check is primary.
- */
-export function datasetFingerprint(
-  dataset: Pick<
-    Dataset,
-    "name" | "type" | "status" | "ownerId" | "source" | "crs"
-  >,
-  counts: DatasetEntityCounts,
-): string {
-  const canonical = JSON.stringify({
-    name: dataset.name,
-    type: dataset.type,
-    status: dataset.status,
-    ownerId: dataset.ownerId,
-    source: dataset.source,
-    crs: dataset.crs ?? null,
-    counts,
-  });
-  // Two independent 32-bit FNV-1a passes (different seeds) -> 64-bit
-  // hex. Math.imul keeps this exact without BigInt (ES2017 target).
-  const hash = (seed: number): string => {
-    let h = seed;
-    for (let i = 0; i < canonical.length; i += 1) {
-      h ^= canonical.charCodeAt(i);
-      h = Math.imul(h, 0x01000193);
-    }
-    return (h >>> 0).toString(16).padStart(8, "0");
-  };
-  return `${hash(0x811c9dc5)}${hash(0x01000193)}`;
-}
+// Dataset fingerprint lives in lib/sync-fingerprint.ts (M1
+// content hashes); re-exported so existing import sites hold.
+export {
+  EMPTY_DATASET_COUNTS,
+  datasetFingerprint,
+  projectFingerprint,
+  recordContentHash,
+  type DatasetEntityCounts,
+} from "./sync-fingerprint";
 
 // ---------------------------------------------------------------------------
 // Conflict assessment (§5.4, D-110)
@@ -114,6 +61,17 @@ export interface DatasetConflictInput {
   lastSyncedFingerprint?: string;
   /** Pending outbox intents touch this dataset. */
   hasPendingLocal: boolean;
+  /**
+   * Our own partially-confirmed push (B1): the cloud version +
+   * content fingerprint our confirmed records produced, while
+   * lastSyncedVersion/fingerprint still hold the prior fully
+   * synced state. Cloud matching this exactly is our partial
+   * push, not another device's move; anything else is.
+   */
+  partialPushVersion?: number;
+  partialPushFingerprint?: string;
+  /** Declared local-only dataset (conflict copy, M3): never syncs. */
+  localOnly?: boolean;
 }
 
 export interface DatasetSyncAssessment {
@@ -153,6 +111,9 @@ export function assessDatasetSync(
     cloudVersion: input.cloudVersion,
     lastSyncedVersion: input.lastSyncedVersion,
   };
+  if (input.localOnly === true) {
+    return { ...base, decision: "in-sync", reason: "declared local-only dataset (conflict copy) — never synced" };
+  }
   if (input.localVersion === null && input.cloudVersion === null) {
     return { ...base, decision: "in-sync", reason: "dataset exists on neither side" };
   }
@@ -160,7 +121,7 @@ export function assessDatasetSync(
     return { ...base, decision: "local-missing", reason: "dataset exists only in the cloud — pull creates the local copy" };
   }
   if (input.cloudVersion === null) {
-    return input.lastSyncedVersion === null
+    return input.lastSyncedVersion === null && input.partialPushVersion === undefined
       ? { ...base, decision: "push", reason: "new local dataset, never synced — push creates the cloud copy" }
       : { ...base, decision: "conflict", reason: "dataset was synced before but is missing in the cloud — refusing to silently recreate it" };
   }
@@ -168,34 +129,50 @@ export function assessDatasetSync(
   if (last !== null && input.cloudVersion < last) {
     return { ...base, decision: "conflict", reason: `cloud version ${input.cloudVersion} is below last-synced version ${last} — the cloud copy went backwards` };
   }
+  // Provably identical content at the same version is in-sync
+  // (or push-confirm of pending intents) regardless of the
+  // stored fingerprint's age/format — content equality is proof.
+  const identicalContent =
+    input.localVersion === input.cloudVersion &&
+    input.localFingerprint !== undefined &&
+    input.localFingerprint === input.cloudFingerprint;
+  if (identicalContent && !input.hasPendingLocal) {
+    return { ...base, decision: "in-sync", reason: "both sides identical at the same version and content fingerprint" };
+  }
   const fingerprintMoved = (
     side: string | undefined,
+    other: string | undefined,
   ): boolean =>
     side !== undefined &&
     input.lastSyncedFingerprint !== undefined &&
-    side !== input.lastSyncedFingerprint;
-  const cloudMoved =
-    last === null
+    side !== input.lastSyncedFingerprint &&
+    side !== other;
+  const partialMatchesCloud =
+    input.partialPushVersion !== undefined &&
+    input.cloudVersion === input.partialPushVersion &&
+    (input.partialPushFingerprint === undefined ||
+      input.cloudFingerprint === input.partialPushFingerprint);
+  const cloudMoved = identicalContent
+    ? false
+    : partialMatchesCloud
+      ? false
+    : input.partialPushVersion !== undefined
       ? true
-      : input.cloudVersion > last || fingerprintMoved(input.cloudFingerprint);
+      : last === null
+        ? !identicalContent
+        : input.cloudVersion > last ||
+          fingerprintMoved(input.cloudFingerprint, input.localFingerprint);
   const localMoved =
-    last === null
-      ? true
-      : input.localVersion > last ||
+    last === null && input.partialPushVersion === undefined
+      ? !identicalContent
+      : (last !== null && input.localVersion > last) ||
         input.hasPendingLocal ||
-        fingerprintMoved(input.localFingerprint);
-  if (last === null) {
+        fingerprintMoved(input.localFingerprint, input.cloudFingerprint) ||
+        (last === null && !identicalContent);
+  if (last === null && input.partialPushVersion === undefined && !identicalContent) {
     // Both sides exist but were never synced together (adoption
-    // collision / same id, different content, §5.8): identical
-    // version + fingerprint is the only silent-safe case.
-    const identical =
-      input.localVersion === input.cloudVersion &&
-      input.localFingerprint !== undefined &&
-      input.localFingerprint === input.cloudFingerprint &&
-      !input.hasPendingLocal;
-    return identical
-      ? { ...base, decision: "in-sync", reason: "both sides identical at the same version and fingerprint" }
-      : { ...base, decision: "conflict", reason: "dataset exists on both sides but was never synced — same id, unverified content (§5.8)" };
+    // collision / same id, different content, §5.8).
+    return { ...base, decision: "conflict", reason: "dataset exists on both sides but was never synced — same id, different content (§5.8)" };
   }
   if (cloudMoved && localMoved) {
     return { ...base, decision: "conflict", reason: `both sides changed since last sync (local v${input.localVersion}, cloud v${input.cloudVersion}, last synced v${last}) — push refused before any write (FR-05)` };
@@ -365,7 +342,16 @@ export function isProjectSynced(
   projectId: string,
 ): boolean {
   if (state === undefined) return false;
-  if (state.datasets.some((dataset) => dataset.conflict !== undefined)) {
+  if (
+    state.datasets.some(
+      (dataset) =>
+        dataset.localOnly !== true &&
+        (dataset.conflict !== undefined ||
+          dataset.lastSyncedVersion === null ||
+          dataset.fingerprint === undefined ||
+          dataset.partialPush !== undefined),
+    )
+  ) {
     return false;
   }
   return summarizePending(projectId, outbox).totalRecords === 0;
@@ -380,6 +366,8 @@ export interface SyncPlanInput {
   outbox: readonly SyncOutboxEntry[];
   /** Per-dataset conflict inputs (local vs cloud vs last-synced). */
   datasets: readonly DatasetConflictInput[];
+  /** Project metadata conflict (M1): hold the project row too. */
+  holdProject?: boolean;
 }
 
 export interface SyncPlan {
@@ -389,7 +377,7 @@ export interface SyncPlan {
   /** Push plan with conflicted datasets' items held back, declared. */
   push: PushPlan;
   /** Record ids held back because their dataset is conflicted. */
-  heldBack: { entity: SyncEntity; recordId: string; datasetId: string }[];
+  heldBack: { entity: SyncEntity; recordId: string; datasetId?: string }[];
 }
 
 /**
@@ -413,11 +401,16 @@ export function planSync(input: SyncPlanInput): SyncPlan {
   for (const batch of fullPush.batches) {
     const kept: PushPlanItem[] = [];
     for (const item of batch.items) {
-      if (item.datasetId !== undefined && conflicted.has(item.datasetId)) {
+      if (
+        (item.datasetId !== undefined && conflicted.has(item.datasetId)) ||
+        (input.holdProject === true && batch.entity === "projects")
+      ) {
         heldBack.push({
           entity: batch.entity,
           recordId: item.recordId,
-          datasetId: item.datasetId,
+          ...(item.datasetId !== undefined
+            ? { datasetId: item.datasetId }
+            : {}),
         });
       } else {
         kept.push(item);
