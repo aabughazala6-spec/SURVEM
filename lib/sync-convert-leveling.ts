@@ -1,16 +1,26 @@
 /**
- * Leveling run converter — SURVEM-PS-12 P-03 (D-145).
+ * Leveling run converter — SURVEM-PS-12 P-03 (D-145), P-07
+ * fix round (M2).
  *
- * PURE, round-trip tested. Split from `sync-convert-records.ts`
- * by the 500-line rule. Same
- * transport rules as the other converters (ids unchanged,
- * epoch-ms <-> timestamptz, absent-optional <-> NULL, closed
- * enums enforced), with one strengthening declared here: the
- * jsonb payloads (setups, corrections, elevations, warnings,
- * units) are validated field by field and reconstructed, never
- * passed through as opaque JSON — a corrupt setup entry is a
- * named refusal before sending (§5.8). Unknown keys inside
- * those payloads are refused by name for the same reason.
+ * PURE, round-trip tested. Same transport rules as the other
+ * converters (ids unchanged, epoch-ms <-> timestamptz,
+ * absent-optional <-> NULL, closed enums enforced), with the
+ * strengthenings declared here:
+ *
+ * - The jsonb payloads (setups, corrections, elevations,
+ *   warnings, units) are validated field by field and
+ *   reconstructed, never passed through as opaque JSON;
+ *   unknown keys inside them AND at the top level (local
+ *   record or cloud row) are refused by name (§5.8).
+ * - Name is 1–64 trimmed chars, every code non-blank,
+ *   `datasetVersion` a positive integer.
+ * - The whole run must recompute bit-identically from its
+ *   setups/benchmarks (`validateComputedLevelingRun`, shared
+ *   with the save path): lengths, chaining, duplicates,
+ *   closed-loop tie, distribution-vs-totalDistance and the
+ *   misclosure/tolerance/exceeds agreement are all judged in
+ *   BOTH directions, so an inconsistent run neither leaves
+ *   nor enters through sync.
  */
 
 import {
@@ -23,6 +33,7 @@ import {
   type LevelingStationCorrection,
   type LevelingStationElevation,
 } from "./leveling-types";
+import { validateComputedLevelingRun } from "./leveling-validate";
 import {
   asCloudRow,
   epochToIso,
@@ -40,6 +51,26 @@ import { HEIGHT_KINDS } from "./types";
 type Direction = "local" | "cloud";
 const ENTITY = "levelingRuns" as const;
 
+const LOCAL_KEYS = [
+  "id", "datasetId", "name", "type", "startCode",
+  "startElevationM", "closingCode", "closingElevationM",
+  "heightKind", "setups", "misclosureM", "totalDistanceM",
+  "distributionMethod", "toleranceM", "exceedsTolerance",
+  "corrections", "adjustedElevations", "unadjustedElevations",
+  "warnings", "status", "createdBy", "createdAt", "updatedAt",
+  "datasetVersion", "crs", "units", "computedAt",
+] as const;
+
+const CLOUD_KEYS = [
+  "id", "dataset_id", "name", "type", "start_code",
+  "start_elevation_m", "closing_code", "closing_elevation_m",
+  "height_kind", "setups", "misclosure_m", "total_distance_m",
+  "distribution_method", "tolerance_m", "exceeds_tolerance",
+  "corrections", "adjusted_elevations", "unadjusted_elevations",
+  "warnings", "status", "created_by", "created_at",
+  "updated_at", "dataset_version", "crs", "units", "computed_at",
+] as const;
+
 function fail(
   direction: Direction,
   recordId: string | undefined,
@@ -50,6 +81,59 @@ function fail(
     `${ENTITY} record${recordId !== undefined ? ` ${recordId}` : ""} cannot sync: ${problem}`,
     { entity: ENTITY, ...(recordId !== undefined ? { recordId } : {}) },
   );
+}
+
+/** Top-level unknown keys are refused, never dropped (M2). */
+function rejectUnknownKeys(
+  direction: Direction,
+  id: string | undefined,
+  value: Record<string, unknown>,
+  allowed: readonly string[],
+): void {
+  for (const key of Object.keys(value)) {
+    if (!allowed.includes(key)) {
+      fail(direction, id, "record has unknown keys");
+    }
+  }
+}
+
+/** A required string that is also non-blank after trimming. */
+function reqNonBlank(
+  direction: Direction,
+  id: string | undefined,
+  field: string,
+  value: unknown,
+): string {
+  const text = reqString(direction, ENTITY, id, field, value);
+  if (text.trim().length === 0) {
+    fail(direction, id, `${field} must be a non-empty string`);
+  }
+  return text;
+}
+
+function reqName(
+  direction: Direction,
+  id: string,
+  value: unknown,
+): string {
+  const name = reqString(direction, ENTITY, id, "name", value);
+  if (name.trim().length < 1 || name.trim().length > 64) {
+    fail(direction, id, "run name must be 1–64 characters");
+  }
+  return name;
+}
+
+function reqDatasetVersion(
+  direction: Direction,
+  id: string,
+  field: string,
+  value: unknown,
+): number {
+  const version = reqFiniteNumber(direction, ENTITY, id, field, value);
+  if (!Number.isInteger(version) || version < 1) {
+    fail(direction, id, "datasetVersion must be a positive integer");
+  }
+  return version;
 }
 
 function asEntry(
@@ -93,40 +177,23 @@ function validateSetups(
     fail(direction, id, "leveling needs at least 1 setup");
   }
   if (rows.length > MAX_LEVELING_SETUPS) {
-    fail(
-      direction,
-      id,
-      `leveling has more than ${MAX_LEVELING_SETUPS} setups`,
-    );
+    fail(direction, id, `leveling has more than ${MAX_LEVELING_SETUPS} setups`);
   }
   return rows.map((row) => {
     const setup = asEntry(direction, id, "setup", row, [
-      "fromCode",
-      "toCode",
-      "backsightM",
-      "foresightM",
-      "distanceM",
-      "intermediates",
-      "observationId",
+      "fromCode", "toCode", "backsightM", "foresightM",
+      "distanceM", "intermediates", "observationId",
     ]);
     const intermediates = asArray(
-      direction,
-      id,
-      "intermediates",
-      setup.intermediates,
+      direction, id, "intermediates", setup.intermediates,
     ).map((item) => {
       const intermediate = asEntry(direction, id, "intermediate", item, [
-        "code",
-        "readingM",
+        "code", "readingM",
       ]);
       return {
-        code: reqString(direction, ENTITY, id, "code", intermediate.code),
+        code: reqNonBlank(direction, id, "code", intermediate.code),
         readingM: reqFiniteNumber(
-          direction,
-          ENTITY,
-          id,
-          "readingM",
-          intermediate.readingM,
+          direction, ENTITY, id, "readingM", intermediate.readingM,
         ),
       };
     });
@@ -138,28 +205,19 @@ function validateSetups(
       fail(direction, id, "distanceM must be positive");
     }
     const observationId = optString(
-      direction,
-      ENTITY,
-      id,
-      "observationId",
-      setup.observationId,
+      direction, ENTITY, id, "observationId", setup.observationId,
     );
+    if (observationId !== undefined && observationId.trim().length === 0) {
+      fail(direction, id, "observationId must be a non-empty string");
+    }
     return {
-      fromCode: reqString(direction, ENTITY, id, "fromCode", setup.fromCode),
-      toCode: reqString(direction, ENTITY, id, "toCode", setup.toCode),
+      fromCode: reqNonBlank(direction, id, "fromCode", setup.fromCode),
+      toCode: reqNonBlank(direction, id, "toCode", setup.toCode),
       backsightM: reqFiniteNumber(
-        direction,
-        ENTITY,
-        id,
-        "backsightM",
-        setup.backsightM,
+        direction, ENTITY, id, "backsightM", setup.backsightM,
       ),
       foresightM: reqFiniteNumber(
-        direction,
-        ENTITY,
-        id,
-        "foresightM",
-        setup.foresightM,
+        direction, ENTITY, id, "foresightM", setup.foresightM,
       ),
       ...(distanceM !== undefined ? { distanceM } : {}),
       intermediates,
@@ -175,25 +233,15 @@ function validateCorrections(
 ): LevelingStationCorrection[] {
   return asArray(direction, id, "corrections", value).map((row) => {
     const entry = asEntry(direction, id, "correction", row, [
-      "code",
-      "correctionM",
-      "isTurningPoint",
+      "code", "correctionM", "isTurningPoint",
     ]);
     return {
-      code: reqString(direction, ENTITY, id, "code", entry.code),
+      code: reqNonBlank(direction, id, "code", entry.code),
       correctionM: reqFiniteNumber(
-        direction,
-        ENTITY,
-        id,
-        "correctionM",
-        entry.correctionM,
+        direction, ENTITY, id, "correctionM", entry.correctionM,
       ),
       isTurningPoint: reqBoolean(
-        direction,
-        ENTITY,
-        id,
-        "isTurningPoint",
-        entry.isTurningPoint,
+        direction, ENTITY, id, "isTurningPoint", entry.isTurningPoint,
       ),
     };
   });
@@ -207,25 +255,15 @@ function validateElevations(
 ): LevelingStationElevation[] {
   return asArray(direction, id, field, value).map((row) => {
     const entry = asEntry(direction, id, "station", row, [
-      "code",
-      "elevationM",
-      "isTurningPoint",
+      "code", "elevationM", "isTurningPoint",
     ]);
     return {
-      code: reqString(direction, ENTITY, id, "code", entry.code),
+      code: reqNonBlank(direction, id, "code", entry.code),
       elevationM: reqFiniteNumber(
-        direction,
-        ENTITY,
-        id,
-        "elevationM",
-        entry.elevationM,
+        direction, ENTITY, id, "elevationM", entry.elevationM,
       ),
       isTurningPoint: reqBoolean(
-        direction,
-        ENTITY,
-        id,
-        "isTurningPoint",
-        entry.isTurningPoint,
+        direction, ENTITY, id, "isTurningPoint", entry.isTurningPoint,
       ),
     };
   });
@@ -254,247 +292,194 @@ function validateUnits(
   };
 }
 
+/** Recompute-and-compare (M2): the run must be its own proof. */
+function requireConsistent(
+  direction: Direction,
+  run: LevelingRun,
+): LevelingRun {
+  const errors = validateComputedLevelingRun(run);
+  if (errors.length > 0) {
+    fail(direction, run.id, errors[0]);
+  }
+  return run;
+}
+
 export function levelingRunToCloud(run: LevelingRun): CloudRow {
-  const id = reqString("local", ENTITY, undefined, "id", run.id);
+  const id = reqNonBlank("local", undefined, "id", run.id);
+  rejectUnknownKeys(
+    "local", id, run as unknown as Record<string, unknown>, LOCAL_KEYS,
+  );
   const totalDistanceM =
     run.totalDistanceM === null
       ? null
-      : reqFiniteNumber(
-          "local",
-          ENTITY,
-          id,
-          "totalDistanceM",
-          run.totalDistanceM,
-        );
+      : reqFiniteNumber("local", ENTITY, id, "totalDistanceM", run.totalDistanceM);
   if (totalDistanceM !== null && totalDistanceM <= 0) {
     fail("local", id, "totalDistanceM must be positive");
   }
-  return {
+  const validated = requireConsistent("local", {
     id,
-    dataset_id: reqString("local", ENTITY, id, "datasetId", run.datasetId),
-    name: reqString("local", ENTITY, id, "name", run.name),
+    datasetId: reqNonBlank("local", id, "datasetId", run.datasetId),
+    name: reqName("local", id, run.name),
     type: reqEnum("local", ENTITY, id, "type", run.type, LEVELING_TYPES),
-    start_code: reqString("local", ENTITY, id, "startCode", run.startCode),
-    start_elevation_m: reqFiniteNumber(
-      "local",
-      ENTITY,
-      id,
-      "startElevationM",
-      run.startElevationM,
+    startCode: reqNonBlank("local", id, "startCode", run.startCode),
+    startElevationM: reqFiniteNumber(
+      "local", ENTITY, id, "startElevationM", run.startElevationM,
     ),
-    closing_code: reqString(
-      "local",
-      ENTITY,
-      id,
-      "closingCode",
-      run.closingCode,
+    closingCode: reqNonBlank("local", id, "closingCode", run.closingCode),
+    closingElevationM: reqFiniteNumber(
+      "local", ENTITY, id, "closingElevationM", run.closingElevationM,
     ),
-    closing_elevation_m: reqFiniteNumber(
-      "local",
-      ENTITY,
-      id,
-      "closingElevationM",
-      run.closingElevationM,
-    ),
-    height_kind: reqEnum(
-      "local",
-      ENTITY,
-      id,
-      "heightKind",
-      run.heightKind,
-      HEIGHT_KINDS,
+    heightKind: reqEnum(
+      "local", ENTITY, id, "heightKind", run.heightKind, HEIGHT_KINDS,
     ),
     setups: validateSetups("local", id, run.setups),
-    misclosure_m: reqFiniteNumber(
-      "local",
-      ENTITY,
-      id,
-      "misclosureM",
-      run.misclosureM,
+    misclosureM: reqFiniteNumber(
+      "local", ENTITY, id, "misclosureM", run.misclosureM,
     ),
-    total_distance_m: totalDistanceM,
-    distribution_method: reqEnum(
-      "local",
-      ENTITY,
-      id,
-      "distributionMethod",
-      run.distributionMethod,
-      LEVELING_DISTRIBUTION_METHODS,
+    totalDistanceM,
+    distributionMethod: reqEnum(
+      "local", ENTITY, id, "distributionMethod",
+      run.distributionMethod, LEVELING_DISTRIBUTION_METHODS,
     ),
-    tolerance_m: reqFiniteNumber(
-      "local",
-      ENTITY,
-      id,
-      "toleranceM",
-      run.toleranceM,
+    toleranceM: reqFiniteNumber(
+      "local", ENTITY, id, "toleranceM", run.toleranceM,
     ),
-    exceeds_tolerance: reqBoolean(
-      "local",
-      ENTITY,
-      id,
-      "exceedsTolerance",
-      run.exceedsTolerance,
+    exceedsTolerance: reqBoolean(
+      "local", ENTITY, id, "exceedsTolerance", run.exceedsTolerance,
     ),
     corrections: validateCorrections("local", id, run.corrections),
-    adjusted_elevations: validateElevations(
-      "local",
-      id,
-      "adjustedElevations",
-      run.adjustedElevations,
+    adjustedElevations: validateElevations(
+      "local", id, "adjustedElevations", run.adjustedElevations,
     ),
-    unadjusted_elevations: validateElevations(
-      "local",
-      id,
-      "unadjustedElevations",
-      run.unadjustedElevations,
+    unadjustedElevations: validateElevations(
+      "local", id, "unadjustedElevations", run.unadjustedElevations,
     ),
     warnings: validateWarnings("local", id, run.warnings),
     status: reqEnum(
-      "local",
-      ENTITY,
-      id,
-      "status",
-      run.status,
-      LEVELING_RUN_STATUSES,
+      "local", ENTITY, id, "status", run.status, LEVELING_RUN_STATUSES,
     ),
-    created_by: reqString("local", ENTITY, id, "createdBy", run.createdBy),
-    created_at: epochToIso(ENTITY, id, "createdAt", run.createdAt),
-    updated_at: epochToIso(ENTITY, id, "updatedAt", run.updatedAt),
-    dataset_version: reqFiniteNumber(
-      "local",
-      ENTITY,
-      id,
-      "datasetVersion",
-      run.datasetVersion,
+    createdBy: reqNonBlank("local", id, "createdBy", run.createdBy),
+    createdAt: run.createdAt,
+    updatedAt: run.updatedAt,
+    datasetVersion: reqDatasetVersion(
+      "local", id, "datasetVersion", run.datasetVersion,
     ),
     crs:
       run.crs === null
         ? null
-        : reqString("local", ENTITY, id, "crs", run.crs),
+        : reqNonBlank("local", id, "crs", run.crs),
     units: validateUnits("local", id, run.units),
-    computed_at: epochToIso(ENTITY, id, "computedAt", run.computedAt),
+    computedAt: run.computedAt,
+  });
+  return {
+    id: validated.id,
+    dataset_id: validated.datasetId,
+    name: validated.name,
+    type: validated.type,
+    start_code: validated.startCode,
+    start_elevation_m: validated.startElevationM,
+    closing_code: validated.closingCode,
+    closing_elevation_m: validated.closingElevationM,
+    height_kind: validated.heightKind,
+    setups: validated.setups,
+    misclosure_m: validated.misclosureM,
+    total_distance_m: validated.totalDistanceM,
+    distribution_method: validated.distributionMethod,
+    tolerance_m: validated.toleranceM,
+    exceeds_tolerance: validated.exceedsTolerance,
+    corrections: validated.corrections,
+    adjusted_elevations: validated.adjustedElevations,
+    unadjusted_elevations: validated.unadjustedElevations,
+    warnings: validated.warnings,
+    status: validated.status,
+    created_by: validated.createdBy,
+    created_at: epochToIso(ENTITY, id, "createdAt", validated.createdAt),
+    updated_at: epochToIso(ENTITY, id, "updatedAt", validated.updatedAt),
+    dataset_version: validated.datasetVersion,
+    crs: validated.crs,
+    units: validated.units,
+    computed_at: epochToIso(ENTITY, id, "computedAt", validated.computedAt),
   };
 }
 
 export function levelingRunFromCloud(value: unknown): LevelingRun {
   const row = asCloudRow(ENTITY, value);
-  const id = reqString("cloud", ENTITY, undefined, "id", row.id);
+  const id = reqNonBlank("cloud", undefined, "id", row.id);
+  rejectUnknownKeys("cloud", id, row, CLOUD_KEYS);
   const totalDistanceM =
     row.total_distance_m === null || row.total_distance_m === undefined
       ? null
       : reqFiniteNumber(
-          "cloud",
-          ENTITY,
-          id,
-          "total_distance_m",
-          row.total_distance_m,
+          "cloud", ENTITY, id, "total_distance_m", row.total_distance_m,
         );
   if (totalDistanceM !== null && totalDistanceM <= 0) {
     fail("cloud", id, "totalDistanceM must be positive");
   }
-  return {
+  const createdAt = isoToEpoch(ENTITY, id, "created_at", row.created_at);
+  const updatedAt = isoToEpoch(ENTITY, id, "updated_at", row.updated_at);
+  const computedAt = isoToEpoch(ENTITY, id, "computed_at", row.computed_at);
+  for (const [field, epoch] of [
+    ["created_at", createdAt],
+    ["updated_at", updatedAt],
+    ["computed_at", computedAt],
+  ] as const) {
+    if (epoch < 0) {
+      fail("cloud", id, `${field} must not be negative`);
+    }
+  }
+  return requireConsistent("cloud", {
     id,
-    datasetId: reqString("cloud", ENTITY, id, "dataset_id", row.dataset_id),
-    name: reqString("cloud", ENTITY, id, "name", row.name),
+    datasetId: reqNonBlank("cloud", id, "dataset_id", row.dataset_id),
+    name: reqName("cloud", id, row.name),
     type: reqEnum("cloud", ENTITY, id, "type", row.type, LEVELING_TYPES),
-    startCode: reqString("cloud", ENTITY, id, "start_code", row.start_code),
+    startCode: reqNonBlank("cloud", id, "start_code", row.start_code),
     startElevationM: reqFiniteNumber(
-      "cloud",
-      ENTITY,
-      id,
-      "start_elevation_m",
-      row.start_elevation_m,
+      "cloud", ENTITY, id, "start_elevation_m", row.start_elevation_m,
     ),
-    closingCode: reqString(
-      "cloud",
-      ENTITY,
-      id,
-      "closing_code",
-      row.closing_code,
-    ),
+    closingCode: reqNonBlank("cloud", id, "closing_code", row.closing_code),
     closingElevationM: reqFiniteNumber(
-      "cloud",
-      ENTITY,
-      id,
-      "closing_elevation_m",
-      row.closing_elevation_m,
+      "cloud", ENTITY, id, "closing_elevation_m", row.closing_elevation_m,
     ),
     heightKind: reqEnum(
-      "cloud",
-      ENTITY,
-      id,
-      "height_kind",
-      row.height_kind,
-      HEIGHT_KINDS,
+      "cloud", ENTITY, id, "height_kind", row.height_kind, HEIGHT_KINDS,
     ),
     setups: validateSetups("cloud", id, row.setups),
     misclosureM: reqFiniteNumber(
-      "cloud",
-      ENTITY,
-      id,
-      "misclosure_m",
-      row.misclosure_m,
+      "cloud", ENTITY, id, "misclosure_m", row.misclosure_m,
     ),
     totalDistanceM,
     distributionMethod: reqEnum(
-      "cloud",
-      ENTITY,
-      id,
-      "distribution_method",
-      row.distribution_method,
-      LEVELING_DISTRIBUTION_METHODS,
+      "cloud", ENTITY, id, "distribution_method",
+      row.distribution_method, LEVELING_DISTRIBUTION_METHODS,
     ),
     toleranceM: reqFiniteNumber(
-      "cloud",
-      ENTITY,
-      id,
-      "tolerance_m",
-      row.tolerance_m,
+      "cloud", ENTITY, id, "tolerance_m", row.tolerance_m,
     ),
     exceedsTolerance: reqBoolean(
-      "cloud",
-      ENTITY,
-      id,
-      "exceeds_tolerance",
-      row.exceeds_tolerance,
+      "cloud", ENTITY, id, "exceeds_tolerance", row.exceeds_tolerance,
     ),
     corrections: validateCorrections("cloud", id, row.corrections),
     adjustedElevations: validateElevations(
-      "cloud",
-      id,
-      "adjustedElevations",
-      row.adjusted_elevations,
+      "cloud", id, "adjustedElevations", row.adjusted_elevations,
     ),
     unadjustedElevations: validateElevations(
-      "cloud",
-      id,
-      "unadjustedElevations",
-      row.unadjusted_elevations,
+      "cloud", id, "unadjustedElevations", row.unadjusted_elevations,
     ),
     warnings: validateWarnings("cloud", id, row.warnings),
     status: reqEnum(
-      "cloud",
-      ENTITY,
-      id,
-      "status",
-      row.status,
-      LEVELING_RUN_STATUSES,
+      "cloud", ENTITY, id, "status", row.status, LEVELING_RUN_STATUSES,
     ),
-    createdBy: reqString("cloud", ENTITY, id, "created_by", row.created_by),
-    createdAt: isoToEpoch(ENTITY, id, "created_at", row.created_at),
-    updatedAt: isoToEpoch(ENTITY, id, "updated_at", row.updated_at),
-    datasetVersion: reqFiniteNumber(
-      "cloud",
-      ENTITY,
-      id,
-      "dataset_version",
-      row.dataset_version,
+    createdBy: reqNonBlank("cloud", id, "created_by", row.created_by),
+    createdAt,
+    updatedAt,
+    datasetVersion: reqDatasetVersion(
+      "cloud", id, "dataset_version", row.dataset_version,
     ),
     crs:
       row.crs === null || row.crs === undefined
         ? null
-        : reqString("cloud", ENTITY, id, "crs", row.crs),
+        : reqNonBlank("cloud", id, "crs", row.crs),
     units: validateUnits("cloud", id, row.units),
-    computedAt: isoToEpoch(ENTITY, id, "computed_at", row.computed_at),
-  };
+    computedAt,
+  });
 }

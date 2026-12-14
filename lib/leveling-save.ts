@@ -6,6 +6,14 @@
  * freeze re-checks run INSIDE the write transaction (traverse
  * pattern), and the sync outbox intent + `leveling.save` audit
  * row land in the same transaction (D-145).
+ *
+ * The computed object is NOT trusted (P-07 M1): inside the
+ * transaction, against the dataset's current version,
+ * `validateComputedLevelingRun` recomputes from the run's
+ * setups/benchmarks and requires bit-identical results,
+ * exact declared warnings and a datasetVersion not ahead of
+ * the dataset; linked observations are re-matched exactly.
+ * A fabricated run is refused by name and nothing is written.
  */
 
 import { db, type SurvemDb } from "./db";
@@ -15,8 +23,10 @@ import {
   requireDatasetWritable,
   requireMembershipInTransaction,
 } from "./dataset-write";
+import { matchSetupObservation } from "./leveling-guards";
 import type { SaveLevelingRunInput } from "./leveling-runs";
 import type { LevelingRun } from "./leveling-types";
+import { validateComputedLevelingRun } from "./leveling-validate";
 import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
 import { writeSyncHook } from "./sync-hooks";
@@ -59,6 +69,25 @@ async function saveLevelingRunImpl(
   if (name.length < 1 || name.length > 64) {
     return { ok: false, errors: ["run name must be 1–64 characters"] };
   }
+  if (input.run.status !== "computed") {
+    return {
+      ok: false,
+      errors: ["leveling run results do not match recomputation from its setups and benchmarks"],
+    };
+  }
+  if (
+    input.run.units?.distance !== "metres" ||
+    (input.run.crs !== null &&
+      (typeof input.run.crs !== "string" ||
+        input.run.crs.trim().length === 0)) ||
+    !Number.isFinite(input.run.computedAt) ||
+    input.run.computedAt < 0
+  ) {
+    return {
+      ok: false,
+      errors: ["leveling run results do not match recomputation from its setups and benchmarks"],
+    };
+  }
   const stamp = now();
   const run: LevelingRun = {
     ...input.run,
@@ -73,6 +102,7 @@ async function saveLevelingRunImpl(
     "rw",
     [
       dbInstance.levelingRuns,
+      dbInstance.observations,
       dbInstance.datasets,
       dbInstance.memberships,
       dbInstance.projects,
@@ -96,6 +126,34 @@ async function saveLevelingRunImpl(
         "saveLevelingRun",
       );
       if (!membership.ok) return membership;
+      // M1: recompute-and-compare against the CURRENT dataset
+      // version, inside the transaction so the version judged
+      // is the version written beside.
+      const claimErrors = validateComputedLevelingRun(input.run, {
+        currentDatasetVersion: dataset.value.version,
+      });
+      if (claimErrors.length > 0) {
+        return { ok: false, errors: claimErrors };
+      }
+      const linkedIds = input.run.setups
+        .map((setup) => setup.observationId)
+        .filter((id): id is string => id !== undefined);
+      if (new Set(linkedIds).size !== linkedIds.length) {
+        return {
+          ok: false,
+          errors: ["observation is linked to more than one setup"],
+        };
+      }
+      for (const setup of input.run.setups) {
+        if (setup.observationId !== undefined) {
+          const matched = await matchSetupObservation(
+            dbInstance,
+            datasetId,
+            setup,
+          );
+          if (!matched.ok) return matched;
+        }
+      }
       const siblings = await dbInstance.levelingRuns
         .where("datasetId")
         .equals(datasetId)

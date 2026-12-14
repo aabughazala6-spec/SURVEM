@@ -99,7 +99,10 @@ describe("computeLeveling", () => {
         "height kinds must not be mixed in a leveling run",
       ]);
     }
-    // Typed unknown closing against orthometric start mixes too.
+    // P-07 m1: a typed closing benchmark whose code already
+    // has a point adopts that point's kind when none is
+    // declared (agreement), instead of defaulting to unknown
+    // beside a known-kind point.
     const typed = await computeLeveling(
       project.id,
       dataset.id,
@@ -107,7 +110,23 @@ describe("computeLeveling", () => {
       db,
       ADMIN_ID,
     );
-    expect(typed.ok).toBe(false);
+    expect(typed.ok).toBe(true);
+    if (typed.ok) {
+      expect(typed.value.heightKind).toBe("orthometric");
+      expect(typed.value.warnings).toEqual([]);
+    }
+    // But a kind declared against the same-code point's kind
+    // is the mixing refusal.
+    const againstPoint = await computeLeveling(
+      project.id,
+      dataset.id,
+      linkDefinition({
+        closing: { code: "BM2", elevationM: 101, heightKind: "unknown" },
+      }),
+      db,
+      ADMIN_ID,
+    );
+    expect(againstPoint.ok).toBe(false);
   });
 
   it("missing benchmark point / elevation are named errors", async () => {

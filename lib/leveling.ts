@@ -41,7 +41,13 @@ import {
   LEVELING_TOLERANCE_MM_PER_SQRT_SETUP,
   LEVELING_TYPES,
   LevelingError,
+  MAX_LEVELING_CODE_LENGTH,
+  MAX_LEVELING_DISTANCE_M,
+  MAX_LEVELING_ELEVATION_M,
+  MAX_LEVELING_READING_M,
   MAX_LEVELING_SETUPS,
+  MAX_LEVELING_STATIONS,
+  MAX_LEVELING_TOLERANCE_MM,
   type LevelingComputeInput,
   type LevelingComputeOutput,
   type LevelingStationCorrection,
@@ -59,6 +65,21 @@ function assertFinite(value: number, name: string): void {
   }
 }
 
+/**
+ * Finite + within the declared supported bound (P-07 M3): an
+ * out-of-bound input is a named `invalid-input` refusal up
+ * front, never an overflowed Infinity/NaN result downstream.
+ */
+function assertBounded(value: number, name: string, maxAbs: number): void {
+  assertFinite(value, name);
+  if (Math.abs(value) > maxAbs) {
+    throw new LevelingError(
+      "invalid-input",
+      `${name} is outside the supported range`,
+    );
+  }
+}
+
 function requireCode(
   code: string,
   errorCode: "benchmark-code-required" | "setup-code-required" | "intermediate-code-required",
@@ -66,6 +87,12 @@ function requireCode(
 ): void {
   if (typeof code !== "string" || code.trim().length === 0) {
     throw new LevelingError(errorCode, message);
+  }
+  if (code.trim().length > MAX_LEVELING_CODE_LENGTH) {
+    throw new LevelingError(
+      "station-code-too-long",
+      `station code must be at most ${MAX_LEVELING_CODE_LENGTH} characters`,
+    );
   }
 }
 
@@ -108,14 +135,26 @@ function validateLevelingInput(input: LevelingComputeInput): void {
     "benchmark-code-required",
     "benchmark station code is required",
   );
-  assertFinite(input.startElevationM, "start elevation");
-  assertFinite(input.closingElevationM, "closing elevation");
+  assertBounded(
+    input.startElevationM,
+    "start elevation",
+    MAX_LEVELING_ELEVATION_M,
+  );
+  assertBounded(
+    input.closingElevationM,
+    "closing elevation",
+    MAX_LEVELING_ELEVATION_M,
+  );
   for (const coefficient of [
     input.toleranceMmPerSqrtKm,
     input.toleranceMmPerSqrtSetup,
   ]) {
     if (coefficient !== undefined) {
-      assertFinite(coefficient, "leveling tolerance");
+      assertBounded(
+        coefficient,
+        "leveling tolerance",
+        MAX_LEVELING_TOLERANCE_MM,
+      );
       if (coefficient <= 0) {
         throw new LevelingError(
           "invalid-input",
@@ -135,6 +174,18 @@ function validateLevelingInput(input: LevelingComputeInput): void {
     throw new LevelingError(
       "leveling-too-many-setups",
       `leveling has more than ${MAX_LEVELING_SETUPS} setups`,
+    );
+  }
+  // Total-station cap (P-07 m4): turning stations (setups + 1)
+  // plus every intermediate, bounded as one list.
+  const stationCount =
+    setups.length +
+    1 +
+    setups.reduce((sum, setup) => sum + setup.intermediates.length, 0);
+  if (stationCount > MAX_LEVELING_STATIONS) {
+    throw new LevelingError(
+      "leveling-too-many-stations",
+      `leveling has more than ${MAX_LEVELING_STATIONS} stations`,
     );
   }
   // Closed loop returns to the start benchmark with its elevation
@@ -168,10 +219,10 @@ function validateLevelingInput(input: LevelingComputeInput): void {
       "setup-code-required",
       "setup station code is required",
     );
-    assertFinite(setup.backsightM, "backsight reading");
-    assertFinite(setup.foresightM, "foresight reading");
+    assertBounded(setup.backsightM, "backsight reading", MAX_LEVELING_READING_M);
+    assertBounded(setup.foresightM, "foresight reading", MAX_LEVELING_READING_M);
     if (setup.distanceM !== undefined) {
-      assertFinite(setup.distanceM, "setup distance");
+      assertBounded(setup.distanceM, "setup distance", MAX_LEVELING_DISTANCE_M);
       if (setup.distanceM <= 0) {
         throw new LevelingError(
           "setup-distance-not-positive",
@@ -185,7 +236,11 @@ function validateLevelingInput(input: LevelingComputeInput): void {
         "intermediate-code-required",
         "intermediate station code is required",
       );
-      assertFinite(intermediate.readingM, "intermediate reading");
+      assertBounded(
+        intermediate.readingM,
+        "intermediate reading",
+        MAX_LEVELING_READING_M,
+      );
     }
   }
   // The walk starts at the start benchmark and ends at the
@@ -396,6 +451,26 @@ export function computeLevelingRun(
       isTurningPoint: true,
     });
     cursor += 1;
+  }
+
+  // Output assertion (P-07 M3): with the declared input bounds
+  // every value is finite by construction; this belt-and-braces
+  // check makes a silent Infinity/NaN result impossible even if
+  // the bounds are ever loosened.
+  const outputsFinite =
+    Number.isFinite(misclosureM) &&
+    (totalDistanceM === null || Number.isFinite(totalDistanceM)) &&
+    Number.isFinite(toleranceM) &&
+    corrections.every((entry) => Number.isFinite(entry.correctionM)) &&
+    adjustedElevations.every((entry) => Number.isFinite(entry.elevationM)) &&
+    unadjustedElevations.every((entry) =>
+      Number.isFinite(entry.elevationM),
+    );
+  if (!outputsFinite) {
+    throw new LevelingError(
+      "invalid-input",
+      "leveling result is not finite — inputs are outside the supported range",
+    );
   }
 
   return {

@@ -222,6 +222,8 @@ export const LEVELING_ERROR_CODES = [
   "closing-elevation-mismatch",
   "first-setup-not-start",
   "last-setup-not-closing",
+  "leveling-too-many-stations",
+  "station-code-too-long",
   "invalid-input",
 ] as const;
 export type LevelingErrorCode = (typeof LEVELING_ERROR_CODES)[number];
@@ -242,6 +244,77 @@ export class LevelingError extends Error {
 
 /** Setup cap (D-150). */
 export const MAX_LEVELING_SETUPS = 1000;
+/**
+ * Total-station cap (P-07 m4): turning stations + intermediates.
+ * The setup cap alone left intermediates unbounded, so one setup
+ * could carry an arbitrarily large station list into storage,
+ * sync and export. 10,000 is far above the 1,000-setup bench
+ * shape (2,001 stations with one intermediate each).
+ */
+export const MAX_LEVELING_STATIONS = 10_000;
+/** Station-code length bound (P-07 m4): the D-07 point-code rule. */
+export const MAX_LEVELING_CODE_LENGTH = 64;
+/**
+ * Declared input bounds (P-07 M3): generous survey bounds that
+ * keep every intermediate sum finite by construction; the pure
+ * layer also asserts every output finite, so overflow can never
+ * surface as a silent Infinity/NaN result.
+ */
+export const MAX_LEVELING_ELEVATION_M = 1_000_000;
+export const MAX_LEVELING_READING_M = 1_000_000;
+export const MAX_LEVELING_DISTANCE_M = 1_000_000;
+export const MAX_LEVELING_TOLERANCE_MM = 1000;
+/**
+ * Apply elevation range (P-07 m5): the point elevation guard
+ * (§5.3, -500..9000 m). Adjusted elevations outside it compute
+ * and save, but cannot be applied as points — declared as a
+ * warning on the run at compute time, never discovered only at
+ * apply.
+ */
+export const LEVELING_APPLY_ELEVATION_RANGE: readonly [number, number] = [
+  -500, 9000,
+];
+
+/** Declared warning stored on an `unknown` height-kind run (FR-06). */
+export const LEVELING_UNKNOWN_HEIGHT_KIND_WARNING =
+  "height kind is unknown — adjusted elevations carry an unknown height kind";
+
+/**
+ * The exact declared warnings a run with this height kind and
+ * these adjusted elevations must carry (FR-06 + P-07 m5), in
+ * order. Single definition shared by compute (which writes
+ * them) and `validateComputedLevelingRun` (which requires them
+ * bit-for-bit), so a fabricated or stripped warning is a named
+ * refusal, never silent. Only non-benchmark stations (all but
+ * the first/last adjusted entries) can be applied, so only
+ * they raise the apply-range warning; the station list is
+ * capped at 10 codes with the full count declared.
+ */
+export function levelingWarningsFor(
+  heightKind: HeightKind,
+  adjustedElevations: readonly LevelingStationElevation[],
+): string[] {
+  const warnings: string[] = [];
+  if (heightKind === "unknown") {
+    warnings.push(LEVELING_UNKNOWN_HEIGHT_KIND_WARNING);
+  }
+  const [min, max] = LEVELING_APPLY_ELEVATION_RANGE;
+  const outside = adjustedElevations
+    .slice(1, -1)
+    .filter(
+      (station) => station.elevationM < min || station.elevationM > max,
+    )
+    .map((station) => station.code);
+  if (outside.length > 0) {
+    const shown = outside.slice(0, 10).join(", ");
+    const more =
+      outside.length > 10 ? ` (+${outside.length - 10} more)` : "";
+    warnings.push(
+      `adjusted elevations outside the apply range ${min}..${max} m at ${outside.length} station(s): ${shown}${more} — those stations cannot be applied as points`,
+    );
+  }
+  return warnings;
+}
 /** Default tolerance with distances: 12 mm × √K, K in km (D-140). */
 export const LEVELING_TOLERANCE_MM_PER_SQRT_KM = 12;
 /** Default tolerance without distances: 6 mm × √n setups (D-140). */

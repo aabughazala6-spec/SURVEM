@@ -30,6 +30,15 @@
 --   (audit rows naming a leveling run are checked against their
 --   project like every other dataset-scoped record).
 -- * GRANTs for the API roles (0002 lesson; RLS is the real gate).
+-- * P-07 M2 consistency CHECKs (added before first live
+--   application): jsonb payload shapes via an immutable
+--   validator function, finite bounds (Infinity/NaN refused —
+--   note Postgres treats NaN as greater than every number, so
+--   `> 0` alone admits it), distribution/total-distance and
+--   misclosure/tolerance/exceeds agreement, closed-loop tie.
+--   The app converter additionally recomputes bit-identically
+--   in both directions; these CHECKs are the cloud-side floor
+--   for any writer that bypasses the app.
 --
 -- Auth: anon key only, no service_role anywhere. Do NOT enable
 -- FORCE ROW LEVEL SECURITY (0001 header). Re-runnable where
@@ -93,6 +102,190 @@ CREATE INDEX IF NOT EXISTS leveling_runs_dataset_created_at_idx
   ON public.leveling_runs (dataset_id, created_at);
 CREATE UNIQUE INDEX IF NOT EXISTS leveling_runs_dataset_name_unique
   ON public.leveling_runs (dataset_id, lower(btrim(name)));
+
+-- ---------------------------------------------------------------------------
+-- Consistency CHECKs (P-07 M2) — named constraints, re-runnable
+-- ---------------------------------------------------------------------------
+-- The jsonb validator mirrors the converter's payload rules:
+-- arrays of objects with only the declared keys, non-blank
+-- codes of at most 64 chars, numeric readings/elevations
+-- within the pure layer's declared bounds, station-list
+-- lengths tied to the setups (1 + setups + intermediates,
+-- at most 10,000 stations), warnings an array of strings,
+-- units exactly {"distance":"metres"}. jsonb numbers are
+-- finite by construction (JSON has no Infinity/NaN literal);
+-- the scalar double columns get explicit finite CHECKs below.
+
+CREATE OR REPLACE FUNCTION public.leveling_payloads_valid(
+  p_setups jsonb,
+  p_corrections jsonb,
+  p_adjusted jsonb,
+  p_unadjusted jsonb,
+  p_warnings jsonb,
+  p_units jsonb
+)
+RETURNS boolean
+LANGUAGE plpgsql
+IMMUTABLE
+AS $$
+DECLARE
+  e jsonb;
+  i jsonb;
+  v_stations integer;
+BEGIN
+  IF jsonb_typeof(p_setups) IS DISTINCT FROM 'array'
+     OR jsonb_typeof(p_corrections) IS DISTINCT FROM 'array'
+     OR jsonb_typeof(p_adjusted) IS DISTINCT FROM 'array'
+     OR jsonb_typeof(p_unadjusted) IS DISTINCT FROM 'array'
+     OR jsonb_typeof(p_warnings) IS DISTINCT FROM 'array'
+     OR p_units IS DISTINCT FROM '{"distance":"metres"}'::jsonb THEN
+    RETURN false;
+  END IF;
+  IF jsonb_array_length(p_setups) < 1
+     OR jsonb_array_length(p_setups) > 1000
+     OR jsonb_array_length(p_corrections)
+        <> jsonb_array_length(p_adjusted)
+     OR jsonb_array_length(p_corrections)
+        <> jsonb_array_length(p_unadjusted)
+     OR jsonb_array_length(p_corrections) < 2
+     OR jsonb_array_length(p_corrections) > 10000 THEN
+    RETURN false;
+  END IF;
+  v_stations := 1 + jsonb_array_length(p_setups);
+  FOR e IN SELECT value FROM jsonb_array_elements(p_setups) LOOP
+    IF jsonb_typeof(e) IS DISTINCT FROM 'object'
+       OR EXISTS (SELECT 1 FROM jsonb_object_keys(e) AS k
+                  WHERE k NOT IN ('fromCode', 'toCode', 'backsightM',
+                    'foresightM', 'distanceM', 'intermediates',
+                    'observationId'))
+       OR jsonb_typeof(e -> 'fromCode') IS DISTINCT FROM 'string'
+       OR char_length(btrim(e ->> 'fromCode')) NOT BETWEEN 1 AND 64
+       OR jsonb_typeof(e -> 'toCode') IS DISTINCT FROM 'string'
+       OR char_length(btrim(e ->> 'toCode')) NOT BETWEEN 1 AND 64
+       OR jsonb_typeof(e -> 'backsightM') IS DISTINCT FROM 'number'
+       OR abs((e ->> 'backsightM')::numeric) > 1000000
+       OR jsonb_typeof(e -> 'foresightM') IS DISTINCT FROM 'number'
+       OR abs((e ->> 'foresightM')::numeric) > 1000000
+       OR jsonb_typeof(e -> 'intermediates') IS DISTINCT FROM 'array'
+       OR (e ? 'distanceM' AND e -> 'distanceM' <> 'null'::jsonb
+           AND (jsonb_typeof(e -> 'distanceM') IS DISTINCT FROM 'number'
+                OR (e ->> 'distanceM')::numeric <= 0
+                OR (e ->> 'distanceM')::numeric > 1000000))
+       OR (e ? 'observationId' AND e -> 'observationId' <> 'null'::jsonb
+           AND (jsonb_typeof(e -> 'observationId')
+                  IS DISTINCT FROM 'string'
+                OR char_length(btrim(e ->> 'observationId')) < 1)) THEN
+      RETURN false;
+    END IF;
+    v_stations := v_stations + jsonb_array_length(e -> 'intermediates');
+    FOR i IN SELECT value FROM jsonb_array_elements(e -> 'intermediates')
+    LOOP
+      IF jsonb_typeof(i) IS DISTINCT FROM 'object'
+         OR EXISTS (SELECT 1 FROM jsonb_object_keys(i) AS k
+                    WHERE k NOT IN ('code', 'readingM'))
+         OR jsonb_typeof(i -> 'code') IS DISTINCT FROM 'string'
+         OR char_length(btrim(i ->> 'code')) NOT BETWEEN 1 AND 64
+         OR jsonb_typeof(i -> 'readingM') IS DISTINCT FROM 'number'
+         OR abs((i ->> 'readingM')::numeric) > 1000000 THEN
+        RETURN false;
+      END IF;
+    END LOOP;
+  END LOOP;
+  IF v_stations > 10000
+     OR v_stations <> jsonb_array_length(p_corrections) THEN
+    RETURN false;
+  END IF;
+  FOR e IN SELECT value FROM jsonb_array_elements(p_corrections) LOOP
+    IF jsonb_typeof(e) IS DISTINCT FROM 'object'
+       OR EXISTS (SELECT 1 FROM jsonb_object_keys(e) AS k
+                  WHERE k NOT IN ('code', 'correctionM', 'isTurningPoint'))
+       OR jsonb_typeof(e -> 'code') IS DISTINCT FROM 'string'
+       OR char_length(btrim(e ->> 'code')) NOT BETWEEN 1 AND 64
+       OR jsonb_typeof(e -> 'correctionM') IS DISTINCT FROM 'number'
+       OR jsonb_typeof(e -> 'isTurningPoint') IS DISTINCT FROM 'boolean'
+    THEN
+      RETURN false;
+    END IF;
+  END LOOP;
+  FOR e IN SELECT value FROM jsonb_array_elements(p_adjusted)
+           UNION ALL
+           SELECT value FROM jsonb_array_elements(p_unadjusted) LOOP
+    IF jsonb_typeof(e) IS DISTINCT FROM 'object'
+       OR EXISTS (SELECT 1 FROM jsonb_object_keys(e) AS k
+                  WHERE k NOT IN ('code', 'elevationM', 'isTurningPoint'))
+       OR jsonb_typeof(e -> 'code') IS DISTINCT FROM 'string'
+       OR char_length(btrim(e ->> 'code')) NOT BETWEEN 1 AND 64
+       OR jsonb_typeof(e -> 'elevationM') IS DISTINCT FROM 'number'
+       OR jsonb_typeof(e -> 'isTurningPoint') IS DISTINCT FROM 'boolean'
+    THEN
+      RETURN false;
+    END IF;
+  END LOOP;
+  FOR e IN SELECT value FROM jsonb_array_elements(p_warnings) LOOP
+    IF jsonb_typeof(e) IS DISTINCT FROM 'string' THEN
+      RETURN false;
+    END IF;
+  END LOOP;
+  RETURN true;
+END;
+$$;
+
+ALTER TABLE public.leveling_runs
+  DROP CONSTRAINT IF EXISTS leveling_runs_payloads_check;
+ALTER TABLE public.leveling_runs
+  ADD CONSTRAINT leveling_runs_payloads_check
+  CHECK (public.leveling_payloads_valid(
+    setups, corrections, adjusted_elevations,
+    unadjusted_elevations, warnings, units));
+
+ALTER TABLE public.leveling_runs
+  DROP CONSTRAINT IF EXISTS leveling_runs_codes_check;
+ALTER TABLE public.leveling_runs
+  ADD CONSTRAINT leveling_runs_codes_check
+  CHECK (char_length(btrim(start_code)) BETWEEN 1 AND 64
+         AND char_length(btrim(closing_code)) BETWEEN 1 AND 64
+         AND (crs IS NULL OR char_length(btrim(crs)) >= 1)
+         AND dataset_version >= 1);
+
+ALTER TABLE public.leveling_runs
+  DROP CONSTRAINT IF EXISTS leveling_runs_finite_check;
+ALTER TABLE public.leveling_runs
+  ADD CONSTRAINT leveling_runs_finite_check
+  CHECK (start_elevation_m < 'Infinity'::double precision
+         AND start_elevation_m > '-Infinity'::double precision
+         AND abs(start_elevation_m) <= 1000000
+         AND closing_elevation_m < 'Infinity'::double precision
+         AND closing_elevation_m > '-Infinity'::double precision
+         AND abs(closing_elevation_m) <= 1000000
+         AND misclosure_m < 'Infinity'::double precision
+         AND misclosure_m > '-Infinity'::double precision
+         AND tolerance_m < 'Infinity'::double precision
+         AND tolerance_m > 0
+         AND (total_distance_m IS NULL
+              OR (total_distance_m < 'Infinity'::double precision
+                  AND total_distance_m > 0
+                  AND total_distance_m <= 1000000000)));
+
+ALTER TABLE public.leveling_runs
+  DROP CONSTRAINT IF EXISTS leveling_runs_distribution_check;
+ALTER TABLE public.leveling_runs
+  ADD CONSTRAINT leveling_runs_distribution_check
+  CHECK ((distribution_method = 'distance')
+         = (total_distance_m IS NOT NULL));
+
+ALTER TABLE public.leveling_runs
+  DROP CONSTRAINT IF EXISTS leveling_runs_exceeds_check;
+ALTER TABLE public.leveling_runs
+  ADD CONSTRAINT leveling_runs_exceeds_check
+  CHECK (exceeds_tolerance = (abs(misclosure_m) > tolerance_m));
+
+ALTER TABLE public.leveling_runs
+  DROP CONSTRAINT IF EXISTS leveling_runs_closed_check;
+ALTER TABLE public.leveling_runs
+  ADD CONSTRAINT leveling_runs_closed_check
+  CHECK (type <> 'closed'
+         OR (lower(btrim(closing_code)) = lower(btrim(start_code))
+             AND closing_elevation_m = start_elevation_m));
 
 -- ---------------------------------------------------------------------------
 -- Row Level Security — mirror of the local matrix (D-146)

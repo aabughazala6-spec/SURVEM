@@ -5,19 +5,18 @@
  * traverse-guards pattern. The application layer calls these;
  * the pure layer never sees them.
  *
- * Judgment call (spec-silent): the setup/observation match
- * tolerance is 1 mm, the traverse leg/observation distance
- * tolerance — the setup readings are the observation's
- * backsight/foresight values as recorded, so anything beyond
- * 1 mm is a different measurement, not rounding.
+ * The match is EXACT (spec §4.1, P-07 m6): the setup readings
+ * are the observation's backsight/foresight values as
+ * recorded, so any difference at all — 0.5 mm included — is a
+ * different measurement, not rounding. (The earlier 1 mm
+ * tolerance also let a NaN observation value pass, since
+ * `Math.abs(x - NaN) > tolerance` is false; exact inequality
+ * refuses NaN by construction.)
  */
 
 import type { SurvemDb } from "./db";
 import { normalizeStationCode } from "./leveling";
 import type { LevelingSetup } from "./leveling-types";
-
-/** Setup/observation match tolerance in metres (see header). */
-const SETUP_OBSERVATION_TOLERANCE_M = 0.001;
 
 /**
  * A setup linked to a `level` observation (D-141, §4.1): the
@@ -78,11 +77,7 @@ export async function matchSetupObservation(
   ) {
     return { ok: true };
   }
-  if (
-    Math.abs(setup.backsightM - backsight) >
-      SETUP_OBSERVATION_TOLERANCE_M ||
-    Math.abs(setup.foresightM - foresight) > SETUP_OBSERVATION_TOLERANCE_M
-  ) {
+  if (setup.backsightM !== backsight || setup.foresightM !== foresight) {
     return mismatch;
   }
   return { ok: true };

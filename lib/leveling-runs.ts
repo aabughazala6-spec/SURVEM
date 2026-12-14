@@ -36,7 +36,9 @@ import {
 } from "./leveling";
 import { matchSetupObservation } from "./leveling-guards";
 import {
+  LEVELING_UNKNOWN_HEIGHT_KIND_WARNING,
   LevelingError,
+  levelingWarningsFor,
   type LevelingRun,
   type LevelingSetup,
   type LevelingType,
@@ -49,8 +51,7 @@ import { HEIGHT_KINDS, type HeightKind, type SurveyPoint } from "./types";
 import type { ValidationResult } from "./validation";
 
 /** Declared warning stored on an `unknown` height-kind run (FR-06). */
-export const LEVELING_UNKNOWN_HEIGHT_KIND_WARNING =
-  "height kind is unknown — adjusted elevations carry an unknown height kind";
+export { LEVELING_UNKNOWN_HEIGHT_KIND_WARNING };
 
 // Input types
 // ---------------------------------------------------------------------------
@@ -155,12 +156,30 @@ function resolveBenchmark(
       },
     };
   }
+  // Typed benchmark (P-07 m1): when a point already carries
+  // this code, its height kind is part of the station's
+  // identity — a typed/declared kind that disagrees with the
+  // point's is the FR-06 mixing refusal, never a silent
+  // override; with no kind declared, the point's kind is
+  // adopted instead of defaulting to `unknown` beside a point
+  // whose kind is known.
+  const declared = input.heightKind ?? declaredKind;
+  if (
+    point !== undefined &&
+    declared !== undefined &&
+    declared !== point.heightKind
+  ) {
+    return {
+      ok: false,
+      errors: ["height kinds must not be mixed in a leveling run"],
+    };
+  }
   return {
     ok: true,
     value: {
       code: point?.code ?? code,
       elevationM: input.elevationM,
-      heightKind: input.heightKind ?? declaredKind ?? "unknown",
+      heightKind: declared ?? point?.heightKind ?? "unknown",
     },
   };
 }
@@ -331,10 +350,9 @@ async function computeLevelingImpl(
       corrections: output.corrections,
       adjustedElevations: output.adjustedElevations,
       unadjustedElevations: output.unadjustedElevations,
-      warnings:
-        heightKind === "unknown"
-          ? [LEVELING_UNKNOWN_HEIGHT_KIND_WARNING]
-          : [],
+      // FR-06 unknown-kind + P-07 m5 apply-range warnings,
+      // declared on the record at compute time.
+      warnings: levelingWarningsFor(heightKind, output.adjustedElevations),
       status: "computed",
     },
   };
