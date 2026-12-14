@@ -272,6 +272,7 @@ export const enCore = {
   "common.entity.observations": "observations",
   "common.entity.imports": "imports",
   "common.entity.traverses": "traverses",
+  "common.entity.levelingRuns": "leveling runs",
   "common.entity.qaRuns": "qaRuns",
   "common.entity.qaIssues": "qaIssues",
   "common.entity.exports": "exports",

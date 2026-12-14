@@ -18,6 +18,7 @@ export interface DatasetEntityCounts {
   observations: number;
   imports: number;
   traverses: number;
+  levelingRuns: number;
   qaRuns: number;
   qaIssues: number;
   exports: number;
@@ -28,6 +29,7 @@ export const EMPTY_DATASET_COUNTS: DatasetEntityCounts = {
   observations: 0,
   imports: 0,
   traverses: 0,
+  levelingRuns: 0,
   qaRuns: 0,
   qaIssues: 0,
   exports: 0,

@@ -34,6 +34,7 @@ import type {
   SyncEntity,
   SyncOutboxEntry,
 } from "./sync-types";
+import type { LevelingRun } from "./leveling-types";
 import type { TraverseRun } from "./traverse-types";
 import type {
   Dataset,
@@ -49,6 +50,7 @@ export const DATASET_SCOPED_ENTITIES = [
   "observations",
   "imports",
   "traverses",
+  "levelingRuns",
   "qaRuns",
   "qaIssues",
   "exports",
@@ -72,6 +74,7 @@ function emptyScoped(): Record<DatasetScopedEntity, LocalSyncRecord[]> {
     observations: [],
     imports: [],
     traverses: [],
+    levelingRuns: [],
     qaRuns: [],
     qaIssues: [],
     exports: [],
@@ -118,12 +121,13 @@ export async function loadLocalProject(
       );
       return parts.flat();
     };
-    const [points, observations, imports, traverses, qaRuns, qaIssues, exports] =
+    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports] =
       await Promise.all([
         byDataset<SurveyPoint>(dbInstance.points),
         byDataset<Observation>(dbInstance.observations),
         byDataset<ImportSession>(dbInstance.imports),
         byDataset<TraverseRun>(dbInstance.traverses),
+        byDataset<LevelingRun>(dbInstance.levelingRuns),
         byDataset<QaRun>(dbInstance.qaRuns),
         byDataset<QaIssue>(dbInstance.qaIssues),
         byDataset<ExportRecord>(dbInstance.exports),
@@ -132,6 +136,7 @@ export async function loadLocalProject(
     scoped.observations = observations;
     scoped.imports = imports;
     scoped.traverses = traverses;
+    scoped.levelingRuns = levelingRuns;
     scoped.qaRuns = qaRuns;
     scoped.qaIssues = qaIssues;
     scoped.exports = exports;
@@ -244,6 +249,7 @@ export async function applyPulledDataset(
       dbInstance.observations,
       dbInstance.imports,
       dbInstance.traverses,
+      dbInstance.levelingRuns,
       dbInstance.qaRuns,
       dbInstance.qaIssues,
       dbInstance.exports,
@@ -262,6 +268,7 @@ export async function applyPulledDataset(
       await put(dbInstance.observations, records.observations);
       await put(dbInstance.imports, records.imports);
       await put(dbInstance.traverses, records.traverses);
+      await put(dbInstance.levelingRuns, records.levelingRuns);
       await put(dbInstance.qaRuns, records.qaRuns);
       await put(dbInstance.qaIssues, records.qaIssues);
       await put(dbInstance.exports, records.exports);
@@ -444,5 +451,6 @@ export type {
   Observation,
   QaIssue,
   QaRun,
+  LevelingRun,
   TraverseRun,
 };

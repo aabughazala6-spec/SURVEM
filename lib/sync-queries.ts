@@ -204,6 +204,7 @@ export async function pullCloudProject(
         observations: [],
         imports: [],
         traverses: [],
+        levelingRuns: [],
         qaRuns: [],
         qaIssues: [],
         exports: [],

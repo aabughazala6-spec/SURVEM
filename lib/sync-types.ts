@@ -21,6 +21,7 @@
 
 import type { ExportRecord } from "./export-types";
 import type { ImportSession } from "./import-types";
+import type { LevelingRun } from "./leveling-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import type { TraverseRun } from "./traverse-types";
 import type {
@@ -44,6 +45,7 @@ export const SYNC_ENTITIES = [
   "observations",
   "imports",
   "traverses",
+  "levelingRuns",
   "qaRuns",
   "qaIssues",
   "exports",
@@ -60,6 +62,7 @@ export const SYNC_CLOUD_TABLES: Record<SyncEntity, string> = {
   observations: "observations",
   imports: "imports",
   traverses: "traverses",
+  levelingRuns: "leveling_runs",
   qaRuns: "qa_runs",
   qaIssues: "qa_issues",
   exports: "exports",
@@ -80,6 +83,7 @@ export const SYNC_PUSH_ORDER: readonly SyncEntity[] = [
   "observations",
   "imports",
   "traverses",
+  "levelingRuns",
   "qaRuns",
   "qaIssues",
   "exports",
@@ -95,6 +99,7 @@ export type LocalSyncRecord =
   | Observation
   | ImportSession
   | TraverseRun
+  | LevelingRun
   | QaRun
   | QaIssue
   | ExportRecord
@@ -134,6 +139,8 @@ export const AUDIT_ACTIONS = [
   "import.commit",
   "traverse.save",
   "traverse.apply",
+  "leveling.save",
+  "leveling.apply",
   "qa.save",
   "qa.resolve",
   "export.generate",

@@ -100,6 +100,12 @@ describe("the §6.3 matrix as data", () => {
       saveTraverseRun: ["admin", "engineer"],
       applyTraverse: ["admin", "engineer"],
       viewTraverseRun: ["admin", "engineer", "field"],
+      // PS-12 §6.3 extension (decided 2026-12-14, D-146): leveling
+      // evaluation/reads any member; save/apply admin/engineer.
+      computeLeveling: ["admin", "engineer", "field"],
+      saveLevelingRun: ["admin", "engineer"],
+      applyLeveling: ["admin", "engineer"],
+      viewLevelingRun: ["admin", "engineer", "field"],
       // PS-06 §6.5 extension (decided 2026-12-13, D-60): QA
       // evaluation and run/issue reads are any assigned member;
       // saving a run and resolving an issue are writes,

@@ -39,6 +39,11 @@ import {
   traverseRunToCloud,
 } from "./sync-convert-records";
 import type { CloudRow } from "./sync-convert-shared";
+import type { LevelingRun } from "./leveling-types";
+import {
+  levelingRunFromCloud,
+  levelingRunToCloud,
+} from "./sync-convert-leveling";
 import type { TraverseRun } from "./traverse-types";
 import {
   SyncError,
@@ -69,6 +74,10 @@ export {
   projectFromCloud,
   projectToCloud,
 } from "./sync-convert-core";
+export {
+  levelingRunFromCloud,
+  levelingRunToCloud,
+} from "./sync-convert-leveling";
 export {
   exportRecordFromCloud,
   exportRecordToCloud,
@@ -106,6 +115,8 @@ export function toCloudRecord(
       return importSessionToCloud(record as ImportSession);
     case "traverses":
       return traverseRunToCloud(record as TraverseRun);
+    case "levelingRuns":
+      return levelingRunToCloud(record as LevelingRun);
     case "qaRuns":
       return qaRunToCloud(record as QaRun);
     case "qaIssues":
@@ -142,6 +153,8 @@ export function fromCloudRecord(
       return importSessionFromCloud(row);
     case "traverses":
       return traverseRunFromCloud(row);
+    case "levelingRuns":
+      return levelingRunFromCloud(row);
     case "qaRuns":
       return qaRunFromCloud(row);
     case "qaIssues":

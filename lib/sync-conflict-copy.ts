@@ -12,6 +12,7 @@ import {
 } from "./sync-local";
 import type { LocalSyncRecord } from "./sync-types";
 import type { Dataset, Observation } from "./types";
+import type { LevelingRun } from "./leveling-types";
 import type { QaIssue } from "./qa-types";
 
 /**
@@ -74,6 +75,19 @@ export async function saveConflictCopy(
       ? observation
       : { ...observation, pointId: mapped };
   });
+  copied.levelingRuns = (copied.levelingRuns ?? []).map((record) => {
+    const run = record as LevelingRun;
+    return {
+      ...run,
+      setups: run.setups.map((setup) => {
+        if (setup.observationId === undefined) return setup;
+        const mapped = idMap.get(setup.observationId);
+        return mapped === undefined
+          ? setup
+          : { ...setup, observationId: mapped };
+      }),
+    };
+  });
   copied.qaIssues = (copied.qaIssues ?? []).map((record) => {
     const issue = record as QaIssue;
     const mapped = idMap.get(issue.runId);
@@ -87,6 +101,7 @@ export async function saveConflictCopy(
       dbInstance.observations,
       dbInstance.imports,
       dbInstance.traverses,
+      dbInstance.levelingRuns,
       dbInstance.qaRuns,
       dbInstance.qaIssues,
       dbInstance.exports,
@@ -106,6 +121,7 @@ export async function saveConflictCopy(
       await add(dbInstance.observations, copied.observations);
       await add(dbInstance.imports, copied.imports);
       await add(dbInstance.traverses, copied.traverses);
+      await add(dbInstance.levelingRuns, copied.levelingRuns);
       await add(dbInstance.qaRuns, copied.qaRuns);
       await add(dbInstance.qaIssues, copied.qaIssues);
       await add(dbInstance.exports, copied.exports);

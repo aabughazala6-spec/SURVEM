@@ -70,6 +70,7 @@ function emptyScoped(): Record<DatasetScopedEntity, CloudRow[]> {
     observations: [],
     imports: [],
     traverses: [],
+    levelingRuns: [],
     qaRuns: [],
     qaIssues: [],
     exports: [],

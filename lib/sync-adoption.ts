@@ -245,6 +245,7 @@ export async function adoptProject(
       dbInstance.observations,
       dbInstance.imports,
       dbInstance.traverses,
+      dbInstance.levelingRuns,
       dbInstance.qaRuns,
       dbInstance.qaIssues,
       dbInstance.exports,
@@ -335,6 +336,11 @@ export async function adoptProject(
         "traverses",
         dbInstance.traverses,
         fresh.scoped.traverses,
+      );
+      await rewriteCreatedBy(
+        "levelingRuns",
+        dbInstance.levelingRuns,
+        fresh.scoped.levelingRuns,
       );
       await rewriteCreatedBy("qaRuns", dbInstance.qaRuns, fresh.scoped.qaRuns);
       await rewriteCreatedBy(

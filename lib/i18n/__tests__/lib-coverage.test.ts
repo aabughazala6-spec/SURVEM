@@ -113,6 +113,7 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "added observation for 3",
   "added point 3",
   "applied traverse run 3 (3 adjusted points)",
+  "applied leveling run 3 (3 adjusted points)",
   "edited point 3",
   "imported 3 points from 3",
   // CRS catalog data (proj strings, names, range labels translated as params)

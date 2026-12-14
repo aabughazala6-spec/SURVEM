@@ -272,4 +272,6 @@ export const arErrorsB = {
   "error.levelRunNameExists": "اسم تشغيل الميزانية \"{name}\" موجود بالفعل في مجموعة البيانات هذه",
   "error.levelBenchmarkCodeSupplied": "تم إعطاء كود لمحطة المرجع {code} — محطات المرجع لا تُطبَّق أبدًا (D-143)",
   "error.entity.levelingRuns": "تشغيلات الميزانية",
+  "error.syncFieldArray": "{field} يجب أن يكون مصفوفة",
+  "error.syncFieldUnknownKeys": "{field} به مفاتيح غير معروفة",
 };

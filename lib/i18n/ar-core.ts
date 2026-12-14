@@ -272,6 +272,7 @@ export const arCore: { [K in keyof EnCore]: string } = {
   "common.entity.observations": "الأرصاد",
   "common.entity.imports": "الاستيرادات",
   "common.entity.traverses": "المضلعات المساحية",
+  "common.entity.levelingRuns": "تشغيلات الميزانية",
   "common.entity.qaRuns": "تشغيلات QA",
   "common.entity.qaIssues": "مشاكل QA",
   "common.entity.exports": "التصديرات",

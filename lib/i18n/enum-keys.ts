@@ -184,6 +184,7 @@ export const ENTITY_KEYS: Record<SyncEntity, MessageKey> = {
   observations: "common.entity.observations",
   imports: "common.entity.imports",
   traverses: "common.entity.traverses",
+  levelingRuns: "common.entity.levelingRuns",
   qaRuns: "common.entity.qaRuns",
   qaIssues: "common.entity.qaIssues",
   exports: "common.entity.exports",

@@ -45,6 +45,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "observations",
   "imports",
   "traverses",
+  "levelingRuns",
   "qaRuns",
   "exports",
 ]);
@@ -81,6 +82,7 @@ export async function executePush(
     "observations",
     "imports",
     "traverses",
+    "levelingRuns",
     "qaRuns",
     "qaIssues",
     "exports",

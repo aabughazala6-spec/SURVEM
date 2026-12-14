@@ -55,6 +55,10 @@ export type PermissionOperation =
   | "saveTraverseRun"
   | "applyTraverse"
   | "viewTraverseRun"
+  | "computeLeveling"
+  | "saveLevelingRun"
+  | "applyLeveling"
+  | "viewLevelingRun"
   | "runQaQc"
   | "saveQaRun"
   | "resolveQaIssue"
@@ -126,6 +130,15 @@ export const PERMISSION_MATRIX: Record<
   saveTraverseRun: ["admin", "engineer"],
   applyTraverse: ["admin", "engineer"],
   viewTraverseRun: ["admin", "engineer", "field"],
+  // PS-12 §6.3 extension (decided 2026-12-14, D-146): evaluating
+  // a leveling run and reading its stored runs is any assigned
+  // member (evaluation writes nothing); saving a run and applying
+  // adjusted points are writes, admin/engineer only — the
+  // traverse D-48 pattern.
+  computeLeveling: ["admin", "engineer", "field"],
+  saveLevelingRun: ["admin", "engineer"],
+  applyLeveling: ["admin", "engineer"],
+  viewLevelingRun: ["admin", "engineer", "field"],
   // PS-06 §6.5 extension (decided 2026-12-13, D-60): evaluating
   // QA/QC and reading stored runs/issues is any assigned member
   // (evaluation writes nothing); saving a run and resolving an

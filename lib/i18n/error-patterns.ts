@@ -162,6 +162,8 @@ export const MORE_PATTERNS: Pattern[] = [
   pat(/^(\S+) "([^"]+)" is not a valid timestamp$/, "error.syncFieldTimestamp", ["field", "iso"]),
   pat(/^(\S+) is not JSON-serializable$/, "error.syncFieldJson", ["field"]),
   pat(/^(\S+) must be a boolean$/, "error.syncFieldBoolean", ["field"]),
+  pat(/^(\S+) must be an array$/, "error.syncFieldArray", ["field"]),
+  pat(/^(\S+) has unknown keys$/, "error.syncFieldUnknownKeys", ["field"]),
   pat(/^(\S+) must be a finite number$/, "error.syncFieldFinite", ["field"]),
   pat(/^(\S+) must be a non-empty string$/, "error.syncFieldNonEmpty", ["field"]),
   pat(/^(\S+) must be a string or null$/, "error.syncFieldStringNull", ["field"]),

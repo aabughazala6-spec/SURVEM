@@ -272,4 +272,6 @@ export const enErrorsB = {
   "error.levelRunNameExists": "leveling run name \"{name}\" already exists in this Dataset",
   "error.levelBenchmarkCodeSupplied": "code supplied for benchmark station {code} — benchmark stations are never applied (D-143)",
   "error.entity.levelingRuns": "levelingRuns",
+  "error.syncFieldArray": "{field} must be an array",
+  "error.syncFieldUnknownKeys": "{field} has unknown keys",
 } as const;

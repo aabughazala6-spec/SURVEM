@@ -57,6 +57,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "observations",
   "imports",
   "traverses",
+  "levelingRuns",
   "qaRuns",
   "exports",
 ]);
@@ -333,7 +334,7 @@ export async function pushGenericBatch(
       inserts.push({ item, row });
     } else {
       const batchableEntities: SyncEntity[] = [
-        "points", "observations", "imports", "traverses", "qaIssues",
+        "points", "observations", "imports", "traverses", "levelingRuns", "qaIssues",
       ];
       const createdBy = (record as { createdBy?: string }).createdBy;
       const batchable =
