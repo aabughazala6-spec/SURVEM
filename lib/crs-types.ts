@@ -90,6 +90,16 @@ export interface CrsConversionResult {
 export interface CrsBatchFailure {
   /** Caller-supplied item code (point code), for the preview. */
   code: string;
+  /**
+   * Position in the caller's input array — the join key.
+   * Codes are display labels, never identity: corrupt stored
+   * data can carry duplicate exact codes, and joining a
+   * result back by code would misassign coordinates between
+   * those records (P-08 review M2).
+   */
+  index: number;
+  /** Caller-supplied record id, when the caller has one. */
+  id?: string;
   errorCode: CrsErrorCode;
   message: string;
 }
@@ -97,6 +107,10 @@ export interface CrsBatchFailure {
 /** One converted item of a batch conversion. */
 export interface CrsBatchSuccess {
   code: string;
+  /** Input position — the join key, never the code (M2). */
+  index: number;
+  /** Caller-supplied record id, when the caller has one. */
+  id?: string;
   coordinate: CrsCoordinate;
 }
 

@@ -316,4 +316,28 @@ describe("Export store — gates, archived, pagination (P-04, D-71/D-72)", () =>
     expect(state.exportPreview).toBeNull();
     expect(state.exportError).toBeNull();
   });
+
+  it("m2: hidden target clears on kind/format switch; in-flight preview cannot install on changed inputs", async () => {
+    const { project, dataset } = await seedExportDataset(testDb);
+    await selectWorkspace(store, project.id, dataset.id);
+    store.getState().setExportTargetCrs("EPSG:4326");
+    expect(store.getState().exportInputs.targetCrs).toBe("EPSG:4326");
+    store.getState().setExportKind("observations");
+    expect(store.getState().exportInputs.targetCrs).toBe("");
+    store.getState().setExportKind("points");
+    store.getState().setExportTargetCrs("EPSG:4326");
+    store.getState().setExportFormat("dxf");
+    expect(store.getState().exportInputs.targetCrs).toBe("");
+    // In-flight preview: change inputs before it lands.
+    store.getState().setExportFormat("csv");
+    const inFlight = store.getState().previewExportAction();
+    store.getState().setExportIncludeArchived(true);
+    await inFlight;
+    expect(store.getState().exportPreview).toBeNull();
+    expect(store.getState().exportWorking).toBe(false);
+    // A fresh preview on the current inputs installs normally.
+    await store.getState().previewExportAction();
+    expect(store.getState().exportPreview).not.toBeNull();
+    expect(store.getState().exportPreview?.parameters.includeArchived).toBe(true);
+  });
 });

@@ -43,8 +43,11 @@ export function normalizeHeaderName(name: string): string {
  */
 const HEADER_ALIASES: Record<string, readonly string[]> = {
   code: ["code", "point", "p", "name", "id", "no"],
-  easting: ["easting", "e", "x"],
-  northing: ["northing", "n", "y"],
+  // longitude/latitude bind the geographic axis headers a
+  // converted tabular export writes (PS-09 FR-10, P-08 m5);
+  // sigmaE_source_metres binds by its sigmae word.
+  easting: ["easting", "e", "x", "longitude", "lon"],
+  northing: ["northing", "n", "y", "latitude", "lat"],
   elevation: ["elevation", "elev", "z", "h", "height"],
   description: ["description", "desc", "note", "comment"],
   sigmaE: ["sigmae"],

@@ -154,7 +154,7 @@ test("UTM point reads converted and exports converted KML (AC-04/AC-06)", async 
     .click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(
-    /^E2E-CRS-UTM-points-v\d+\.kml$/,
+    /^E2E-CRS-UTM-points-v\d+-to-epsg4326\.kml$/,
   );
   const downloadPath = await download.path();
   if (downloadPath === null) {
@@ -175,7 +175,7 @@ test("UTM point reads converted and exports converted KML (AC-04/AC-06)", async 
   expect(content).toContain("<name>U1</name>");
   expect(content).toContain("<name>U2</name>");
 
-  const success = page.getByText(/Exported E2E-CRS-UTM-points-v\d+\.kml/);
+  const success = page.getByText(/Exported E2E-CRS-UTM-points-v\d+-to-epsg4326\.kml/);
   await expect(success).toBeVisible();
   const successText = (await success.textContent()) ?? "";
   const shortHashMatch = /SHA-256 ([0-9a-f]{12})…/.exec(successText);
@@ -191,7 +191,7 @@ test("UTM point reads converted and exports converted KML (AC-04/AC-06)", async 
   await expect(
     page.getByRole("cell", { name: "U1", exact: true }),
   ).toBeVisible();
-  await expect(page.getByText(/E2E-CRS-UTM-points-v\d+\.kml/)).toBeVisible();
+  await expect(page.getByText(/E2E-CRS-UTM-points-v\d+-to-epsg4326\.kml/)).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Generate and download export" }),
   ).toBeDisabled();

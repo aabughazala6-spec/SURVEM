@@ -111,17 +111,25 @@ export function pointCoordinate(
   point: { easting: number; northing: number },
   crs: CrsId,
 ): CrsCoordinate {
+  requireCrsId(crs);
   return crs === "EPSG:4326"
     ? { kind: "geographic", longitude: point.easting, latitude: point.northing }
     : { kind: "projected", easting: point.easting, northing: point.northing };
 }
 
-/** Resolve a CRS id string or refuse by name (FR-09, §5.6). */
-export function requireCrsId(id: string): CrsId {
-  if (!isCrsId(id)) {
+/**
+ * Resolve a CRS id or refuse by name (FR-09, §5.6). Accepts
+ * `unknown` because corrupt stored descriptors reach here at
+ * runtime despite the types: an unknown/corrupt CRS is a
+ * named `CrsError`, never a TypeError that the application
+ * layer would misreport as a storage failure (P-08 m3).
+ */
+export function requireCrsId(id: unknown): CrsId {
+  if (typeof id !== "string" || !isCrsId(id)) {
+    const shown = typeof id === "string" ? `"${id}"` : `(${typeof id})`;
     throw new CrsError(
       "unknown-crs",
-      `unknown CRS "${id}" — the catalog is EPSG:4326, EPSG:32636, EPSG:22992; no CRS is ever guessed from coordinate magnitude`,
+      `unknown or corrupt CRS ${shown} — the catalog is EPSG:4326, EPSG:32636, EPSG:22992; no CRS is ever guessed from coordinate magnitude`,
     );
   }
   return id;
@@ -139,10 +147,14 @@ function checkInput(
 ): [number, number] {
   const definition = CRS_DEFINITIONS[source];
   const expectedKind = definition.geographic ? "geographic" : "projected";
-  if (coordinate.kind !== expectedKind) {
+  if (
+    coordinate === null ||
+    typeof coordinate !== "object" ||
+    coordinate.kind !== expectedKind
+  ) {
     throw new CrsError(
       "coordinate-kind-mismatch",
-      `${source} takes ${expectedKind} coordinates (${definition.geographic ? "longitude/latitude" : "easting/northing"}), got ${coordinate.kind}`,
+      `${source} takes ${expectedKind} coordinates (${definition.geographic ? "longitude/latitude" : "easting/northing"}), got ${String(coordinate?.kind)}`,
     );
   }
   const [first, second] = axisValues(coordinate);
@@ -259,6 +271,8 @@ export function crsConversionContext(
   target: CrsId,
   computedAt: number = now(),
 ): CrsConversionContext {
+  requireCrsId(source);
+  requireCrsId(target);
   return {
     sourceCrs: source,
     targetCrs: target,
@@ -345,6 +359,8 @@ export function convertCoordinate(
   source: CrsId,
   target: CrsId,
 ): CrsConversionResult {
+  requireCrsId(source);
+  requireCrsId(target);
   return {
     coordinate: convertValue(coordinate, source, target, legsFor(source, target)),
     context: crsConversionContext(source, target),
@@ -358,22 +374,36 @@ export function convertCoordinate(
  * refuses whole, D-103). One context for the whole batch.
  */
 export function convertBatch(
-  items: readonly { code: string; coordinate: CrsCoordinate }[],
+  items: readonly {
+    code: string;
+    coordinate: CrsCoordinate;
+    id?: string;
+  }[],
   source: CrsId,
   target: CrsId,
 ): CrsBatchResult {
+  requireCrsId(source);
+  requireCrsId(target);
   const context = crsConversionContext(source, target);
   const legs = legsFor(source, target);
   const successes: CrsBatchResult["successes"] = [];
   const failures: CrsBatchResult["failures"] = [];
-  for (const item of items) {
+  for (let index = 0; index < items.length; index += 1) {
+    const item = items[index];
     try {
       const coordinate = convertValue(item.coordinate, source, target, legs);
-      successes.push({ code: item.code, coordinate });
+      successes.push({
+        code: item.code,
+        index,
+        ...(item.id !== undefined ? { id: item.id } : {}),
+        coordinate,
+      });
     } catch (caught) {
       if (caught instanceof CrsError) {
         failures.push({
           code: item.code,
+          index,
+          ...(item.id !== undefined ? { id: item.id } : {}),
           errorCode: caught.code,
           message: caught.message,
         });

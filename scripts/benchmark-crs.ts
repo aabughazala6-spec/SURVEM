@@ -1,52 +1,33 @@
 /**
  * Performance benchmark — SURVEM-PS-09 P-07 (AC-09 literal).
- *
  * Run with `npm run bench:crs` (vite-node; NOT part of
  * `npm test`), or as the eighth part of `npm run bench`.
+ * A 50k median at/over the bar exits nonzero (P-08 m4).
  *
- * AC-09's bars, exactly as written (§8, D-104), at 50,000
- * points with measurements at 1k/5k/10k/50k (Engineering
- * Truth §11): a complete batch conversion (ANY catalog pair)
- * under 2,000 ms median, and a complete converted export
- * (conversion + serialization + SHA-256 + record) under
- * 2,000 ms median. "Any pair" is measured literally: all six
- * directed pairs of the three-CRS catalog on the pure engine
- * (`convertBatch`, lib/crs-engine.ts) — including the Egypt
- * 1907 pairs, whose READOUT/batch conversion is allowed with
- * the permanent warning while converted EXPORT touching
- * EPSG:22992 stays blocked for every role until owner
- * ground-truth validation (D-99; not supplied, not fabricated
- * here). The converted-export bar therefore measures the two
- * eligible directions that can actually leave the system:
- * KML from a UTM dataset (EPSG:32636 → EPSG:4326, the D-68
- * amendment) and tabular CSV from a geographic dataset
- * (EPSG:4326 → EPSG:32636), through `generateExport` — the
- * exact call the panel makes — over a seeded Dexie dataset
- * (fake-indexeddb under Node, the PS-01/PS-02 bench harness):
- * scope/role gates, consistent snapshot read, assessment
- * (which itself batch-converts for the D-103 failure check),
- * serialization, UTF-8, SHA-256, and the export-record write
- * with its §4.3 conversion context. Browser download time is
- * not in the bar and is not measured; the real-browser check
- * is e2e/crs-smoke.spec.ts on a small fixture.
+ * AC-09's bars (§8, D-104) at 50,000 points, measured at
+ * 1k/5k/10k/50k: complete batch conversion (ANY catalog
+ * pair — all six directed pairs, Egypt 1907 readout pairs
+ * included) under 2,000 ms median, and complete converted
+ * export (conversion + serialization + SHA-256 + record)
+ * under 2,000 ms median. Converted EXPORT touching
+ * EPSG:22992 stays blocked until owner ground-truth
+ * validation (D-99; not supplied, not fabricated), so the
+ * export series are the two eligible directions: KML
+ * EPSG:32636→EPSG:4326 and CSV EPSG:4326→EPSG:32636,
+ * through `generateExport` over a seeded Dexie dataset
+ * (fake-indexeddb): gates, snapshot, assessment,
+ * serialization, UTF-8, SHA-256, record write. Browser
+ * download is not measured; e2e/crs-smoke.spec.ts is the
+ * real-browser check on a small fixture.
  *
- * Data shape: one geographic grid near Cairo (lon 30.2°E+,
- * lat 29.8°N+, ~10 m spacing, inside every validity range),
- * expressed in each CRS through the engine at seed time
- * (untimed), description + accuracy + elevation on every
- * exported point. Seeding bulkAdds shape-valid records
- * (PS-01 bench pattern) and is not timed.
- *
- * Every timed run asserts its result afterwards, outside the
- * timed interval — batch success/failure counts, context,
- * identical coordinate checksum across runs (D-105); export
- * record count, conversion context, file size, hash
- * recomputed over the returned bytes, Placemark/row counts,
- * first/last codes, identical hash across runs, and zero
- * dataset-version movement — so a fast wrong answer fails the
- * bench. 5 runs per size/series, interleaved + order-rotated
- * so VM noise is shared, median and range reported. Full
- * results in docs/PS-09-CRS-BENCHMARK.md.
+ * Data: geographic grid near Cairo inside every validity
+ * range, expressed in each CRS at seed time (untimed),
+ * description + accuracy + elevation on every point.
+ * Every timed run asserts its result outside the interval
+ * (counts, context, checksum/hash identity, zero version
+ * movement) — a fast wrong answer fails. 5 interleaved,
+ * order-rotated runs per size/series; median + range.
+ * Full results in docs/PS-09-CRS-BENCHMARK.md.
  */
 import "fake-indexeddb/auto";
 
@@ -313,7 +294,8 @@ async function assertGenerated(
   }
 }
 
-function report(label: string, size: number, runsMs: number[]): void {
+/** Returns the bar-failure label at 50k, or null (P-08 m4). */
+function report(label: string, size: number, runsMs: number[]): string | null {
   const med = median(runsMs);
   const range =
     `${Math.min(...runsMs).toFixed(2)}–${Math.max(...runsMs).toFixed(2)}`;
@@ -332,9 +314,10 @@ function report(label: string, size: number, runsMs: number[]): void {
       bar,
     ].join(" | "),
   );
+  return size === 50000 && med >= BAR_MS ? `${label} median ${med.toFixed(2)}ms` : null;
 }
 
-async function benchSize(total: number): Promise<void> {
+async function benchSize(total: number): Promise<string[]> {
   const itemsBySource = new Map<CrsId, { code: string; coordinate: CrsCoordinate }[]>();
   for (const crs of ["EPSG:4326", "EPSG:32636", "EPSG:22992"] as const) {
     itemsBySource.set(
@@ -442,12 +425,15 @@ async function benchSize(total: number): Promise<void> {
       }
     }
 
+    const barFailures: string[] = [];
     for (const [source, target] of PAIRS) {
       const label = `${source}->${target}`;
-      report(`batch ${label}`, total, batchRuns.get(label) ?? []);
+      const failure = report(`batch ${label}`, total, batchRuns.get(label) ?? []);
+      if (failure !== null) barFailures.push(failure);
     }
     for (const exportCase of EXPORT_CASES) {
-      report(exportCase.label, total, exportRuns.get(exportCase.label) ?? []);
+      const failure = report(exportCase.label, total, exportRuns.get(exportCase.label) ?? []);
+      if (failure !== null) barFailures.push(failure);
     }
 
     // Conversion/export never bump a dataset version (D-94), and
@@ -465,6 +451,7 @@ async function benchSize(total: number): Promise<void> {
         `${total}: ${records} export records, expected ${expectedRecords}`,
       );
     }
+    return barFailures;
   } finally {
     await db.delete();
   }
@@ -487,11 +474,17 @@ async function main(): Promise<void> {
     "Median of 5 interleaved runs, range reported. Bar: 50k < 2000 ms per series.",
   );
   console.log("");
+  const barFailures: string[] = [];
   for (const total of SIZES) {
-    await benchSize(total);
+    barFailures.push(...(await benchSize(total)));
     console.log("");
   }
-  console.log("done");
+  // A bar failure is a failing benchmark (P-08 m4): nonzero
+  // exit, never a printed FAIL beside a green process.
+  if (barFailures.length > 0) {
+    throw new Error(`AC-09 BAR FAIL: ${barFailures.join("; ")}`);
+  }
+  console.log("done — all AC-09 bars PASS");
 }
 
 main().catch((error: unknown) => {

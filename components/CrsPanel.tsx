@@ -45,7 +45,9 @@ function ContextLine({ context }: { context: CrsConversionContext }) {
     <p className="mt-1 text-xs text-neutral-400">
       {context.sourceCrs} → {context.targetCrs} • parameters{" "}
       {context.parameterSetVersion} • {context.validationStatus}
-      {context.identity ? " • same system — no conversion" : ""}
+      {context.identity
+        ? " • same system — no conversion, parameters not applied"
+        : ""}
       {context.datasetVersion !== undefined
         ? ` • dataset v${context.datasetVersion}`
         : ""}
@@ -85,8 +87,22 @@ export default function CrsPanel() {
   const convertManualAction = useSurvemStore((s) => s.convertManualAction);
 
   const datasetCrs = dataset?.crs ?? null;
+  // Identity Egypt→Egypt applies no parameters (P-08 m6):
+  // the permanent unvalidated warning belongs to an actual
+  // conversion touching Egypt 1907, not to same-system
+  // readout, which the D-99 block also does not touch.
   const touchesEgypt =
-    datasetCrs?.id === "EPSG:22992" || crsTarget === "EPSG:22992";
+    datasetCrs !== null &&
+    datasetCrs.id !== crsTarget &&
+    (datasetCrs.id === "EPSG:22992" || crsTarget === "EPSG:22992");
+  // Stale readout (P-08 m1): selection/version moved since
+  // the conversion — marked, never shown as current (§6.4).
+  const readoutStale =
+    crsReadout !== null &&
+    (crsReadout.pointId !== selectedPointId ||
+      (dataset !== null &&
+        crsReadout.context.datasetVersion !== undefined &&
+        dataset.version > crsReadout.context.datasetVersion));
 
   return (
     <section aria-label="CRS conversion">
@@ -98,7 +114,7 @@ export default function CrsPanel() {
           : `${crsLabel(datasetCrs)}`}{" "}
         • parameters {CRS_PARAMETER_SET_VERSION}
       </p>
-      {touchesEgypt && datasetCrs !== null && (
+      {touchesEgypt && (
         <WarningLine warning={EGYPT_1907_UNVALIDATED_WARNING} />
       )}
 
@@ -149,7 +165,15 @@ export default function CrsPanel() {
         <div className="mt-4 rounded border border-neutral-800 p-3 text-sm">
           <p className="font-medium">
             Point {crsReadout.code} — converted readout
+            {readoutStale ? " (stale)" : ""}
           </p>
+          {readoutStale && (
+            <p role="note" className="mt-1 text-amber-300">
+              Stale readout — the point, selection, or dataset
+              changed since this conversion; convert again for
+              current values.
+            </p>
+          )}
           <p className="mt-1 text-neutral-400">
             Original ({crsReadout.context.sourceCrs}):{" "}
             {axisLines(crsReadout.original, crsReadout.context.sourceUnits).join(" • ")}

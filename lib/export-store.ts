@@ -114,11 +114,23 @@ export function createExportState(
   return {
     ...initialExportData(),
 
-    setExportFormat: (format) => patchInputs({ format }),
+    setExportFormat: (format) =>
+      // DXF hides the target-CRS selector: clear the choice
+      // with the switch so it cannot become a hidden trap
+      // refusing every later preview (PS-09 P-08 m2).
+      patchInputs(
+        format === "dxf" ? { format, targetCrs: "" } : { format },
+      ),
     setExportKind: (kind) =>
       // A source run of the old kind means nothing to the new
-      // one; the choice resets to "every run" (D-66).
-      patchInputs({ kind, runId: "" }),
+      // one; the choice resets to "every run" (D-66). A
+      // non-points kind likewise hides the target selector,
+      // so the target clears with the switch (m2).
+      patchInputs(
+        kind === "points"
+          ? { kind, runId: "" }
+          : { kind, runId: "", targetCrs: "" },
+      ),
     setExportIncludeArchived: (includeArchived) =>
       patchInputs({ includeArchived }),
     setExportRunId: (runId) => patchInputs({ runId }),
@@ -361,6 +373,7 @@ export function createExportState(
       }
       if (!claim("preview", context)) return; // double call (m5)
       try {
+        const inputsAtStart = JSON.stringify(get().exportInputs);
         const parameters = buildExportParameters(get().exportInputs);
         if (!parameters.ok) {
           set({ exportError: parameters.errors.join("; ") });
@@ -375,6 +388,13 @@ export function createExportState(
           get().actingUserId,
         );
         if (!isCurrent(context)) return; // stale context (m6)
+        if (JSON.stringify(get().exportInputs) !== inputsAtStart) {
+          // Inputs changed mid-flight (P-08 m2): this preview
+          // describes choices no longer on screen — never
+          // install it against the changed form.
+          set({ exportWorking: false, exportPreview: null });
+          return;
+        }
         if (!result.ok) {
           // Named data-layer error (role gate / AC-07), surfaced
           // verbatim. Eligibility problems arrive inside the

@@ -28,7 +28,7 @@ import {
   isConvertedExportBlocked,
 } from "./crs-definitions";
 import { convertBatch, pointCoordinate } from "./crs-engine";
-import type { CrsCoordinate, CrsId } from "./crs-types";
+import { isCrsId, type CrsCoordinate, type CrsId } from "./crs-types";
 import type {
   ExportConversionContext,
   ExportParameters,
@@ -43,7 +43,12 @@ export type ExportConversionResolution =
   | { kind: "identity"; crs: CrsId }
   | { kind: "converted"; context: ExportConversionContext }
   | { kind: "blocked"; sourceCrs: CrsId; targetCrs: CrsId }
-  | { kind: "undeclared-source"; targetCrs: CrsId };
+  | { kind: "undeclared-source"; targetCrs: CrsId }
+  // Unknown/corrupt CRS (P-08 m3): a named refusal in the
+  // assessment, never a TypeError or a storage-failure
+  // misreport. `sourceCrs` is display text only.
+  | { kind: "unknown-source"; sourceCrs: string; targetCrs: CrsId }
+  | { kind: "unknown-target"; targetCrs: string };
 
 /** Named block message (FR-05) — shown in preview and refusal. */
 export const EXPORT_CONVERSION_BLOCKED_MESSAGE =
@@ -62,10 +67,27 @@ export function resolveExportConversion(
 ): ExportConversionResolution {
   const target = parameters.targetCrs;
   if (target === undefined) return { kind: "none" };
+  if (!isCrsId(target)) {
+    return { kind: "unknown-target", targetCrs: String(target) };
+  }
   if (snapshot.crs === null) {
     return { kind: "undeclared-source", targetCrs: target };
   }
-  const source = snapshot.crs.id as CrsId;
+  // The descriptor is typed, but corrupt stored records reach
+  // here at runtime: extract the id defensively (m3).
+  const descriptor: unknown = snapshot.crs;
+  const rawId =
+    descriptor !== null && typeof descriptor === "object"
+      ? (descriptor as { id?: unknown }).id
+      : undefined;
+  if (typeof rawId !== "string" || !isCrsId(rawId)) {
+    return {
+      kind: "unknown-source",
+      sourceCrs: typeof rawId === "string" ? rawId : "(corrupt descriptor)",
+      targetCrs: target,
+    };
+  }
+  const source: CrsId = rawId;
   if (source === target) return { kind: "identity", crs: target };
   if (isConvertedExportBlocked(source, target)) {
     return { kind: "blocked", sourceCrs: source, targetCrs: target };
@@ -97,7 +119,7 @@ export function effectiveExportUnits(
 ): "metres" | "degrees" {
   if (parameters.format === "kml") return "degrees";
   const target = parameters.targetCrs;
-  if (target !== undefined && snapshot.crs !== null) {
+  if (target !== undefined && isCrsId(target) && snapshot.crs !== null) {
     return CRS_DEFINITIONS[target].units;
   }
   return "metres";
@@ -106,6 +128,8 @@ export function effectiveExportUnits(
 /** One point with its converted coordinate (original untouched). */
 export interface ConvertedExportPoint {
   point: SurveyPoint;
+  /** Position in the selected-points array — the join key (M2). */
+  index: number;
   coordinate: CrsCoordinate;
 }
 
@@ -128,18 +152,20 @@ export function convertExportPoints(
   const batch = convertBatch(
     points.map((point) => ({
       code: point.code,
+      id: point.id,
       coordinate: pointCoordinate(point, context.sourceCrs),
     })),
     context.sourceCrs,
     context.targetCrs,
   );
-  const byCode = new Map(points.map((point) => [point.code, point]));
+  // Join by input index, never by code (P-08 M2): corrupt
+  // duplicate exact codes keep their own coordinates.
   return {
     converted: batch.successes.flatMap((success) => {
-      const point = byCode.get(success.code);
+      const point = points[success.index];
       return point === undefined
         ? []
-        : [{ point, coordinate: success.coordinate }];
+        : [{ point, index: success.index, coordinate: success.coordinate }];
     }),
     failures: batch.failures.map((failure) => ({
       code: failure.code,
@@ -217,11 +243,22 @@ export function conversionHeaderLine(
   context: ExportConversionContext,
 ): string {
   const units = CRS_DEFINITIONS[context.targetCrs].units;
+  // Axis names follow the target kind (FR-10, P-08 m5):
+  // longitude/latitude for a geographic target, never
+  // easting/northing labels on degree values. Sigmas are
+  // declared honestly: as recorded in the source CRS, in
+  // metres, NOT transformed — a converted file must not
+  // imply degree sigmas or target-axis sigmas it never
+  // computed.
+  const axes =
+    units === "degrees" ? "longitude,latitude" : "easting,northing";
   return (
     `converted export: sourceCrs=${context.sourceCrs}; ` +
-    `targetCrs=${context.targetCrs}; units=${units}; ` +
+    `targetCrs=${context.targetCrs}; units=${units}; axes=${axes}; ` +
     `parameterSetVersion=${context.parameterSetVersion}; ` +
     `validationStatus=${context.validationStatus}; ` +
+    `sigmaE/sigmaN/sigmaH as recorded in source CRS ` +
+    `(${context.sourceCrs}), metres, not transformed; ` +
     `elevation as recorded in metres, not converted`
   );
 }

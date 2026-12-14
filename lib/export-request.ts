@@ -96,7 +96,15 @@ export function buildExportParameters(
       ...(inputs.runId.length > 0 ? { runId: inputs.runId } : {}),
       includeLabels: inputs.includeLabels,
       labelHeightM,
-      ...(isCrsId(inputs.targetCrs)
+      // The target selector only exists for points + non-DXF
+      // (P-08 m2): a value left over from before a kind/format
+      // switch is hidden state and normalizes away here too,
+      // exactly like the DXF label height above. An explicit
+      // target reaching the data layer for DXF/non-points is
+      // still a named invalid combination there.
+      ...(inputs.kind === "points" &&
+      inputs.format !== "dxf" &&
+      isCrsId(inputs.targetCrs)
         ? { targetCrs: inputs.targetCrs as CrsId }
         : {}),
     },

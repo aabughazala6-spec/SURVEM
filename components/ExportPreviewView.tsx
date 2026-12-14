@@ -51,7 +51,12 @@ export default function ExportPreviewView({
       )}
       {preview.conversionIdentity && (
         <p className="mt-1 text-neutral-300">
-          Target CRS is the dataset CRS — same system, no conversion.
+          Target CRS is the dataset CRS — same system, no conversion
+          and no parameters applied; the file carries stored
+          coordinates.
+          {preview.crs === "EPSG:22992"
+            ? " Identity is not a converted export, so the Egypt 1907 ground-truth block (D-99) does not apply."
+            : ""}
         </p>
       )}
       {assessment.warnings.map((warning) => (

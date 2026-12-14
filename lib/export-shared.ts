@@ -15,9 +15,9 @@ import type { Observation, SurveyPoint } from "./types";
 import type { TraverseRun } from "./traverse-types";
 import { QA_CHECK_IDS, type QaIssue, type QaRun } from "./qa-types";
 import {
-  byCodeThenId,
   byNameThenId,
   compareText,
+  hasLoneSurrogate,
   stableStringify,
 } from "./export-format";
 import { isCrsId } from "./crs-types";
@@ -57,9 +57,25 @@ export function selectExportRecords(
 ): ExportSelection {
   switch (parameters.kind) {
     case "points": {
+      // Decorate-sort-undecorate (P-08 m4): each code is
+      // lower-cased once instead of on every comparison.
+      // Ordering is exactly byCodeThenId's — case-insensitive
+      // code, then id — so the bytes are unchanged.
       const points = snapshot.points
         .filter((p) => parameters.includeArchived || p.status === "active")
-        .sort(byCodeThenId);
+        .map((point) => ({ point, key: point.code.toLowerCase() }))
+        .sort((a, b) =>
+          a.key < b.key
+            ? -1
+            : a.key > b.key
+              ? 1
+              : a.point.id < b.point.id
+                ? -1
+                : a.point.id > b.point.id
+                  ? 1
+                  : 0,
+        )
+        .map((entry) => entry.point);
       return { kind: "points", points };
     }
     case "observations": {
@@ -382,4 +398,48 @@ export function contentBoundTextCells(
       return cells;
     }
   }
+}
+
+/**
+ * Count of content-bound cells carrying a lone surrogate,
+ * without materializing the cell array (P-08 m4: at 50,000
+ * KML points the array was ~150,000 strings built only to be
+ * scanned and discarded). Counts exactly the cells
+ * `contentBoundTextCells` would return.
+ */
+export function countLoneSurrogateCells(
+  snapshot: ExportSnapshot,
+  selection: ExportSelection,
+  parameters: ExportParameters,
+): number {
+  if (selection.kind !== "points") {
+    return contentBoundTextCells(snapshot, selection, parameters).filter(
+      hasLoneSurrogate,
+    ).length;
+  }
+  let count = 0;
+  const scan = (value: string | undefined | null): void => {
+    if (value !== undefined && value !== null && hasLoneSurrogate(value)) {
+      count += 1;
+    }
+  };
+  if (parameters.format === "dxf") scan(snapshot.datasetName);
+  for (const point of selection.points) {
+    scan(point.code);
+    if (
+      parameters.format === "csv" ||
+      parameters.format === "txt" ||
+      parameters.format === "kml"
+    ) {
+      scan(point.description);
+      scan(point.accuracy?.fix);
+    }
+    if (parameters.format === "csv" || parameters.format === "txt") {
+      scan(point.heightKind);
+      scan(point.origin);
+      scan(point.status);
+      scan(parameters.targetCrs ?? snapshot.crs?.id);
+    }
+  }
+  return count;
 }

@@ -2,7 +2,11 @@
  * Deterministic export file name — SURVEM-PS-07 (D-76, P-07 m8).
  *
  * Split out of `lib/export-runs.ts` by the 500-line rule.
- * `<dataset-slug>-<kind>-v<datasetVersion>.<ext>`: no timestamp,
+ * `<dataset-slug>-<kind>-v<datasetVersion>[-to-epsgNNNN].<ext>`:
+ * an explicit target CRS is named in the file name (PS-09
+ * P-08 M1) so a converted file never collides with the
+ * unconverted export of the same dataset version, and two
+ * targets never collide with each other. No timestamp,
  * no randomness (D-73), capped at 200 UTF-8 bytes so a long
  * dataset name cannot produce a file name the recipient's
  * filesystem refuses.
@@ -45,7 +49,8 @@ function slugHash(slug: string): string {
 }
 
 /**
- * `<dataset-slug>-<kind>-v<datasetVersion>.<ext>` (D-76), capped
+ * `<dataset-slug>-<kind>-v<datasetVersion>[-to-epsgNNNN].<ext>`
+ * (D-76, target suffix PS-09 P-08 M1), capped
  * at 200 UTF-8 bytes (P-07 m8): dataset names have no length cap
  * and a long Arabic name otherwise crosses the common 255-byte
  * filesystem limit at the recipient's save. Truncation cuts the
@@ -60,7 +65,12 @@ export function exportFileName(
   datasetVersion: number,
 ): string {
   const slug = exportDatasetSlug(datasetName);
-  const suffix = `-${parameters.kind}-v${datasetVersion}.${parameters.format}`;
+  const target =
+    parameters.targetCrs === undefined
+      ? ""
+      : `-to-${parameters.targetCrs.toLowerCase().replace(":", "")}`;
+  const suffix =
+    `-${parameters.kind}-v${datasetVersion}${target}.${parameters.format}`;
   const maxBytes = 200;
   if (utf8Length(slug) + utf8Length(suffix) <= maxBytes) {
     return `${slug}${suffix}`;

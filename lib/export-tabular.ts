@@ -8,7 +8,9 @@
  * column sets; XYZ is the minimal points-only field form. UTF-8
  * BOM leads CSV/TXT so Excel reads Arabic correctly and the PS-03
  * import parser (which strips BOM) re-imports the file (AC-06);
- * XYZ has no BOM and no header. CRLF line endings everywhere.
+ * XYZ has no BOM and no header — except a converted XYZ,
+ * whose leading `#` context line the import parser skips
+ * (PS-09 P-08 M1). CRLF line endings everywhere.
  */
 import type { Observation, SurveyPoint } from "./types";
 import type { TraverseRun } from "./traverse-types";
@@ -291,20 +293,31 @@ function tableFor(
           parameters,
           conversion.context,
         );
-        const axesByCode = new Map(
-          batch.converted.map((entry) => [
-            entry.point.code,
-            formatConvertedAxes(entry.coordinate, conversion.context.targetCrs),
-          ]),
-        );
+        // Join by input index, never by code (P-08 M2).
+        const axesByIndex: Array<[string, string] | undefined> = [];
+        for (const entry of batch.converted) {
+          axesByIndex[entry.index] = formatConvertedAxes(
+            entry.coordinate,
+            conversion.context.targetCrs,
+          );
+        }
+        // Axis/sigma headers follow the target (FR-10, m5):
+        // longitude/latitude on degree values, and sigmas
+        // renamed to declare they are source-CRS metres, not
+        // transformed. Import detection binds both forms.
+        const geographic = conversion.context.targetCrs === "EPSG:4326";
+        const header = EXPORT_POINT_COLUMNS.map((column) => {
+          if (geographic && column === "easting") return "longitude";
+          if (geographic && column === "northing") return "latitude";
+          if (column === "sigmaE") return "sigmaE_source_metres";
+          if (column === "sigmaN") return "sigmaN_source_metres";
+          if (column === "sigmaH") return "sigmaH_source_metres";
+          return column;
+        });
         return {
-          header: [...EXPORT_POINT_COLUMNS],
-          rows: selection.points.map((point) =>
-            pointRow(
-              point,
-              conversion.context.targetCrs,
-              axesByCode.get(point.code),
-            ),
+          header,
+          rows: selection.points.map((point, index) =>
+            pointRow(point, conversion.context.targetCrs, axesByIndex[index]),
           ),
         };
       }
@@ -356,39 +369,43 @@ export function serializeTabularExport(
   const conversion = resolveExportConversion(snapshot, parameters);
   let content: string;
   if (parameters.format === "xyz") {
-    // Points only, no header, no BOM (§5.2); elevation presence and
-    // whitespace-free codes were proven by the assessment. XYZ
-    // has no header to carry conversion context (§4.3) — the
-    // stored export record carries it; coordinates convert at
-    // declared precision.
+    // Points only, no BOM (§5.2); elevation presence and
+    // whitespace-free codes were proven by the assessment. An
+    // unconverted XYZ stays headerless exactly as PS-07. A
+    // converted XYZ carries one leading `#` context line
+    // (PS-09 §4.3, P-08 M1): invariant 8 — the recipient
+    // knows the file was converted, from where to where,
+    // under which parameters, without returning to the
+    // system. The PS-03 import parser skips leading `#`
+    // lines, so the file still re-imports.
     const points = selection.kind === "points" ? selection.points : [];
-    const axesByCode =
-      conversion.kind === "converted"
-        ? new Map(
-            convertExportSnapshotPoints(
-              snapshot,
-              points,
-              parameters,
-              conversion.context,
-            ).converted.map(
-              (entry) => [
-                entry.point.code,
-                formatConvertedAxes(
-                  entry.coordinate,
-                  conversion.context.targetCrs,
-                ),
-              ],
-            ),
-          )
-        : null;
-    content = points
-      .map((point) => {
-        const axes = axesByCode?.get(point.code);
+    const axesByIndex: Array<[string, string] | undefined> = [];
+    if (conversion.kind === "converted") {
+      for (const entry of convertExportSnapshotPoints(
+        snapshot,
+        points,
+        parameters,
+        conversion.context,
+      ).converted) {
+        axesByIndex[entry.index] = formatConvertedAxes(
+          entry.coordinate,
+          conversion.context.targetCrs,
+        );
+      }
+    }
+    const rows = points
+      .map((point, index) => {
+        const axes = axesByIndex[index];
         const first = axes?.[0] ?? formatExportNumber(point.easting);
         const second = axes?.[1] ?? formatExportNumber(point.northing);
         return `${point.code} ${first} ${second} ${formatExportNumber(point.elevation ?? 0)}${CRLF}`;
       })
       .join("");
+    content =
+      conversion.kind === "converted"
+        ? `# SURVEM ${conversionHeaderLine(conversion.context)}; ` +
+          `row format: code ${conversion.context.targetCrs === "EPSG:4326" ? "longitude latitude" : "easting northing"} elevation(metres)${CRLF}${rows}`
+        : rows;
   } else {
     const delimiter = parameters.format === "csv" ? "," : "\t";
     const { header, rows } = tableFor(snapshot, selection, parameters);

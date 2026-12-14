@@ -161,4 +161,29 @@ describe("CRS panel (PS-09 P-05)", () => {
       ),
     ).toBeTruthy();
   });
+
+  it("m6: identity Egypt target shows no unvalidated warning, parameters not applied", async () => {
+    useSurvemStore.getState().setActingUserId("local-user");
+    const project = await makeProject(db, "Legacy Identity");
+    const dataset = await makeDataset(db, project.id, "Egypt B", "field", TEST_CRS);
+    const point = await makePoint(db, project.id, dataset.id, "E1");
+    const store = useSurvemStore.getState();
+    await store.loadProjects();
+    await store.selectProject(project.id);
+    await store.selectDataset(dataset.id);
+    renderWorkspace(project.id, dataset.id);
+    await screen.findByText("CRS conversion");
+    // Default target EPSG:4326 is a real Egypt conversion: warn.
+    expect(screen.getAllByText(/not ground-truth validated/).length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Convert to CRS"), {
+      target: { value: "EPSG:22992" },
+    });
+    await waitFor(() => {
+      expect(screen.queryByText(/not ground-truth validated/)).toBeNull();
+    });
+    await useSurvemStore.getState().selectPoint(point.id);
+    fireEvent.click(screen.getByText("Convert selected point"));
+    await screen.findByText(/same system — no conversion, parameters not applied/);
+    expect(screen.queryByText(/not ground-truth validated/)).toBeNull();
+  });
 });

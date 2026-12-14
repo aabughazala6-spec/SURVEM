@@ -59,6 +59,9 @@ export function createCrsState(
         });
         return;
       }
+      const datasetVersionAtStart = get().datasets.find(
+        (entry) => entry.id === activeDatasetId,
+      )?.version;
       set({ crsWorking: true, crsError: null });
       const result = await convertDatasetPoint(
         activeProjectId,
@@ -85,6 +88,29 @@ export function createCrsState(
           crsWorking: false,
           crsReadout: null,
           crsError: result.errors.join("; "),
+        });
+        return;
+      }
+      // Data moved during the conversion (P-08 m1): the
+      // dataset version on screen changed while converting
+      // and is newer than the snapshot converted — refuse to
+      // install it as current. (A merely stale dataset list
+      // older than the readout is not staleness.)
+      const datasetNow = current.datasets.find(
+        (entry) => entry.id === activeDatasetId,
+      );
+      if (
+        datasetNow !== undefined &&
+        datasetVersionAtStart !== undefined &&
+        datasetNow.version !== datasetVersionAtStart &&
+        result.value.context.datasetVersion !== undefined &&
+        datasetNow.version > result.value.context.datasetVersion
+      ) {
+        set({
+          crsWorking: false,
+          crsReadout: null,
+          crsError:
+            "the dataset changed during conversion — convert again for current values",
         });
         return;
       }

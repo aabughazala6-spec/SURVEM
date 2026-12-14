@@ -52,69 +52,115 @@ function conversionDataPrefix(
   ].join("");
 }
 
-function placemark(
-  point: SurveyPoint,
-  convertedAxes?: [string, string],
-  conversionPrefix = "",
-): string {
-  const lines: string[] = ["<Placemark>"];
-  lines.push(`<name>${xmlEscape(point.code)}</name>`);
-  if ((point.description ?? "") !== "") {
-    lines.push(`<description>${xmlEscape(point.description ?? "")}</description>`);
-  }
-  const data: string[] = conversionPrefix === "" ? [] : [conversionPrefix];
-  data.push(
-    dataEntry("origin", point.origin),
-    dataEntry("status", point.status),
-    dataEntry("heightKind", point.heightKind),
-  );
+/**
+ * Run-length caches (P-08 m4): consecutive points usually
+ * share origin/status/heightKind/sigma/fix, description,
+ * and often elevation; the escaped/formatted forms for the
+ * previous point are reused when the fields match exactly.
+ * No key strings are built. Byte-identical output — same
+ * entries, same order, same escaping.
+ */
+interface PlacemarkCache {
+  suffixKey: string;
+  suffix: string;
+  description: string;
+  escapedDescription: string;
+  elevation: number | null;
+  elevationText: string;
+}
+
+function newPlacemarkCache(): PlacemarkCache {
+  return {
+    suffixKey: "",
+    suffix: "",
+    description: "\u0000",
+    escapedDescription: "",
+    elevation: null,
+    elevationText: "",
+  };
+}
+
+function dataSuffix(point: SurveyPoint, cache: PlacemarkCache): string {
   const accuracy = point.accuracy;
+  const key =
+    `${point.origin}|${point.status}|${point.heightKind}|` +
+    `${accuracy?.sigmaE ?? ""}|${accuracy?.sigmaN ?? ""}|` +
+    `${accuracy?.sigmaH ?? ""}|${accuracy?.fix ?? ""}`;
+  if (key === cache.suffixKey && cache.suffix !== "") return cache.suffix;
+  let suffix =
+    dataEntry("origin", point.origin) +
+    dataEntry("status", point.status) +
+    dataEntry("heightKind", point.heightKind);
   if (accuracy?.sigmaE !== undefined) {
-    data.push(dataEntry("sigmaE", formatExportNumber(accuracy.sigmaE)));
+    suffix += dataEntry("sigmaE", formatExportNumber(accuracy.sigmaE));
   }
   if (accuracy?.sigmaN !== undefined) {
-    data.push(dataEntry("sigmaN", formatExportNumber(accuracy.sigmaN)));
+    suffix += dataEntry("sigmaN", formatExportNumber(accuracy.sigmaN));
   }
   if (accuracy?.sigmaH !== undefined) {
-    data.push(dataEntry("sigmaH", formatExportNumber(accuracy.sigmaH)));
+    suffix += dataEntry("sigmaH", formatExportNumber(accuracy.sigmaH));
   }
   if ((accuracy?.fix ?? "") !== "") {
-    data.push(dataEntry("fix", accuracy?.fix ?? ""));
+    suffix += dataEntry("fix", accuracy?.fix ?? "");
   }
-  lines.push(`<ExtendedData>${data.join("")}</ExtendedData>`);
+  cache.suffixKey = key;
+  cache.suffix = suffix;
+  return suffix;
+}
+
+function elevationText(elevation: number, cache: PlacemarkCache): string {
+  if (elevation !== cache.elevation) {
+    cache.elevation = elevation;
+    cache.elevationText = formatExportNumber(elevation);
+  }
+  return cache.elevationText;
+}
+
+function placemark(
+  point: SurveyPoint,
+  convertedAxes: [string, string] | undefined,
+  conversionPrefix: string,
+  cache: PlacemarkCache,
+): string {
+  // String concatenation, not per-point arrays (m4): at
+  // 50,000 Placemarks the array joins were measurable GC
+  // debt. The emitted bytes are exactly the previous ones.
+  let out = `<Placemark>${LF}<name>${xmlEscape(point.code)}</name>`;
+  const description = point.description ?? "";
+  if (description !== "") {
+    if (description !== cache.description) {
+      cache.description = description;
+      cache.escapedDescription = xmlEscape(description);
+    }
+    out += `${LF}<description>${cache.escapedDescription}</description>`;
+  }
+  out += `${LF}<ExtendedData>${conversionPrefix}${dataSuffix(point, cache)}</ExtendedData>`;
   // easting = longitude, northing = latitude on EPSG:4326 (§4.5);
   // KML coordinate order is longitude,latitude[,altitude] —
   // converted coordinates arrive already in that axis order at
   // declared 8-decimal precision (PS-09 §5.3).
   const lon = convertedAxes?.[0] ?? formatExportNumber(point.easting);
   const lat = convertedAxes?.[1] ?? formatExportNumber(point.northing);
-  if (point.elevation === null) {
-    lines.push(
-      `<Point><altitudeMode>clampToGround</altitudeMode><coordinates>${lon},${lat}</coordinates></Point>`,
-    );
-  } else {
-    lines.push(
-      `<Point><altitudeMode>absolute</altitudeMode><coordinates>${lon},${lat},${formatExportNumber(point.elevation)}</coordinates></Point>`,
-    );
-  }
-  lines.push("</Placemark>");
-  return lines.join(LF);
+  out +=
+    point.elevation === null
+      ? `${LF}<Point><altitudeMode>clampToGround</altitudeMode><coordinates>${lon},${lat}</coordinates></Point>`
+      : `${LF}<Point><altitudeMode>absolute</altitudeMode><coordinates>${lon},${lat},${elevationText(point.elevation, cache)}</coordinates></Point>`;
+  return `${out}${LF}</Placemark>`;
 }
 
 function folder(
   name: string,
-  points: SurveyPoint[],
-  axesByCode: Map<string, [string, string]> | null,
-  conversionPrefix = "",
+  entries: Array<{ point: SurveyPoint; index: number }>,
+  axesByIndex: Array<[string, string] | undefined>,
+  conversionPrefix: string,
+  cache: PlacemarkCache,
 ): string {
-  return [
-    "<Folder>",
-    `<name>${name}</name>`,
-    ...points.map((point) =>
-      placemark(point, axesByCode?.get(point.code), conversionPrefix),
-    ),
-    "</Folder>",
-  ].join(LF);
+  let out = `<Folder>${LF}<name>${name}</name>`;
+  for (const entry of entries) {
+    // Join by input index, never by code (P-08 M2).
+    out += `${LF}${placemark(entry.point, axesByIndex[entry.index], conversionPrefix, cache)}`;
+  }
+  return `${out}${LF}</Folder>`;
 }
 
 /**
@@ -133,28 +179,25 @@ export function serializeKmlExport(
   }
   const { assessment, selection } = requireExportable(snapshot, parameters);
   const points = selection.kind === "points" ? selection.points : [];
-  const active = points.filter((p) => p.status === "active");
-  const archived = points.filter((p) => p.status === "archived");
+  const indexed = points.map((point, index) => ({ point, index }));
+  const active = indexed.filter((e) => e.point.status === "active");
+  const archived = indexed.filter((e) => e.point.status === "archived");
   const conversion = resolveExportConversion(snapshot, parameters);
-  const axesByCode =
-    conversion.kind === "converted"
-      ? new Map(
-          convertExportSnapshotPoints(
-            snapshot,
-            points,
-            parameters,
-            conversion.context,
-          ).converted.map(
-            (entry) => [
-              entry.point.code,
-              formatConvertedAxes(
-                entry.coordinate,
-                conversion.context.targetCrs,
-              ),
-            ],
-          ),
-        )
-      : null;
+  const axesByIndex: Array<[string, string] | undefined> = [];
+  if (conversion.kind === "converted") {
+    for (const entry of convertExportSnapshotPoints(
+      snapshot,
+      points,
+      parameters,
+      conversion.context,
+    ).converted) {
+      axesByIndex[entry.index] = formatConvertedAxes(
+        entry.coordinate,
+        conversion.context.targetCrs,
+      );
+    }
+  }
+  const cache = newPlacemarkCache();
   const conversionPrefix =
     conversion.kind === "converted"
       ? conversionDataPrefix(conversion.context)
@@ -172,11 +215,11 @@ export function serializeKmlExport(
     "<Document>",
     `<name>${xmlEscape(snapshot.datasetName)}</name>`,
     `<description>${xmlEscape(context)}</description>`,
-    folder("Active", active, axesByCode, conversionPrefix),
+    folder("Active", active, axesByIndex, conversionPrefix, cache),
   ];
   if (parameters.includeArchived) {
     lines.push(
-      folder("Archived", archived, axesByCode, conversionPrefix),
+      folder("Archived", archived, axesByIndex, conversionPrefix, cache),
     );
   }
   lines.push("</Document>", "</kml>");

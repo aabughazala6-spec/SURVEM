@@ -1,25 +1,21 @@
 /**
  * Export assessment — SURVEM-PS-07 P-02 (§5.6, D-68/D-75/D-77).
- *
- * Eligibility, representability, declared warnings, and exact
- * counts for one snapshot + parameters, without generating
- * anything: the pure half of `previewExport` (P-03 adds scope/role
- * gating). `requireExportable` is the writer gate — first problem
- * thrown as a named `ExportError`, whole generation refused
- * (FR-10). Selection and parameter validation live in
- * `lib/export-shared.ts`.
+ * Eligibility, representability, warnings, exact counts for one
+ * snapshot + parameters, without generating anything: the pure
+ * half of `previewExport`. `requireExportable` is the writer
+ * gate — first problem thrown as a named `ExportError`.
  */
 import type { SurveyPoint } from "./types";
 import {
   dxfEscape,
   hasControlChars,
   hasInvalidXmlChars,
-  hasLoneSurrogate,
   isFormulaLikeText,
   isValidTimestamp,
 } from "./export-format";
 import {
   contentBoundTextCells,
+  countLoneSurrogateCells,
   normalizeExportParameters,
   selectExportRecords,
   selectionArchivedCount,
@@ -41,9 +37,7 @@ import {
   type ExportWarning,
 } from "./export-types";
 
-// ---------------------------------------------------------------------------
 // Assessment (§5.6, D-68/D-75/D-77): eligibility, representability, warnings
-// ---------------------------------------------------------------------------
 
 function eligibilityProblems(
   snapshot: ExportSnapshot,
@@ -60,6 +54,14 @@ function eligibilityProblems(
       code: "export-conversion-blocked",
       message: EXPORT_CONVERSION_BLOCKED_MESSAGE,
     });
+    return problems;
+  }
+  if (conversion.kind === "unknown-source") {
+    problems.push({ code: "export-crs-ineligible", message: `converted export to ${conversion.targetCrs} refused: the dataset CRS "${conversion.sourceCrs}" is unknown or corrupt — the catalog is EPSG:4326, EPSG:32636, EPSG:22992 and no CRS is guessed from coordinate magnitude` });
+    return problems;
+  }
+  if (conversion.kind === "unknown-target") {
+    problems.push({ code: "invalid-export-parameter", message: `unknown target CRS "${conversion.targetCrs}" — the catalog is EPSG:4326, EPSG:32636, EPSG:22992` });
     return problems;
   }
   if (conversion.kind === "undeclared-source") {
@@ -218,9 +220,7 @@ function textProblems(
       count: 1,
     });
   }
-  const lone = contentBoundTextCells(snapshot, selection, parameters).filter(
-    hasLoneSurrogate,
-  ).length;
+  const lone = countLoneSurrogateCells(snapshot, selection, parameters);
   if (lone > 0) {
     problems.push({
       code: "export-unrepresentable",
@@ -364,7 +364,13 @@ function exportWarnings(
   if (conversion.kind === "identity") {
     warnings.push({
       code: "conversion-identity",
-      message: `target CRS ${conversion.crs} is the dataset CRS — same system, no conversion; the file carries stored coordinates`,
+      message:
+        `target CRS ${conversion.crs} is the dataset CRS — same system, ` +
+        `no conversion and no parameters applied; the file carries ` +
+        `stored coordinates` +
+        (conversion.crs === "EPSG:22992"
+          ? "; identity is not a converted export, so the Egypt 1907 ground-truth block (D-99) does not apply"
+          : ""),
     });
   }
   if (parameters.format === "dxf" && selection.kind === "points") {

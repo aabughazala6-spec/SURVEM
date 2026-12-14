@@ -104,4 +104,37 @@ describe("CRS store (PS-09 P-05)", () => {
     expect(store.getState().crsManualResult).toBeNull();
     expect(store.getState().crsError).toContain("must both be numbers");
   });
+
+  it("m1: readout clears on selection change, update, and archive", async () => {
+    const { project, utm, point } = await seedAndSelect();
+    const other = await makePoint(
+      testDb, project.id, utm.id, "U2",
+      { easting: 330000, northing: 3325100, crs: "EPSG:32636" },
+      ADMIN_ID,
+    );
+    await store.getState().loadPoints(0);
+    await store.getState().selectPoint(point.id);
+    await store.getState().convertSelectedPointAction();
+    expect(store.getState().crsReadout?.pointId).toBe(point.id);
+    // Selection change retires the old point's readout.
+    await store.getState().selectPoint(other.id);
+    expect(store.getState().crsReadout).toBeNull();
+    await store.getState().convertSelectedPointAction();
+    expect(store.getState().crsReadout?.pointId).toBe(other.id);
+    // Updating the readout point retires it.
+    await store.getState().updatePoint(other.id, { easting: 330100 });
+    expect(store.getState().crsReadout).toBeNull();
+    await store.getState().convertSelectedPointAction();
+    expect(store.getState().crsReadout?.pointId).toBe(other.id);
+    // Archiving it retires readout and selection.
+    await store.getState().archivePoint(other.id);
+    expect(store.getState().crsReadout).toBeNull();
+    expect(store.getState().selectedPointId).toBeNull();
+    // Clearing the selection retires it too.
+    await store.getState().selectPoint(point.id);
+    await store.getState().convertSelectedPointAction();
+    expect(store.getState().crsReadout).not.toBeNull();
+    await store.getState().selectPoint(null);
+    expect(store.getState().crsReadout).toBeNull();
+  });
 });

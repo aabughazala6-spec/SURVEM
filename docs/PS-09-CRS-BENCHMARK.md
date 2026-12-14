@@ -200,3 +200,43 @@ changed. The Egypt 1907 block (D-99) is untouched.
   bar again; that is declared here, not hidden, and P-08
   review should weigh it. Nothing in the bar was relaxed to
   make it pass.
+
+## Fix-round run (P-08 review m4, 2026-12-14)
+
+Two changes: (1) the benchmark now **exits nonzero when any
+50k median is at/over the bar** — previously it printed FAIL
+beside a green process; (2) byte-identical KML/export
+optimizations: points decorate-sort (each code lower-cased
+once, same ordering), Placemark string concatenation with
+run-length caches for the ExtendedData suffix / escaped
+description / formatted elevation (no per-point key strings
+or arrays), lone-surrogate counting without materializing
+the content-bound cell array, and index joins instead of
+code-keyed maps. Exact-content suites stayed green; the
+only KML byte change in the round is the m5 sigma
+declaration in the Document description. An isolated
+50k serialize profile moved from ~300 ms to ~190 ms median;
+the remaining export cost is dominated by the
+fake-indexeddb snapshot read plus UTF-8/SHA-256 of the
+~38 MB file, which no writer change can remove.
+
+First fix-round run: KML 50k median 1,914.22 ms
+(range 1,867.72–2,059.38 — one run over the bar, median
+passes), CSV 1,179.05 ms. Second run (after the run-length
+cache replaced a key-join cache):
+
+| Points | Series | Median | Range | Bar at 50k | Verdict |
+|---|---|---|---|---|---|
+| 50,000 | batch EPSG:4326->EPSG:32636 | 72.57 ms | 72.04–106.09 ms | <2,000 ms | **PASS** |
+| 50,000 | batch EPSG:32636->EPSG:4326 | 122.75 ms | 114.78–763.27 ms | <2,000 ms | **PASS** |
+| 50,000 | batch EPSG:4326->EPSG:22992 | 104.26 ms | 99.34–676.11 ms | <2,000 ms | **PASS** |
+| 50,000 | batch EPSG:22992->EPSG:4326 | 308.31 ms | 296.90–899.27 ms | <2,000 ms | **PASS** |
+| 50,000 | batch EPSG:32636->EPSG:22992 | 187.90 ms | 185.94–196.24 ms | <2,000 ms | **PASS** |
+| 50,000 | batch EPSG:22992->EPSG:32636 | 343.45 ms | 340.89–350.29 ms | <2,000 ms | **PASS** |
+| 50,000 | export kml EPSG:32636->EPSG:4326 | 1852.13 ms | 1675.88–1979.11 ms | <2,000 ms | **PASS** |
+| 50,000 | export csv EPSG:4326->EPSG:32636 | 1163.96 ms | 1114.49–1750.14 ms | <2,000 ms | **PASS** |
+
+Exit code 0 with `done — all AC-09 bars PASS`. The KML
+margin is still thin (~7% on the median in this run) and
+VM-noise-sensitive; that is declared, not hidden. The bar
+was not relaxed.

@@ -46,10 +46,12 @@ import {
 } from "./observations";
 import {
   archivePoint as archivePointData,
+  unarchivePoint as unarchivePointData,
+} from "./points-status";
+import {
   createPoint as createPointData,
   getPoint as getPointData,
   listPoints as listPointsData,
-  unarchivePoint as unarchivePointData,
   updatePoint as updatePointData,
   type CreatePointInput,
   type PointUpdate,
@@ -153,6 +155,20 @@ export function createPointsState(
     return "no active dataset — select a dataset before working with points";
   }
 
+  /**
+   * Retire a converted readout that no longer describes the
+   * selection/data (PS-09 §6.4, P-08 m1): selection change
+   * clears it, and updating/archiving/unarchiving the readout
+   * point clears it. Other mutations move the dataset
+   * version, which the CRS panel marks stale by version.
+   */
+  function clearStaleReadout(pointId?: string): void {
+    const readout = get().crsReadout;
+    if (readout !== null && (pointId === undefined || readout.pointId === pointId)) {
+      set({ crsReadout: null });
+    }
+  }
+
   /** Reload the current page and refresh the dataset list (version +1). */
   async function reloadAfterMutation(): Promise<void> {
     await get().loadPoints(get().pointsPage);
@@ -202,6 +218,7 @@ export function createPointsState(
 
     selectPoint: async (pointId) => {
       if (pointId === null) {
+        clearStaleReadout();
         set({ selectedPointId: null, error: null });
         return;
       }
@@ -232,6 +249,7 @@ export function createPointsState(
         });
         return;
       }
+      if (get().crsReadout?.pointId !== pointId) clearStaleReadout();
       set({ selectedPointId: pointId, loading: false, error: null });
     },
 
@@ -296,6 +314,7 @@ export function createPointsState(
         set({ loading: false, error: result.errors.join("; ") });
         return;
       }
+      clearStaleReadout(pointId);
       await reloadAfterMutation();
     },
 
@@ -318,7 +337,8 @@ export function createPointsState(
         return;
       }
       // An archived point leaves the active list — it cannot stay
-      // selected (FR-12).
+      // selected (FR-12), and its readout retires with it (m1).
+      clearStaleReadout(pointId);
       if (get().selectedPointId === pointId) {
         set({ selectedPointId: null });
       }
@@ -343,6 +363,7 @@ export function createPointsState(
         set({ loading: false, error: result.errors.join("; ") });
         return;
       }
+      clearStaleReadout(pointId);
       await reloadAfterMutation();
     },
 

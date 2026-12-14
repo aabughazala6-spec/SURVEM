@@ -109,8 +109,16 @@ function datasetCrsOrError(
       ],
     };
   }
+  // Corrupt stored descriptor (P-08 m3): `crs` present but not
+  // a catalog descriptor object is a named refusal, never a
+  // TypeError misreported as a storage failure.
+  const descriptor: unknown = dataset.crs;
+  const id =
+    descriptor !== null && typeof descriptor === "object"
+      ? (descriptor as { id?: unknown }).id
+      : undefined;
   try {
-    return { ok: true, value: requireCrsId(dataset.crs.id) };
+    return { ok: true, value: requireCrsId(id) };
   } catch (caught) {
     if (caught instanceof CrsError) {
       return { ok: false, errors: [caught.message] };
@@ -239,6 +247,7 @@ async function convertDatasetPointsImpl(
       const batch = convertBatch(
         selected.map((point) => ({
           code: point.code,
+          id: point.id,
           coordinate: pointCoordinate(point, source.value),
         })),
         source.value,
@@ -249,9 +258,11 @@ async function convertDatasetPointsImpl(
         datasetId,
         datasetVersion: dataset.version,
       };
-      const byCode = new Map(selected.map((point) => [point.code, point]));
+      // Join by input index, never by code (P-08 M2): corrupt
+      // duplicate exact codes must each keep their own
+      // converted coordinate and identity.
       const readouts = batch.successes.flatMap((success) => {
-        const point = byCode.get(success.code);
+        const point = selected[success.index];
         return point === undefined
           ? []
           : [toReadout(point, source.value, success.coordinate, context)];

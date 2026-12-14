@@ -321,13 +321,19 @@ export function parseImportFile(
   }
 
   // Leading `#` comment lines are skipped (SURVEM-PS-09 §4.3):
-  // a converted CSV/TXT export declares its conversion context
-  // in a `# SURVEM converted export: ...` first line, and that
-  // file must re-import cleanly. Only lines before any data are
-  // comments — a `#` inside the data is data.
-  if (format !== "xyz") {
-    text = text.replace(/^(?:#[^\r\n]*(?:\r\n|\n|\r))+/,"");
-  }
+  // a converted CSV/TXT/XYZ export declares its conversion
+  // context in a `# SURVEM converted export: ...` first line
+  // (XYZ since the P-08 M1 fix), and that file must re-import
+  // cleanly. Only lines before any data are comments — a `#`
+  // inside the data is data. The context line is recipient
+  // provenance; it is NOT stored on re-imported points
+  // (declared in PS-09 §4.3, P-08 m5). XYZ keeps data lines
+  // starting with `#` (a point code may): only the exact
+  // SURVEM converted-export line is skipped there.
+  text =
+    format === "xyz"
+      ? text.replace(/^# SURVEM converted export:[^\r\n]*(?:\r\n|\n|\r)/, "")
+      : text.replace(/^(?:#[^\r\n]*(?:\r\n|\n|\r))+/, "");
 
   let scanned: ScannedRow[];
   let usedDelimiter: string | null = null;
