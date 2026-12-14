@@ -234,4 +234,10 @@ export const MORE_PATTERNS: Pattern[] = [
   pat(/^(\S+) is missing$/, "error.fieldMissing", ["field"]),
   pat(/^(\w+) writer cannot write (\S+)$/, "error.exportWriterCannot", ["writer", "format"]),
   pat(/^traverse run "([^"]+)" has inconsistent station data$/, "error.travRunInconsistentStation", ["name"]),
+  // PS-12 P-07: leveling bounds/caps and the apply-range warning.
+  pat(/^leveling has more than (\d+) stations$/, "error.levelTooManyStations", ["max"]),
+  pat(/^station code must be at most (\d+) characters$/, "error.levelStationCodeTooLong", ["max"]),
+  pat(/^(.+) is outside the supported range$/, "error.fieldOutsideSupportedRange", ["field"]),
+  pat(/^adjusted elevations outside the apply range (\S+)\.\.(\S+) m at (\d+) station\(s\): (.+) \(\+(\d+) more\) — those stations cannot be applied as points$/, "error.levelApplyRangeWarningMore", ["min", "max", "count", "stations", "more"]),
+  pat(/^adjusted elevations outside the apply range (\S+)\.\.(\S+) m at (\d+) station\(s\): (.+) — those stations cannot be applied as points$/, "error.levelApplyRangeWarning", ["min", "max", "count", "stations"]),
 ];

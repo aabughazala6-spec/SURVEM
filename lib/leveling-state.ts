@@ -110,8 +110,12 @@ export interface LevelingStateActions {
   saveLevelingRunAction: () => Promise<void>;
   /** Show a saved run's details. */
   selectLevelingRun: (run: LevelingRun | null) => void;
-  /** Open the apply form for a saved run (prefills codes + description). */
-  openLevelingApply: (run: LevelingRun) => void;
+  /**
+   * Open the apply form for a saved run (prefills codes +
+   * description). The panel passes a localized description
+   * suggestion (P-07 m8); omitted = the English default.
+   */
+  openLevelingApply: (run: LevelingRun, description?: string) => void;
   /** Close the apply form. */
   closeLevelingApply: () => void;
   /** Edit one apply-form code. */

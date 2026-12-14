@@ -56,7 +56,14 @@ export function levelingRows(runs: LevelingRun[]): string[][] {
       const correction = run.corrections[i];
       // Lengths/codes were proven consistent by the assessment;
       // this guard keeps the writer honest if called around it.
-      if (unadjusted === undefined || correction === undefined) {
+      if (
+        unadjusted === undefined ||
+        correction === undefined ||
+        unadjusted.code !== station.code ||
+        correction.code !== station.code ||
+        unadjusted.isTurningPoint !== station.isTurningPoint ||
+        correction.isTurningPoint !== station.isTurningPoint
+      ) {
         throw new ExportError(
           "export-unrepresentable",
           `leveling run "${run.name}" has inconsistent station data`,
@@ -142,6 +149,11 @@ function problem(
  * Representability (PS-07 §5.6/D-75): inconsistent station
  * arrays, non-finite numbers, and — for XYZ — station codes
  * containing whitespace refuse the whole generation by name.
+ * P-07 m3 additions: an empty station list, a non-positive-
+ * integer `datasetVersion` (NaN included — it would print as
+ * a literal `NaN` cell), a blank station code, and an
+ * `isTurningPoint` flag that disagrees across the three
+ * station arrays are likewise unrepresentable.
  */
 export function levelingRepresentabilityProblems(
   runs: LevelingRun[],
@@ -151,12 +163,18 @@ export function levelingRepresentabilityProblems(
   const xyzSpaceCode: string[] = [];
   for (const run of runs) {
     const lengthsMatch =
+      run.adjustedElevations.length >= 2 &&
       run.adjustedElevations.length === run.unadjustedElevations.length &&
       run.adjustedElevations.length === run.corrections.length &&
       run.adjustedElevations.every(
         (station, i) =>
+          station.code.trim().length > 0 &&
           station.code === run.unadjustedElevations[i]?.code &&
-          station.code === run.corrections[i]?.code,
+          station.code === run.corrections[i]?.code &&
+          station.isTurningPoint ===
+            run.unadjustedElevations[i]?.isTurningPoint &&
+          station.isTurningPoint ===
+            run.corrections[i]?.isTurningPoint,
       );
     const numbersBad =
       run.adjustedElevations.some(
@@ -170,6 +188,8 @@ export function levelingRepresentabilityProblems(
       ) ||
       !Number.isFinite(run.misclosureM) ||
       !Number.isFinite(run.toleranceM) ||
+      !Number.isInteger(run.datasetVersion) ||
+      run.datasetVersion < 1 ||
       (run.totalDistanceM !== null && !Number.isFinite(run.totalDistanceM));
     if (!lengthsMatch || numbersBad) inconsistent.push(run.name);
     if (format === "xyz") {

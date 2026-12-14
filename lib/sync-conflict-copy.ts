@@ -19,10 +19,14 @@ import type { QaIssue } from "./qa-types";
  * Save the declared conflict copy (§5.4, M3) before a
  * pull-over-local resolution overwrites the local dataset: a
  * new archived local dataset holding ALL local record kinds
- * (points, observations, imports, traverses, QA runs/issues,
- * exports — not only points), with fresh ids and remapped
- * references (observation -> copied point, QA issue -> copied
- * run). It is local-only by construction: a syncState entry
+ * (points, observations, imports, traverses, leveling runs,
+ * QA runs/issues, exports — not only points), with fresh ids
+ * and remapped references (observation -> copied point,
+ * leveling setup -> copied observation, QA issue -> copied
+ * run). A reference whose target is not in the copy set is
+ * dropped, never left pointing at the original dataset's
+ * record (P-07 m9). It is local-only by construction: a
+ * syncState entry
  * marks it `localOnly`, so the first-sync scan never creates
  * intents for it and it never pushes. Returns the copy's id.
  */
@@ -82,9 +86,15 @@ export async function saveConflictCopy(
       setups: run.setups.map((setup) => {
         if (setup.observationId === undefined) return setup;
         const mapped = idMap.get(setup.observationId);
-        return mapped === undefined
-          ? setup
-          : { ...setup, observationId: mapped };
+        if (mapped !== undefined) {
+          return { ...setup, observationId: mapped };
+        }
+        // The linked observation is not in the copy set: drop
+        // the link (the readings stay, as manual entry) rather
+        // than point the copy at the original dataset's
+        // observation (P-07 m9).
+        const { observationId: _dropped, ...rest } = setup;
+        return rest;
       }),
     };
   });

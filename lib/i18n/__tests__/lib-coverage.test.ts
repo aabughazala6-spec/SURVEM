@@ -46,6 +46,8 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "intermediate-code-required",
   "setup-distance-not-positive",
   "leveling-closure-exceeds-limit",
+  "leveling-run-data-invalid",
+  "leveling-too-many-stations",
   "levelingToleranceMmPerSqrtKm",
   "levelingToleranceMmPerSqrtSetup",
   "linear-closure-exceeds-limit",
@@ -62,6 +64,7 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "values-missing-required-keys",
   "vertical-sigma-exceeds-limit",
   // field-label params (translated via fieldLabel at use) and label fragments
+  " (+3 more)",
   "3 angle",
   "start benchmark elevation",
   "closing benchmark elevation",

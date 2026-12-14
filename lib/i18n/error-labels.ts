@@ -99,6 +99,13 @@ export const FIELD_KEYS: Record<string, MessageKey> = {
   "transient easting": "error.label.transientEasting",
   "transient northing": "error.label.transientNorthing",
   "circle reading": "error.label.circleReading",
+  "start elevation": "error.label.startElevation",
+  "closing elevation": "error.label.closingElevation",
+  "leveling tolerance": "error.label.levelingTolerance",
+  "backsight reading": "error.label.backsightReading",
+  "foresight reading": "error.label.foresightReading",
+  "setup distance": "error.label.setupDistancePlain",
+  "intermediate reading": "error.label.intermediateReading",
   "start benchmark elevation": "error.label.startBenchmarkElevation",
   "closing benchmark elevation": "error.label.closingBenchmarkElevation",
 };

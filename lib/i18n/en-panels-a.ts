@@ -304,6 +304,7 @@ export const enPanelsA = {
   "level.runSummary": "Misclosure: {misclosure} m • Tolerance: {tolerance} m",
   "level.exceedsSuffix": " • Exceeds the declared tolerance",
   "level.view": "View leveling run",
+  "level.applyDescriptionSuggestion": "Adjusted from leveling {name}",
   "level.apply": "Apply leveling run",
   "level.showOlder": "Show older leveling runs",
   "level.applyTitle": "Apply run {name} as adjusted points",

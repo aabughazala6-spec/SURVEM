@@ -306,6 +306,7 @@ export const arPanelsA: { [K in keyof typeof enPanelsA]: string } = {
   "level.runSummary": "خطأ الإغلاق: {misclosure} m • حد السماح: {tolerance} m",
   "level.exceedsSuffix": " • يتجاوز حد السماح المعلَن",
   "level.view": "عرض تشغيل الميزانية",
+  "level.applyDescriptionSuggestion": "مضبوط من الميزانية {name}",
   "level.apply": "تطبيق تشغيل الميزانية",
   "level.showOlder": "عرض تشغيلات الميزانية الأقدم",
   "level.applyTitle": "تطبيق التشغيل {name} كنقاط مضبوطة",

@@ -204,17 +204,63 @@ export function checkLevelingClosure(
     // The limit is recomputed from the QA parameters (D-147),
     // not copied from the run's recorded tolerance: a historical
     // run is re-judged against the parameters this QA run
-    // declares, exactly like traverse-closure (D-57). Distance
-    // form when the run carries a total distance, setup form
-    // otherwise (D-140).
-    const limitM =
-      run.totalDistanceM !== null
+    // declares, exactly like traverse-closure (D-57). The form
+    // follows the run's recorded distributionMethod (D-138) —
+    // distance form for a distance-distributed run, setup form
+    // for an equal one (P-07 m2).
+    //
+    // Corrupt-run guard (P-07 m2): a run whose misclosure is
+    // non-finite, whose total distance disagrees with its
+    // distribution method (distance without a finite positive
+    // total, equal with a total present), or with no setups
+    // cannot be judged — it is an `error` issue naming the
+    // data invalid, never a silent pass through a NaN limit
+    // comparison. Non-finite measured values are recorded as
+    // null (JSON-safe, D-52 pattern).
+    const distanceForm = run.distributionMethod === "distance";
+    const dataInvalid =
+      !Number.isFinite(run.misclosureM) ||
+      run.setups.length < 1 ||
+      (distanceForm
+        ? run.totalDistanceM === null ||
+          !Number.isFinite(run.totalDistanceM) ||
+          run.totalDistanceM <= 0
+        : run.distributionMethod !== "equal" ||
+          run.totalDistanceM !== null);
+    const limitM = dataInvalid
+      ? null
+      : distanceForm
         ? (parameters.levelingToleranceMmPerSqrtKm / 1000) *
-          Math.sqrt(run.totalDistanceM / 1000)
+          Math.sqrt((run.totalDistanceM as number) / 1000)
         : (parameters.levelingToleranceMmPerSqrtSetup / 1000) *
           Math.sqrt(run.setups.length);
+    if (dataInvalid) {
+      issues.push({
+        checkId: "leveling-closure",
+        severity: "error",
+        affected: [{ kind: "levelingRun", id: run.id, code: run.name }],
+        measured: {
+          misclosureM: Number.isFinite(run.misclosureM)
+            ? run.misclosureM
+            : null,
+          toleranceLimitM: null,
+          recordedToleranceM: Number.isFinite(run.toleranceM)
+            ? run.toleranceM
+            : null,
+          totalDistanceM:
+            run.totalDistanceM !== null &&
+            Number.isFinite(run.totalDistanceM)
+              ? run.totalDistanceM
+              : null,
+          setupCount: run.setups.length,
+          distributionMethod: run.distributionMethod,
+          reasons: ["leveling-run-data-invalid"],
+        },
+      });
+      continue;
+    }
     // Strictly above the limit is the exceedance (§5.4 equality).
-    if (Math.abs(run.misclosureM) <= limitM) continue;
+    if (Math.abs(run.misclosureM) <= (limitM as number)) continue;
     issues.push({
       checkId: "leveling-closure",
       severity: "error",

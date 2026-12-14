@@ -253,4 +253,9 @@ export const EXACT_MESSAGES: Record<string, MessageKey> = {
   "no leveling run selected to apply": "error.noLevelRunApply",
   "start benchmark code is required": "error.levelStartBenchmarkCodeRequired",
   "closing benchmark code is required": "error.levelClosingBenchmarkCodeRequired",
+  "leveling result is not finite — inputs are outside the supported range": "error.levelResultNotFinite",
+  "leveling run results do not match recomputation from its setups and benchmarks": "error.levelRunInconsistent",
+  "leveling run warnings do not match its height kind and adjusted elevations": "error.levelWarningsMismatch",
+  "leveling run datasetVersion is ahead of the dataset version": "error.levelDatasetVersionAhead",
+  "datasetVersion must be a positive integer": "error.levelDatasetVersionPositive",
 };

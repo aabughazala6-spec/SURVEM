@@ -1,49 +1,39 @@
 /**
  * Leveling store slice — SURVEM-PS-12 P-04 (§6.1).
  *
- * Transient leveling state for the ACTIVE dataset only (the
- * in-progress definition, the last evaluation, the saved-run
- * list, the apply form). It is NOT persisted — `partialize` in
- * lib/store.ts persists only the two active ids, so a reload
- * starts with no leveling state; only the run records
- * themselves are stored, in the `levelingRuns` table.
- * Switching datasets clears the leveling state (AC-03).
- *
- * Every data call goes through the P-03 data layer; the slice
- * never calls Dexie directly. Failures set `levelingError` and
- * leave the panel out of its "working" state (PS-01 P-07
- * lesson). Roles are display gating only (`canWriteLeveling`,
- * D-146): Field members compute only; save/apply are
- * Admin/Engineer, enforced by the data layer.
+ * Transient leveling state for the ACTIVE dataset only; NOT
+ * persisted (`partialize` keeps only the two active ids) —
+ * only run records are stored, in `levelingRuns`. Switching
+ * datasets clears it (AC-03), and every async action
+ * re-checks the active dataset after its await before
+ * writing state (P-07 m7), so a result for dataset A never
+ * lands in dataset B's panel after a mid-flight switch.
+ * Every data call goes through the P-03 data layer; failures
+ * set `levelingError` and clear "working". Roles are display
+ * gating only (D-146), enforced by the data layer.
  */
 
 import type { StoreApi } from "zustand";
 import type { SurvemDb } from "./db";
 import { applyLeveling, listLevelingRuns } from "./leveling-apply";
 import {
-  buildLevelingDefinition,
-  initialLevelingSetupDraft,
+  buildLevelingDefinition, initialLevelingSetupDraft,
   type LevelingFormInputs,
 } from "./leveling-request";
 import {
-  applicableLevelingStations,
-  suggestLevelingApplyCode,
+  applicableLevelingStations, suggestLevelingApplyCode,
   suggestLevelingDescription,
 } from "./leveling-result";
 import { computeLeveling, saveLevelingRun } from "./leveling-runs";
 import {
-  initialLevelingData,
-  LEVELING_RUNS_PAGE_SIZE,
-  type LevelingState,
-  type LevelingStateData,
+  initialLevelingData, LEVELING_RUNS_PAGE_SIZE,
+  type LevelingState, type LevelingStateData,
 } from "./leveling-state";
 import { getMembershipRole } from "./memberships";
 import type { SurvemState } from "./store";
 
 export {
-  canWriteLeveling,
-  initialLevelingData,
-  type LevelingState,
+  canWriteLeveling, initialLevelingData, type LevelingState,
 } from "./leveling-state";
 
 export function createLevelingState(
@@ -51,15 +41,22 @@ export function createLevelingState(
   set: StoreApi<SurvemState>["setState"],
   get: StoreApi<SurvemState>["getState"],
 ): LevelingState {
-  function activeContext(): {
-    projectId: string;
-    datasetId: string;
-  } | null {
+  function activeContext(): { projectId: string; datasetId: string } | null {
     const { activeProjectId, activeDatasetId } = get();
     if (activeProjectId === null || activeDatasetId === null) {
       return null;
     }
     return { projectId: activeProjectId, datasetId: activeDatasetId };
+  }
+
+  /** True while the captured context is still the active one. */
+  function isStillActive(context: { projectId: string; datasetId: string }): boolean {
+    const current = activeContext();
+    return (
+      current !== null &&
+      current.projectId === context.projectId &&
+      current.datasetId === context.datasetId
+    );
   }
 
   /**
@@ -238,11 +235,8 @@ export function createLevelingState(
         set({ levelingRole: null, levelingRoleLoaded: true });
         return;
       }
-      const role = await getMembershipRole(
-        activeProjectId,
-        actingUserId,
-        dbInstance,
-      );
+      const role = await getMembershipRole(activeProjectId, actingUserId, dbInstance);
+      if (get().activeProjectId !== activeProjectId) return;
       set({ levelingRole: role, levelingRoleLoaded: true });
     },
 
@@ -260,9 +254,9 @@ export function createLevelingState(
         context.projectId,
         context.datasetId,
         { limit: LEVELING_RUNS_PAGE_SIZE, offset: 0 },
-        dbInstance,
-        get().actingUserId,
+        dbInstance, get().actingUserId,
       );
+      if (!isStillActive(context)) return;
       if (!result.ok) {
         set({
           levelingRuns: [],
@@ -290,9 +284,9 @@ export function createLevelingState(
           limit: LEVELING_RUNS_PAGE_SIZE,
           offset: get().levelingRuns.length,
         },
-        dbInstance,
-        get().actingUserId,
+        dbInstance, get().actingUserId,
       );
+      if (!isStillActive(context)) return;
       if (!result.ok) {
         set({ levelingError: result.errors.join("; ") });
         return;
@@ -322,9 +316,9 @@ export function createLevelingState(
         context.projectId,
         context.datasetId,
         definition.value,
-        dbInstance,
-        get().actingUserId,
+        dbInstance, get().actingUserId,
       );
+      if (!isStillActive(context)) return;
       if (!result.ok) {
         // Named data-layer error (FR-08/FR-06, AC-07), surfaced
         // verbatim — no internal details to leak.
@@ -373,9 +367,9 @@ export function createLevelingState(
         context.projectId,
         context.datasetId,
         { run: levelingResult, name: levelingSaveName.trim() },
-        dbInstance,
-        get().actingUserId,
+        dbInstance, get().actingUserId,
       );
+      if (!isStillActive(context)) return;
       if (!result.ok) {
         set({
           levelingWorking: false,
@@ -395,16 +389,26 @@ export function createLevelingState(
       set({ levelingSelectedRun: run });
     },
 
-    openLevelingApply: (run) => {
+    openLevelingApply: (run, description) => {
       const stations = applicableLevelingStations(run);
-      const codes: Record<string, string> = {};
-      for (const station of stations) {
-        codes[station] = suggestLevelingApplyCode(station);
-      }
+      // Object.fromEntries creates OWN properties even for a
+      // station literally coded "__proto__", where plain
+      // assignment `codes[station] = …` would silently set
+      // (or ignore) the prototype and lose the code (P-07 m7).
+      const codes: Record<string, string> = Object.fromEntries(
+        stations.map((station) => [
+          station,
+          suggestLevelingApplyCode(station),
+        ]),
+      );
       set({
         levelingApplyRunId: run.id,
         levelingApplyCodes: codes,
-        levelingApplyDescription: suggestLevelingDescription(run.name),
+        // Localized by the panel (P-07 m8); the English
+        // suggestion remains the declared default for callers
+        // without a translator.
+        levelingApplyDescription:
+          description ?? suggestLevelingDescription(run.name),
         levelingAppliedResult: null,
         levelingError: null,
       });
@@ -459,9 +463,9 @@ export function createLevelingState(
             ? { description: levelingApplyDescription.trim() }
             : {}),
         },
-        dbInstance,
-        get().actingUserId,
+        dbInstance, get().actingUserId,
       );
+      if (!isStillActive(context)) return;
       if (!result.ok) {
         set({
           levelingWorking: false,

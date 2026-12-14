@@ -367,7 +367,12 @@ export default function LevelingPanel({
         frozen={disabled}
         working={levelingWorking}
         onView={selectLevelingRun}
-        onApply={openLevelingApply}
+        onApply={(run) =>
+          openLevelingApply(
+            run,
+            t("level.applyDescriptionSuggestion", { name: run.name }),
+          )
+        }
         onLoadMore={() => void loadMoreLevelingRuns()}
       />
 
