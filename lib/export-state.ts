@@ -79,6 +79,8 @@ export interface ExportStateActions {
   setExportIncludeLabels: (include: boolean) => void;
   /** Edit the DXF label height text (clears the preview). */
   setExportLabelHeight: (value: string) => void;
+  /** Choose converted-export target CRS, "" = dataset CRS (clears preview). */
+  setExportTargetCrs: (targetCrs: string) => void;
   /** Load the acting user's role in the active project. */
   loadExportRole: () => Promise<void>;
   /** Load the export records of the active dataset (newest page). */

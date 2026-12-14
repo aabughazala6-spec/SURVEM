@@ -81,6 +81,9 @@ export default function ExportPanel() {
   const setExportLabelHeight = useSurvemStore(
     (s) => s.setExportLabelHeight,
   );
+  const setExportTargetCrs = useSurvemStore(
+    (s) => s.setExportTargetCrs,
+  );
   const loadExportRole = useSurvemStore((s) => s.loadExportRole);
   const loadExportRecords = useSurvemStore((s) => s.loadExportRecords);
   const loadMoreExportRecords = useSurvemStore(
@@ -182,6 +185,7 @@ export default function ExportPanel() {
             onRunId={setExportRunId}
             onIncludeLabels={setExportIncludeLabels}
             onLabelHeight={setExportLabelHeight}
+            onTargetCrs={setExportTargetCrs}
           />
 
           <button

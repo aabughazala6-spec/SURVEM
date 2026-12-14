@@ -101,52 +101,31 @@ export function createExportState(
     return { exportPreview: null, exportLastRecord: null, exportError: null };
   }
 
+  /** Patch form inputs and clear the now-stale preview (D-77). */
+  function patchInputs(
+    patch: Partial<ExportStateData["exportInputs"]>,
+  ): void {
+    set({
+      exportInputs: { ...get().exportInputs, ...patch },
+      ...stalePreviewPatch(),
+    });
+  }
+
   return {
     ...initialExportData(),
 
-    setExportFormat: (format) => {
-      set({
-        exportInputs: { ...get().exportInputs, format },
-        ...stalePreviewPatch(),
-      });
-    },
-
-    setExportKind: (kind) => {
+    setExportFormat: (format) => patchInputs({ format }),
+    setExportKind: (kind) =>
       // A source run of the old kind means nothing to the new
       // one; the choice resets to "every run" (D-66).
-      set({
-        exportInputs: { ...get().exportInputs, kind, runId: "" },
-        ...stalePreviewPatch(),
-      });
-    },
-
-    setExportIncludeArchived: (includeArchived) => {
-      set({
-        exportInputs: { ...get().exportInputs, includeArchived },
-        ...stalePreviewPatch(),
-      });
-    },
-
-    setExportRunId: (runId) => {
-      set({
-        exportInputs: { ...get().exportInputs, runId },
-        ...stalePreviewPatch(),
-      });
-    },
-
-    setExportIncludeLabels: (includeLabels) => {
-      set({
-        exportInputs: { ...get().exportInputs, includeLabels },
-        ...stalePreviewPatch(),
-      });
-    },
-
-    setExportLabelHeight: (labelHeightM) => {
-      set({
-        exportInputs: { ...get().exportInputs, labelHeightM },
-        ...stalePreviewPatch(),
-      });
-    },
+      patchInputs({ kind, runId: "" }),
+    setExportIncludeArchived: (includeArchived) =>
+      patchInputs({ includeArchived }),
+    setExportRunId: (runId) => patchInputs({ runId }),
+    setExportIncludeLabels: (includeLabels) =>
+      patchInputs({ includeLabels }),
+    setExportLabelHeight: (labelHeightM) => patchInputs({ labelHeightM }),
+    setExportTargetCrs: (targetCrs) => patchInputs({ targetCrs }),
 
     loadExportRole: async () => {
       const { activeProjectId, actingUserId } = get();

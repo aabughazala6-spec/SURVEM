@@ -26,6 +26,8 @@ import {
   type ExportKind,
   type ExportParameters,
 } from "./export-types";
+import { isConvertedExportBlocked } from "./crs-definitions";
+import { isCrsId, type CrsId } from "./crs-types";
 import type { CrsDescriptor } from "./types";
 import type { ValidationResult } from "./validation";
 
@@ -38,6 +40,11 @@ export interface ExportFormInputs {
   runId: string;
   includeLabels: boolean;
   labelHeightM: string;
+  /**
+   * Converted-export target CRS (PS-09 D-95); "" = export in
+   * the dataset CRS, no conversion.
+   */
+  targetCrs: string;
 }
 
 /** Defaults from §4.3, as form inputs. */
@@ -50,6 +57,7 @@ export function initialExportInputs(): ExportFormInputs {
     runId: "",
     includeLabels: d.includeLabels,
     labelHeightM: String(d.labelHeightM),
+    targetCrs: "",
   };
 }
 
@@ -88,6 +96,9 @@ export function buildExportParameters(
       ...(inputs.runId.length > 0 ? { runId: inputs.runId } : {}),
       includeLabels: inputs.includeLabels,
       labelHeightM,
+      ...(isCrsId(inputs.targetCrs)
+        ? { targetCrs: inputs.targetCrs as CrsId }
+        : {}),
     },
   };
 }
@@ -103,14 +114,29 @@ export function exportFormatBlockReason(
   format: ExportFormat,
   kind: ExportKind,
   crs: CrsDescriptor | null,
+  targetCrs: string = "",
 ): string | null {
   if (kind !== "points" && format !== "csv" && format !== "txt") {
     return `${format.toUpperCase()} export is points-only; ${kind} exports as CSV/TXT`;
   }
-  if (format === "kml" && crs?.family !== "wgs84-geographic") {
-    return crs === null
-      ? "KML requires a declared WGS84 geographic CRS (EPSG:4326); this dataset has no declared CRS and export never converts coordinates"
-      : `KML requires WGS84 geographic coordinates (EPSG:4326); this dataset is ${crs.id} and export never converts coordinates`;
+  if (format === "kml") {
+    // PS-09 D-95: KML from a projected dataset is an explicit
+    // converted export to EPSG:4326; Egypt 1907 conversion is
+    // blocked before ground-truth validation (D-99).
+    const effective = targetCrs !== "" ? targetCrs : crs?.id;
+    if (
+      crs !== null &&
+      isCrsId(crs.id) &&
+      isCrsId(targetCrs) &&
+      isConvertedExportBlocked(crs.id, targetCrs)
+    ) {
+      return "Egypt 1907 parameters are not ground-truth validated — converted export touching EPSG:22992 is blocked for every role until owner ground-truth validation is approved (D-99)";
+    }
+    if (effective !== "EPSG:4326") {
+      return crs === null
+        ? "KML requires WGS84 geographic coordinates (EPSG:4326); this dataset has no declared CRS, so there is nothing to convert from"
+        : `KML requires WGS84 geographic coordinates (EPSG:4326); this dataset is ${crs.id} — choose target CRS EPSG:4326 for an explicit converted export`;
+    }
   }
   if (
     format === "dxf" &&

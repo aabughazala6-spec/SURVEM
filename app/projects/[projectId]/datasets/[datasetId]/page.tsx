@@ -26,6 +26,7 @@ import { use, useEffect, useState } from "react";
 import CogoPanel from "../../../../../components/CogoPanel";
 import CreatePointForm from "../../../../../components/CreatePointForm";
 import DatasetSwitcher from "../../../../../components/DatasetSwitcher";
+import CrsPanel from "../../../../../components/CrsPanel";
 import ExportPanel from "../../../../../components/ExportPanel";
 import EditPointForm from "../../../../../components/EditPointForm";
 import ImportWizard from "../../../../../components/ImportWizard";
@@ -188,6 +189,13 @@ export default function DatasetWorkspacePage({
             D-85) — an archived dataset's map still displays and
             inspects; writes stay frozen as everywhere else. */}
         <MapPanel />
+      </div>
+
+      <div className="mt-6">
+        {/* No freeze prop: converted readout is a read surface
+            (PS-09 D-102) — an archived dataset still reads;
+            Egypt 1907 readout carries its permanent warning. */}
+        <CrsPanel />
       </div>
 
       {editingPoint !== null && (

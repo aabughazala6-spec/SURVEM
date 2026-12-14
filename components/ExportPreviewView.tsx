@@ -41,6 +41,19 @@ export default function ExportPreviewView({
       <p className="mt-1 text-neutral-400">
         File name: {preview.fileName}
       </p>
+      {preview.conversion !== null && (
+        <p className="mt-1 text-neutral-300">
+          Converted export: {preview.conversion.sourceCrs} →{" "}
+          {preview.conversion.targetCrs} • parameters{" "}
+          {preview.conversion.parameterSetVersion} •{" "}
+          {preview.conversion.validationStatus}
+        </p>
+      )}
+      {preview.conversionIdentity && (
+        <p className="mt-1 text-neutral-300">
+          Target CRS is the dataset CRS — same system, no conversion.
+        </p>
+      )}
       {assessment.warnings.map((warning) => (
         <p
           key={warning.code}

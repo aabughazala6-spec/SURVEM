@@ -78,6 +78,7 @@ describe("m6 — older source runs reachable from the form", () => {
         onRunId={() => undefined}
         onIncludeLabels={() => undefined}
         onLabelHeight={() => undefined}
+        onTargetCrs={() => undefined}
       />,
     );
     expect(screen.queryByText("Show older source runs")).toBeNull();
@@ -97,6 +98,7 @@ describe("m6 — older source runs reachable from the form", () => {
         onRunId={() => undefined}
         onIncludeLabels={() => undefined}
         onLabelHeight={() => undefined}
+        onTargetCrs={() => undefined}
       />,
     );
     fireEvent.click(screen.getByText("Show older source runs"));

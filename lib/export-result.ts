@@ -72,6 +72,14 @@ export function formatExportParameters(
   if (parameters.runId !== undefined && parameters.runId !== null) {
     parts.push(`source run ${parameters.runId}`);
   }
+  if (parameters.conversion !== undefined) {
+    const c = parameters.conversion;
+    parts.push(
+      `converted ${c.sourceCrs} → ${c.targetCrs} (${c.parameterSetVersion}, ${c.validationStatus})`,
+    );
+  } else if (parameters.targetCrs !== undefined) {
+    parts.push(`target CRS ${parameters.targetCrs}`);
+  }
   if (parameters.format === "dxf") {
     parts.push(
       parameters.includeLabels

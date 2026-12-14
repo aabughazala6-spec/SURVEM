@@ -13,6 +13,7 @@ import {
   createCogoState,
   initialCogoData,
 } from "./cogo-store";
+import { createCrsState, initialCrsData } from "./crs-store";
 import type { SurvemDb } from "./db";
 import {
   createExportState,
@@ -50,6 +51,7 @@ export function initialFeatureData() {
     ...initialQaData(),
     ...initialExportData(),
     ...initialMapData(),
+    ...initialCrsData(),
   };
 }
 
@@ -70,5 +72,6 @@ export function createFeatureSlices(
     ...createQaState(dbInstance, set, get),
     ...createExportState(dbInstance, set, get),
     ...createMapState(dbInstance, set, get),
+    ...createCrsState(dbInstance, set, get),
   };
 }

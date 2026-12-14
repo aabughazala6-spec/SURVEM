@@ -14,6 +14,7 @@
 
 "use client";
 
+import { CRS_CATALOG, crsLabel } from "../lib/crs";
 import { exportFormatBlockReason } from "../lib/export-request";
 import type { ExportFormInputs } from "../lib/export-request";
 import {
@@ -50,6 +51,7 @@ export default function ExportForm({
   onRunId,
   onIncludeLabels,
   onLabelHeight,
+  onTargetCrs,
 }: {
   inputs: ExportFormInputs;
   /** Active dataset CRS descriptor; null when undeclared (D-68). */
@@ -67,12 +69,13 @@ export default function ExportForm({
   onRunId: (runId: string) => void;
   onIncludeLabels: (include: boolean) => void;
   onLabelHeight: (value: string) => void;
+  onTargetCrs: (targetCrs: string) => void;
 }) {
   const sourceRuns =
     inputs.kind === "traverse-runs" ? traverseRuns : qaRuns;
   const blocked = EXPORT_FORMATS.map((format) => ({
     format,
-    reason: exportFormatBlockReason(format, inputs.kind, crs),
+    reason: exportFormatBlockReason(format, inputs.kind, crs, inputs.targetCrs),
   })).filter((entry) => entry.reason !== null);
 
   return (
@@ -122,8 +125,12 @@ export default function ExportForm({
               key={format}
               value={format}
               disabled={
-                exportFormatBlockReason(format, inputs.kind, crs) !==
-                null
+                exportFormatBlockReason(
+                  format,
+                  inputs.kind,
+                  crs,
+                  inputs.targetCrs,
+                ) !== null
               }
             >
               {EXPORT_FORMAT_LABELS[format]}
@@ -140,6 +147,39 @@ export default function ExportForm({
           </p>
         ))}
       </div>
+
+      {inputs.kind === "points" && inputs.format !== "dxf" && (
+        <div>
+          <label
+            htmlFor="export-target-crs"
+            className="block text-sm text-neutral-300"
+          >
+            Export target CRS
+          </label>
+          <select
+            id="export-target-crs"
+            className="mt-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            value={inputs.targetCrs}
+            disabled={disabled}
+            onChange={(event) => onTargetCrs(event.target.value)}
+          >
+            <option value="">
+              Dataset CRS{crs === null ? " (not declared)" : ` (${crs.id})`} — no
+              conversion
+            </option>
+            {CRS_CATALOG.map((descriptor) => (
+              <option key={descriptor.id} value={descriptor.id}>
+                Convert to {crsLabel(descriptor)}
+              </option>
+            ))}
+          </select>
+          <p className="mt-1 text-xs text-neutral-500">
+            Converted export is explicit and recorded with its
+            parameters. Egypt 1907 conversion is blocked until
+            ground-truth validation is approved (D-99).
+          </p>
+        </div>
+      )}
 
       {(inputs.kind === "points" || inputs.kind === "observations") && (
         <label className="flex items-center gap-2 text-sm text-neutral-300">
