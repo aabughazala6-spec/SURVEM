@@ -187,6 +187,7 @@ export const enErrorsB = {
   "error.kind.traverse-runs": "traverse-runs",
   "error.kind.qa-runs": "qa-runs",
   "error.kind.qa-issues": "qa-issues",
+  "error.kind.leveling-runs": "leveling-runs",
   "error.kind.point": "point",
   "error.kind.observation": "observation",
   "error.kind.traverseRun": "traverseRun",
@@ -289,4 +290,10 @@ export const enErrorsB = {
   "error.label.setupDistance": "setup {n} distance",
   "error.label.setupIntermediate": "setup {n} intermediate {m}",
   "error.label.setupIntermediateReading": "setup {n} intermediate {m} reading",
+  "error.label.levelingToleranceKm": "leveling tolerance per sqrt km",
+  "error.label.levelingToleranceSetup": "leveling tolerance per sqrt setup",
+  "error.param.levelingToleranceMmPerSqrtKm": "levelingToleranceMmPerSqrtKm",
+  "error.param.levelingToleranceMmPerSqrtSetup": "levelingToleranceMmPerSqrtSetup",
+  "error.check.leveling-closure": "leveling-closure",
+  "error.kind.levelingRun": "levelingRun",
 } as const;

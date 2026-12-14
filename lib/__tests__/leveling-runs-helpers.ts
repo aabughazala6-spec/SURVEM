@@ -95,3 +95,72 @@ export async function savedLinkRun(
   }
   return saved.value;
 }
+/** A fabricated stored leveling run (closure-check fixture). */
+export function fabricatedLevelingRun(
+  datasetId: string,
+  overrides: Partial<LevelingRun> = {},
+): LevelingRun {
+  const station = (code: string, elevationM: number) => ({
+    code,
+    elevationM,
+    isTurningPoint: true,
+  });
+  return {
+    id: crypto.randomUUID(),
+    datasetId,
+    name: "LV-FAB",
+    type: "link",
+    startCode: "BM1",
+    startElevationM: 100,
+    closingCode: "BM2",
+    closingElevationM: 101,
+    heightKind: "orthometric",
+    setups: [
+      {
+        fromCode: "BM1",
+        toCode: "TP1",
+        backsightM: 1.5,
+        foresightM: 0.5,
+        intermediates: [],
+      },
+      {
+        fromCode: "TP1",
+        toCode: "BM2",
+        backsightM: 1.2,
+        foresightM: 1.192,
+        intermediates: [],
+      },
+    ],
+    misclosureM: 0.008,
+    totalDistanceM: null,
+    distributionMethod: "equal",
+    toleranceM: 0.006 * Math.sqrt(2),
+    exceedsTolerance: false,
+    corrections: [
+      { code: "BM1", correctionM: 0, isTurningPoint: true },
+      { code: "TP1", correctionM: -0.004, isTurningPoint: true },
+      { code: "BM2", correctionM: -0.008, isTurningPoint: true },
+    ],
+    adjustedElevations: [
+      station("BM1", 100),
+      station("TP1", 100.996),
+      station("BM2", 101),
+    ],
+    unadjustedElevations: [
+      station("BM1", 100),
+      station("TP1", 101),
+      station("BM2", 101.008),
+    ],
+    warnings: [],
+    status: "computed",
+    createdBy: ADMIN_ID,
+    createdAt: 1000,
+    updatedAt: 1000,
+    datasetVersion: 1,
+    crs: "EPSG:22992",
+    units: { distance: "metres" },
+    computedAt: 1000,
+    ...overrides,
+  };
+}
+

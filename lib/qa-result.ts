@@ -34,6 +34,7 @@ export const QA_CHECK_LABELS: Record<QaCheckId, string> = {
   "accuracy-verdict": "Accuracy verdict",
   "unit-crs": "Units / CRS consistency",
   "observation-consistency": "Observation consistency",
+  "leveling-closure": "Leveling closure",
 };
 
 export const QA_VERDICT_LABELS: Record<QaVerdict, string> = {
@@ -119,7 +120,11 @@ export function formatQaMeasured(
 export function formatQaAffected(affected: QaAffectedRecord): string {
   if (affected.kind === "dataset") return "dataset";
   const kindLabel =
-    affected.kind === "traverseRun" ? "traverse run" : affected.kind;
+    affected.kind === "traverseRun"
+      ? "traverse run"
+      : affected.kind === "levelingRun"
+        ? "leveling run"
+        : affected.kind;
   return affected.code !== undefined
     ? `${kindLabel} ${affected.code}`
     : `${kindLabel} ${affected.id ?? ""}`.trim();
@@ -153,7 +158,7 @@ export function formatQaParameters(parameters: QaParameters): string {
   const enabled = parameters.enabledChecks
     .map((checkId) => QA_CHECK_LABELS[checkId])
     .join(", ");
-  return [
+  const parts = [
     `checks: ${enabled}`,
     `proximity radius ${parameters.proximityRadiusM} m`,
     `z threshold ${parameters.zOutlierThreshold}`,
@@ -162,5 +167,17 @@ export function formatQaParameters(parameters: QaParameters): string {
     `vertical sigma limit ${parameters.accuracyVerticalLimitM} m`,
     `closure angular ${parameters.closureAngularArcsecPerSqrtN}″√n`,
     `closure linear 1:${parameters.closureLinearRatio.toLocaleString("en-US")}`,
-  ].join(" • ");
+  ];
+  // PS-12 AC-10: a stored pre-PS-12 run carries no leveling
+  // coefficients — its audit line omits them rather than
+  // printing undefined for parameters that never existed.
+  if (
+    parameters.levelingToleranceMmPerSqrtKm !== undefined &&
+    parameters.levelingToleranceMmPerSqrtSetup !== undefined
+  ) {
+    parts.push(
+      `leveling tolerance ${parameters.levelingToleranceMmPerSqrtKm}mm√K / ${parameters.levelingToleranceMmPerSqrtSetup}mm√n`,
+    );
+  }
+  return parts.join(" • ");
 }

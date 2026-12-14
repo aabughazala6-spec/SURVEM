@@ -9,10 +9,10 @@
  * same order (check catalogue order, then severity, then affected
  * identity), regardless of input record order.
  *
- * The nine checks (D-51) live in sibling modules by subject:
- * point checks in `lib/qa-checks-points.ts`, proximity/z-outlier
- * in `lib/qa-checks-proximity.ts`, traverse/observation checks in
- * `lib/qa-checks-records.ts`. This module validates parameters,
+ * The checks live in sibling modules by subject: point checks
+ * in `lib/qa-checks-points.ts`, proximity/z-outlier in
+ * `lib/qa-checks-proximity.ts`, traverse/observation/leveling
+ * checks in `lib/qa-checks-records.ts`. This module validates parameters,
  * dispatches, orders, and aggregates the verdict (D-53).
  */
 import {
@@ -42,6 +42,7 @@ import {
   checkZOutlier,
 } from "./qa-checks-proximity";
 import {
+  checkLevelingClosure,
   checkObservationConsistency,
   checkTraverseClosure,
 } from "./qa-checks-records";
@@ -138,6 +139,16 @@ export function validateQaParameters(
     parameters.closureLinearRatio,
     QA_PARAMETER_BOUNDS.closureLinearRatio,
   );
+  checkBound(
+    "levelingToleranceMmPerSqrtKm",
+    parameters.levelingToleranceMmPerSqrtKm,
+    QA_PARAMETER_BOUNDS.levelingToleranceMmPerSqrtKm,
+  );
+  checkBound(
+    "levelingToleranceMmPerSqrtSetup",
+    parameters.levelingToleranceMmPerSqrtSetup,
+    QA_PARAMETER_BOUNDS.levelingToleranceMmPerSqrtSetup,
+  );
   return {
     ...parameters,
     enabledChecks: QA_CHECK_IDS.filter((id) => enabled.has(id)),
@@ -210,6 +221,9 @@ function orderSnapshot(snapshot: QaDatasetSnapshot): QaDatasetSnapshot {
     traverseRuns: [...snapshot.traverseRuns].sort((a, b) =>
       byCodeThenId({ code: a.name, id: a.id }, { code: b.name, id: b.id }),
     ),
+    levelingRuns: [...snapshot.levelingRuns].sort((a, b) =>
+      byCodeThenId({ code: a.name, id: a.id }, { code: b.name, id: b.id }),
+    ),
   };
 }
 
@@ -234,6 +248,7 @@ const CHECKS: Record<QaCheckId, CheckFn> = {
   "unit-crs": (snapshot) => checkUnitCrs(snapshot),
   "observation-consistency": (snapshot) =>
     checkObservationConsistency(snapshot),
+  "leveling-closure": checkLevelingClosure,
 };
 
 /**
@@ -299,6 +314,7 @@ export function runQaChecks(
       points: snapshot.points.length,
       observations: snapshot.observations.length,
       traverseRuns: snapshot.traverseRuns.length,
+      levelingRuns: snapshot.levelingRuns.length,
       archivedPoints: snapshot.archivedCounts.points,
       archivedObservations: snapshot.archivedCounts.observations,
     },

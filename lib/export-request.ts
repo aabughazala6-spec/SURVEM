@@ -13,7 +13,8 @@
  * It also carries the format-eligibility display rule (§6.4):
  * formats ineligible for the dataset CRS or the chosen kind are
  * shown DISABLED with their reason, never hidden. The reasons
- * mirror the assessment's named errors (D-68/D-66) in short form;
+ * mirror the assessment's named errors (D-68/D-66, PS-12 D-148
+ * for leveling XYZ) in short form;
  * the preview remains the authority — disabling here is display
  * only, and a stale CRS read can never let an ineligible export
  * through, because `previewExport` re-checks eligibility in the
@@ -113,8 +114,9 @@ export function buildExportParameters(
 
 /**
  * Why a format cannot be chosen for this kind + dataset CRS, or
- * null when it can (§6.4 display rule). Mirrors D-66 (DXF/KML/XYZ
- * are points-only) and D-68 (KML geographic only, DXF projected
+ * null when it can (§6.4 display rule). Mirrors D-66 (DXF/KML
+ * points-only; XYZ points + leveling stations, D-148) and D-68
+ * (KML geographic only, DXF projected
  * metres only, tabular any CRS). The preview assessment is the
  * authority; this only explains a disabled option.
  */
@@ -124,8 +126,15 @@ export function exportFormatBlockReason(
   crs: CrsDescriptor | null,
   targetCrs: string = "",
 ): string | null {
-  if (kind !== "points" && format !== "csv" && format !== "txt") {
-    return `${format.toUpperCase()} export is points-only; ${kind} exports as CSV/TXT`;
+  if (
+    kind !== "points" &&
+    format !== "csv" &&
+    format !== "txt" &&
+    !(kind === "leveling-runs" && format === "xyz")
+  ) {
+    return kind === "leveling-runs"
+      ? `${format.toUpperCase()} export is points-only; leveling-runs exports as CSV/TXT/XYZ`
+      : `${format.toUpperCase()} export is points-only; ${kind} exports as CSV/TXT`;
   }
   if (format === "kml") {
     // PS-09 D-95: KML from a projected dataset is an explicit

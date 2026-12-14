@@ -160,7 +160,7 @@ const qaRun: QaRun = {
   crs: "EPSG:22992",
   units: { distance: "metres" },
   parameters: DEFAULT_QA_PARAMETERS,
-  examined: { points: 9, observations: 1, traverseRuns: 1, archivedPoints: 0, archivedObservations: 1 },
+  examined: { points: 9, observations: 1, traverseRuns: 1, levelingRuns: 0, archivedPoints: 0, archivedObservations: 1 },
   checkResults: [
     { checkId: "coordinate-range", status: "pass", issueCount: 0, storedIssueCount: 0 },
   ],

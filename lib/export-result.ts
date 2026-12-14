@@ -25,6 +25,7 @@ export const EXPORT_KIND_LABELS: Record<ExportKind, string> = {
   "traverse-runs": "Traverse stations",
   "qa-runs": "QA runs",
   "qa-issues": "QA issues",
+  "leveling-runs": "Leveling stations",
 };
 
 export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {

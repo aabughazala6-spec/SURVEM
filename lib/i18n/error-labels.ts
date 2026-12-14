@@ -73,6 +73,9 @@ export const FIELD_KEYS: Record<string, MessageKey> = {
   "vertical accuracy limit": "error.label.accuracyVerticalLimit",
   "angular closure tolerance": "error.label.closureAngularTolerance",
   "linear closure ratio": "error.label.closureLinearRatio",
+  "leveling tolerance per sqrt km": "error.label.levelingToleranceKm",
+  "leveling tolerance per sqrt setup":
+    "error.label.levelingToleranceSetup",
   proximityRadiusM: "error.param.proximityRadiusM",
   zOutlierThreshold: "error.param.zOutlierThreshold",
   zOutlierMinSample: "error.param.zOutlierMinSample",
@@ -80,6 +83,9 @@ export const FIELD_KEYS: Record<string, MessageKey> = {
   accuracyVerticalLimitM: "error.param.accuracyVerticalLimitM",
   closureAngularArcsecPerSqrtN: "error.param.closureAngularArcsecPerSqrtN",
   closureLinearRatio: "error.param.closureLinearRatio",
+  levelingToleranceMmPerSqrtKm: "error.param.levelingToleranceMmPerSqrtKm",
+  levelingToleranceMmPerSqrtSetup:
+    "error.param.levelingToleranceMmPerSqrtSetup",
   enabledChecks: "error.param.enabledChecks",
   // Traverse / COGO form labels.
   "start point": "error.label.startPoint",
@@ -214,7 +220,9 @@ export const PARAM_VALUE_KEYS: Record<
   ]),
   kind: prefixed("error.kind.", [
     "points", "observations", "traverse-runs", "qa-runs", "qa-issues",
-    "point", "observation", "traverseRun", "dataset", "orthometric",
+    "leveling-runs",
+    "point", "observation", "traverseRun", "levelingRun", "dataset",
+    "orthometric",
     "ellipsoidal", "unknown", "geographic", "projected",
   ]),
   format: prefixed("error.format.", ["csv", "txt", "xyz", "dxf", "kml"]),
@@ -237,7 +245,7 @@ export const PARAM_VALUE_KEYS: Record<
     "coordinate-range", "attribute-completeness",
     "duplicate-proximity", "z-outlier", "height-kind-mix",
     "traverse-closure", "accuracy-verdict", "unit-crs",
-    "observation-consistency",
+    "observation-consistency", "leveling-closure",
   ]),
   axes: {
     "longitude/latitude": "error.crsAxes.longitudeLatitude",

@@ -75,7 +75,7 @@ function freshRunWithIssues(issueTotal: number): ComputedQaRun {
     examined: {
       points: issueTotal,
       observations: 0,
-      traverseRuns: 0,
+      traverseRuns: 0, levelingRuns: 0,
       archivedPoints: 0,
       archivedObservations: 0,
     },

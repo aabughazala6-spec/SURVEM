@@ -5,7 +5,8 @@
  * Pure serializer: snapshot + parameters in, file content out. No
  * Dexie, no scope/role checks (§6.3 — those are the application
  * layer's, P-03). CSV (comma) and TXT (tab) share the binding
- * column sets; XYZ is the minimal points-only field form. UTF-8
+ * column sets; XYZ is the minimal field form (points, and since
+ * PS-12 D-148 leveling stations as code + adjusted elevation). UTF-8
  * BOM leads CSV/TXT so Excel reads Arabic correctly and the PS-03
  * import parser (which strips BOM) re-imports the file (AC-06);
  * XYZ has no BOM and no header — except a converted XYZ,
@@ -26,6 +27,11 @@ import {
   type ExportSelection,
 } from "./export-shared";
 import { requireExportable } from "./export-assess";
+import {
+  LEVELING_COLUMNS,
+  levelingRows,
+  levelingXyzRows,
+} from "./export-leveling";
 import {
   conversionHeaderLine,
   convertExportSnapshotPoints,
@@ -334,6 +340,11 @@ function tableFor(
       return { header: [...TRAVERSE_COLUMNS], rows: traverseRows(selection.runs) };
     case "qa-runs":
       return { header: [...QA_RUN_COLUMNS], rows: qaRunRows(selection.runs) };
+    case "leveling-runs":
+      return {
+        header: [...LEVELING_COLUMNS],
+        rows: levelingRows(selection.runs),
+      };
     case "qa-issues":
       return {
         header: [...QA_ISSUE_COLUMNS],
@@ -378,6 +389,18 @@ export function serializeTabularExport(
     // under which parameters, without returning to the
     // system. The PS-03 import parser skips leading `#`
     // lines, so the file still re-imports.
+    if (selection.kind === "leveling-runs") {
+      // PS-12 D-148: code + adjusted elevation per station.
+      content = levelingXyzRows(selection.runs)
+        .map((row) => `${row}${CRLF}`)
+        .join("");
+      return {
+        content,
+        warnings: assessment.warnings,
+        recordCount: assessment.recordCount,
+        archivedCount: assessment.archivedCount,
+      };
+    }
     const points = selection.kind === "points" ? selection.points : [];
     const axesByIndex: Array<[string, string] | undefined> = [];
     if (conversion.kind === "converted") {

@@ -54,6 +54,7 @@ function snapshot(overrides: Partial<ExportSnapshot> = {}): ExportSnapshot {
     traverseRuns: [],
     qaRuns: [],
     qaIssues: [],
+    levelingRuns: [],
     ...overrides,
   };
 }
@@ -286,7 +287,7 @@ describe("tabular records (observations / traverse / QA)", () => {
       examined: {
         points: 10,
         observations: 0,
-        traverseRuns: 0,
+        traverseRuns: 0, levelingRuns: 0,
         archivedPoints: 0,
         archivedObservations: 0,
       },

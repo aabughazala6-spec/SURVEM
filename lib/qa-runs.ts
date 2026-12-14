@@ -2,7 +2,8 @@
  * QA/QC application layer — SURVEM-PS-06 P-03 (§6.3).
  *
  * `runQaQc` builds the pure layer's snapshot from one dataset
- * (active points/observations, ALL traverse runs, archived ids and
+ * (active points/observations, ALL traverse and leveling runs,
+ * archived ids and
  * counts — D-64) and runs the P-02 checks — read-only: no writes,
  * no version bump (D-61). `saveQaRun` (re-exported below) persists
  * a computed run + its issues in the `qaRuns`/`qaIssues` tables
@@ -93,7 +94,7 @@ export interface ResolveQaIssueInput {
 /**
  * Issue-list options: pagination plus optional severity/status
  * filters (§6.2 — a run's issues browsable by severity/status).
- * Filtering happens over the run's stored issues (≤ 9 × 500 by the
+ * Filtering happens over the run's stored issues (≤ 10 × 500 by the
  * FR-07 cap), ordered deterministically (§4.1), then paginated.
  */
 export interface QaIssueListOptions {
@@ -132,11 +133,14 @@ async function runQaQcImpl(
   // is judged on the same snapshot as the data.
   return dbInstance.transaction(
     "r",
-    dbInstance.datasets,
-    dbInstance.memberships,
-    dbInstance.points,
-    dbInstance.observations,
-    dbInstance.traverses,
+    [
+      dbInstance.datasets,
+      dbInstance.memberships,
+      dbInstance.points,
+      dbInstance.observations,
+      dbInstance.traverses,
+      dbInstance.levelingRuns,
+    ],
     async (): Promise<ValidationResult<ComputedQaRun>> => {
       // Evaluation is a read: any assigned member (D-60, the named
       // `runQaQc` row, P-05). Archived datasets stay evaluable —
@@ -158,7 +162,8 @@ async function runQaQcImpl(
       // archived records are counted in the examined context and
       // archived point ids ride along so observation-consistency
       // can tell "points at an archived point" from "points at
-      // nothing" (§5.2). ALL traverse runs are judged (D-57).
+      // nothing" (§5.2). ALL traverse runs are judged (D-57),
+      // and ALL leveling runs likewise (PS-12 D-147).
       //
       // Indexed reads only (P-07 m8): active records come off the
       // `[datasetId+status+createdAt]` compound index, archived
@@ -178,12 +183,17 @@ async function runQaQcImpl(
         points,
         observations,
         traverseRuns,
+        levelingRuns,
         archivedPointIds,
         archivedObservationCount,
       ] = await Promise.all([
         activeRecords(dbInstance.points),
         activeRecords(dbInstance.observations),
         dbInstance.traverses.where("datasetId").equals(datasetId).toArray(),
+        dbInstance.levelingRuns
+          .where("datasetId")
+          .equals(datasetId)
+          .toArray(),
         dbInstance.points
           .where("[datasetId+status]")
           .equals([datasetId, "archived"])
@@ -198,6 +208,7 @@ async function runQaQcImpl(
         points,
         observations,
         traverseRuns,
+        levelingRuns,
         archivedPointIds,
         archivedCounts: {
           points: archivedPointIds.length,

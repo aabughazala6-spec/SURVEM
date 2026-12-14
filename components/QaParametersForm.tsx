@@ -1,7 +1,7 @@
 /**
  * QA/QC parameters form — SURVEM-PS-06 P-04 (§4.4, §6.4, D-58).
  *
- * Enabled-check toggles + the seven numeric parameters, defaults
+ * Enabled-check toggles + the numeric parameters, defaults
  * from §4.4. Editing any parameter clears the shown result in the
  * store (the result no longer matches the inputs). Bounds are not
  * enforced here: an out-of-bounds parameter is the pure layer's
@@ -28,7 +28,9 @@ const NUMERIC_FIELDS: {
     | "qa.param.accuracyHorizontalLimitM"
     | "qa.param.accuracyVerticalLimitM"
     | "qa.param.closureAngular"
-    | "qa.param.closureLinearRatio";
+    | "qa.param.closureLinearRatio"
+    | "qa.param.levelingToleranceKm"
+    | "qa.param.levelingToleranceSetup";
 }[] = [
   { field: "proximityRadiusM", labelKey: "qa.param.proximityRadiusM" },
   { field: "zOutlierThreshold", labelKey: "qa.param.zOutlierThreshold" },
@@ -46,6 +48,14 @@ const NUMERIC_FIELDS: {
     labelKey: "qa.param.closureAngular",
   },
   { field: "closureLinearRatio", labelKey: "qa.param.closureLinearRatio" },
+  {
+    field: "levelingToleranceMmPerSqrtKm",
+    labelKey: "qa.param.levelingToleranceKm",
+  },
+  {
+    field: "levelingToleranceMmPerSqrtSetup",
+    labelKey: "qa.param.levelingToleranceSetup",
+  },
 ];
 
 export default function QaParametersForm({

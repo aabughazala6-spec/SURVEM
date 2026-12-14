@@ -21,7 +21,7 @@ import type {
 import { canPerform } from "./permissions";
 import type { ProjectRole } from "./types";
 
-/** One selectable source run (traverse or QA) for the run kinds. */
+/** One selectable source run (traverse, QA or leveling). */
 export interface ExportSourceRunOption {
   id: string;
   name: string;
@@ -58,12 +58,16 @@ export interface ExportStateData {
   exportTraverseRuns: ExportSourceRunOption[];
   /** Selectable QA runs of the active dataset (run kinds). */
   exportQaRuns: ExportSourceRunOption[];
+  /** Selectable leveling runs of the active dataset (run kinds). */
+  exportLevelingRuns: ExportSourceRunOption[];
   /** True once the source-run options have been loaded. */
   exportSourceRunsLoaded: boolean;
   /** True when older traverse runs exist beyond the loaded page. */
   exportTraverseRunsHasMore: boolean;
   /** True when older QA runs exist beyond the loaded page. */
   exportQaRunsHasMore: boolean;
+  /** True when older leveling runs exist beyond the loaded page. */
+  exportLevelingRunsHasMore: boolean;
 }
 
 export interface ExportStateActions {
@@ -87,7 +91,7 @@ export interface ExportStateActions {
   loadExportRecords: () => Promise<void>;
   /** Append the next older page of export records. */
   loadMoreExportRecords: () => Promise<void>;
-  /** Load the selectable traverse/QA source runs (newest page). */
+  /** Load the selectable traverse/QA/leveling source runs. */
   loadExportSourceRuns: () => Promise<void>;
   /** Append the next older page of source runs (P-07 m6). */
   loadMoreExportSourceRuns: () => Promise<void>;
@@ -127,9 +131,11 @@ export function initialExportData(): ExportStateData {
     exportLastRecord: null,
     exportTraverseRuns: [],
     exportQaRuns: [],
+    exportLevelingRuns: [],
     exportSourceRunsLoaded: false,
     exportTraverseRunsHasMore: false,
     exportQaRunsHasMore: false,
+    exportLevelingRunsHasMore: false,
   };
 }
 

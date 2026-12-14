@@ -10,6 +10,13 @@
  * superseded: each stored run is an independent historical
  * verdict (D-57).
  *
+ * leveling-closure (PS-12 D-147, appended at the catalogue
+ * end): the verdict PS-12 deliberately did not give — exceedance
+ * of the declared tolerance (12mm√K with distances, 6mm√n
+ * without, D-140) is an `error`, judged against the QA
+ * parameters, all runs historically (D-57 pattern). No runs =
+ * declared `skipped`, never a claimed pass.
+ *
  * observation-consistency (D-51's ninth check, a PS-06
  * interpretation the pack does not name): orphan targets,
  * dangling point links, and values missing their method schema's
@@ -178,4 +185,50 @@ export function checkObservationConsistency(
     });
   }
   return { status: issues.length > 0 ? "warning" : "pass", issues };
+}
+
+// ---------------------------------------------------------------------------
+// leveling-closure (PS-12 §5.3, D-147)
+// ---------------------------------------------------------------------------
+
+export function checkLevelingClosure(
+  snapshot: QaDatasetSnapshot,
+  parameters: QaParameters,
+): QaCheckOutcome {
+  const { levelingRuns } = snapshot;
+  if (levelingRuns.length === 0) {
+    return skipped("no leveling runs to examine");
+  }
+  const issues: QaIssueDraft[] = [];
+  for (const run of levelingRuns) {
+    // The limit is recomputed from the QA parameters (D-147),
+    // not copied from the run's recorded tolerance: a historical
+    // run is re-judged against the parameters this QA run
+    // declares, exactly like traverse-closure (D-57). Distance
+    // form when the run carries a total distance, setup form
+    // otherwise (D-140).
+    const limitM =
+      run.totalDistanceM !== null
+        ? (parameters.levelingToleranceMmPerSqrtKm / 1000) *
+          Math.sqrt(run.totalDistanceM / 1000)
+        : (parameters.levelingToleranceMmPerSqrtSetup / 1000) *
+          Math.sqrt(run.setups.length);
+    // Strictly above the limit is the exceedance (§5.4 equality).
+    if (Math.abs(run.misclosureM) <= limitM) continue;
+    issues.push({
+      checkId: "leveling-closure",
+      severity: "error",
+      affected: [{ kind: "levelingRun", id: run.id, code: run.name }],
+      measured: {
+        misclosureM: run.misclosureM,
+        toleranceLimitM: limitM,
+        recordedToleranceM: run.toleranceM,
+        totalDistanceM: run.totalDistanceM,
+        setupCount: run.setups.length,
+        distributionMethod: run.distributionMethod,
+        reasons: ["leveling-closure-exceeds-limit"],
+      },
+    });
+  }
+  return { status: issues.length > 0 ? "fail" : "pass", issues };
 }

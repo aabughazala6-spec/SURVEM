@@ -268,7 +268,7 @@ async function listQaIssuesImpl(
       errors: [`QA run ${runId} not found in dataset ${datasetId}`],
     };
   }
-  // A run's stored issues are capped at 9 × 500 (FR-07), so the
+  // A run's stored issues are capped at 10 × 500 (FR-07), so the
   // run range is read once and filtered/ordered/paginated in
   // memory — the deterministic order (§4.1) is not an index order.
   const rows = await dbInstance.qaIssues

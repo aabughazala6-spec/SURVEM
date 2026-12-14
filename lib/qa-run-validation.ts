@@ -25,6 +25,12 @@
  * version (a run cannot have been computed on a future version;
  * older is stale-but-genuine) — runs inside the save
  * transaction in `lib/qa-save.ts`.
+ *
+ * PS-12 AC-10: this shape validation applies to NEW runs being
+ * saved (the full 10-check catalogue, leveling parameters and
+ * examined count included). Stored pre-PS-12 runs (9 checks, no
+ * leveling fields) are never re-validated here — they stay
+ * readable, exportable and syncable exactly as stored.
  */
 
 import { validateQaParameters } from "./qa-checks";
@@ -95,6 +101,7 @@ export function validateComputedQaRun(run: ComputedQaRun): string[] {
     "points",
     "observations",
     "traverseRuns",
+    "levelingRuns",
     "archivedPoints",
     "archivedObservations",
   ] as const) {

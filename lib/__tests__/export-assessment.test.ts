@@ -53,6 +53,7 @@ function snapshot(overrides: Partial<ExportSnapshot> = {}): ExportSnapshot {
     traverseRuns: [],
     qaRuns: [],
     qaIssues: [],
+    levelingRuns: [],
     ...overrides,
   };
 }

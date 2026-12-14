@@ -110,6 +110,8 @@ export default function QaResultView({
           points: run.examined.points,
           observations: run.examined.observations,
           runs: run.examined.traverseRuns,
+          // Pre-PS-12 runs examined no leveling runs (AC-10).
+          levelingRuns: run.examined.levelingRuns ?? 0,
           archivedPoints: run.examined.archivedPoints,
           archivedObservations: run.examined.archivedObservations,
         })}

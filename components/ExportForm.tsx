@@ -37,6 +37,7 @@ const RUN_KINDS: readonly ExportKind[] = [
   "traverse-runs",
   "qa-runs",
   "qa-issues",
+  "leveling-runs",
 ];
 
 export default function ExportForm({
@@ -44,6 +45,7 @@ export default function ExportForm({
   crs,
   traverseRuns,
   qaRuns,
+  levelingRuns,
   sourceRunsLoaded,
   sourceRunsHasMore,
   onLoadMoreSourceRuns,
@@ -61,6 +63,7 @@ export default function ExportForm({
   crs: CrsDescriptor | null;
   traverseRuns: ExportSourceRunOption[];
   qaRuns: ExportSourceRunOption[];
+  levelingRuns: ExportSourceRunOption[];
   sourceRunsLoaded: boolean;
   /** Older source runs exist beyond the loaded page (P-07 m6). */
   sourceRunsHasMore: boolean;
@@ -76,7 +79,11 @@ export default function ExportForm({
 }) {
   const { t, locale } = useT();
   const sourceRuns =
-    inputs.kind === "traverse-runs" ? traverseRuns : qaRuns;
+    inputs.kind === "traverse-runs"
+      ? traverseRuns
+      : inputs.kind === "leveling-runs"
+        ? levelingRuns
+        : qaRuns;
   const blocked = EXPORT_FORMATS.map((format) => ({
     format,
     reason: exportFormatBlockReason(format, inputs.kind, crs, inputs.targetCrs),

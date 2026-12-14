@@ -35,11 +35,9 @@ import {
   type ExportState,
   type ExportStateData,
 } from "./export-state";
+import { createExportSourceRunActions } from "./export-source-runs";
 import { getMembershipRole } from "./memberships";
-import { listQaRuns } from "./qa-runs";
 import type { SurvemState } from "./store";
-import { listTraverseRuns } from "./traverse-apply";
-import type { ValidationResult } from "./validation";
 
 export {
   canGenerateExport,
@@ -234,133 +232,12 @@ export function createExportState(
       }
     },
 
-    loadExportSourceRuns: async () => {
-      const context = activeContext();
-      if (context === null) {
-        set({
-          exportTraverseRuns: [],
-          exportQaRuns: [],
-          exportTraverseRunsHasMore: false,
-          exportQaRunsHasMore: false,
-          exportSourceRunsLoaded: true,
-        });
-        return;
-      }
-      const actor = get().actingUserId;
-      const [traverse, qa] = await Promise.all([
-        listTraverseRuns(
-          context.projectId,
-          context.datasetId,
-          { limit: EXPORT_RECORDS_PAGE_SIZE, offset: 0 },
-          dbInstance,
-          actor,
-        ),
-        listQaRuns(
-          context.projectId,
-          context.datasetId,
-          { limit: EXPORT_RECORDS_PAGE_SIZE, offset: 0 },
-          dbInstance,
-          actor,
-        ),
-      ]);
-      if (!isCurrent(context)) return; // stale context (m6)
-      // A failed run read leaves "every run" + surfaces the error.
-      const errors = [
-        ...(traverse.ok ? [] : traverse.errors),
-        ...(qa.ok ? [] : qa.errors),
-      ];
-      set({
-        exportTraverseRuns: traverse.ok
-          ? traverse.value.map((run) => ({ id: run.id, name: run.name }))
-          : [],
-        exportQaRuns: qa.ok
-          ? qa.value.map((run) => ({ id: run.id, name: run.name }))
-          : [],
-        exportTraverseRunsHasMore:
-          traverse.ok && traverse.value.length === EXPORT_RECORDS_PAGE_SIZE,
-        exportQaRunsHasMore:
-          qa.ok && qa.value.length === EXPORT_RECORDS_PAGE_SIZE,
-        exportSourceRunsLoaded: true,
-        ...(errors.length > 0 ? { exportError: errors.join("; ") } : {}),
-      });
-    },
-
-    loadMoreExportSourceRuns: async () => {
-      const context = activeContext();
-      if (context === null) return;
-      const state = get();
-      if (!state.exportTraverseRunsHasMore && !state.exportQaRunsHasMore) {
-        return;
-      }
-      if (!claim("source-runs-page", context)) return; // double call (m5)
-      try {
-        const actor = get().actingUserId;
-        const [traverse, qa] = await Promise.all([
-          state.exportTraverseRunsHasMore
-            ? listTraverseRuns(
-                context.projectId,
-                context.datasetId,
-                {
-                  limit: EXPORT_RECORDS_PAGE_SIZE,
-                  offset: state.exportTraverseRuns.length,
-                },
-                dbInstance,
-                actor,
-              )
-            : Promise.resolve(null),
-          state.exportQaRunsHasMore
-            ? listQaRuns(
-                context.projectId,
-                context.datasetId,
-                {
-                  limit: EXPORT_RECORDS_PAGE_SIZE,
-                  offset: state.exportQaRuns.length,
-                },
-                dbInstance,
-                actor,
-              )
-            : Promise.resolve(null),
-        ]);
-        if (!isCurrent(context)) return; // stale context (m6)
-        type RunPage =
-          | ValidationResult<{ id: string; name: string }[]>
-          | null;
-        const pageOf = (
-          result: RunPage,
-        ): { id: string; name: string }[] | null =>
-          result !== null && result.ok
-            ? result.value.map((run) => ({ id: run.id, name: run.name }))
-            : null;
-        const append = (
-          current: { id: string; name: string }[],
-          page: { id: string; name: string }[] | null,
-        ) => {
-          if (page === null) return current;
-          const known = new Set(current.map((run) => run.id));
-          return [...current, ...page.filter((run) => !known.has(run.id))];
-        };
-        const hasMore = (result: RunPage, current: boolean) =>
-          result === null
-            ? current
-            : result.ok && result.value.length === EXPORT_RECORDS_PAGE_SIZE;
-        const errors = [
-          ...(traverse !== null && !traverse.ok ? traverse.errors : []),
-          ...(qa !== null && !qa.ok ? qa.errors : []),
-        ];
-        set({
-          exportTraverseRuns: append(get().exportTraverseRuns, pageOf(traverse)),
-          exportQaRuns: append(get().exportQaRuns, pageOf(qa)),
-          exportTraverseRunsHasMore: hasMore(
-            traverse,
-            get().exportTraverseRunsHasMore,
-          ),
-          exportQaRunsHasMore: hasMore(qa, get().exportQaRunsHasMore),
-          ...(errors.length > 0 ? { exportError: errors.join("; ") } : {}),
-        });
-      } finally {
-        release("source-runs-page", context);
-      }
-    },
+    ...createExportSourceRunActions(dbInstance, set, get, {
+      activeContext,
+      isCurrent,
+      claim,
+      release,
+    }),
 
     previewExportAction: async () => {
       const context = activeContext();

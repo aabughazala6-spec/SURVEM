@@ -88,7 +88,7 @@ function qaRun(datasetId: string, name: string): QaRun {
     examined: {
       points: 2,
       observations: 1,
-      traverseRuns: 1,
+      traverseRuns: 1, levelingRuns: 0,
       archivedPoints: 0,
       archivedObservations: 0,
     },

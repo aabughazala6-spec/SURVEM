@@ -187,6 +187,7 @@ export const arErrorsB = {
   "error.kind.traverse-runs": "تشغيلات المضلعات",
   "error.kind.qa-runs": "تشغيلات QA",
   "error.kind.qa-issues": "مشاكل QA",
+  "error.kind.leveling-runs": "تشغيلات الميزانية",
   "error.kind.point": "نقطة",
   "error.kind.observation": "رصد",
   "error.kind.traverseRun": "تشغيل مضلع",
@@ -289,4 +290,10 @@ export const arErrorsB = {
   "error.label.setupDistance": "مسافة الوقفة {n}",
   "error.label.setupIntermediate": "المحطة المتوسطة {m} في الوقفة {n}",
   "error.label.setupIntermediateReading": "قراءة المحطة المتوسطة {m} في الوقفة {n}",
+  "error.label.levelingToleranceKm": "سماح الميزانية لكل جذر كيلومتر",
+  "error.label.levelingToleranceSetup": "سماح الميزانية لكل جذر وقفة",
+  "error.param.levelingToleranceMmPerSqrtKm": "levelingToleranceMmPerSqrtKm",
+  "error.param.levelingToleranceMmPerSqrtSetup": "levelingToleranceMmPerSqrtSetup",
+  "error.check.leveling-closure": "إغلاق الميزانية",
+  "error.kind.levelingRun": "تشغيل ميزانية",
 };

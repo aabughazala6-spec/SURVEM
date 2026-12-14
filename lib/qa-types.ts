@@ -17,6 +17,11 @@
  * same order (§4.1). Invalid parameters throw a named `QaError`
  * before any check runs (§5.3) — never a silent correction.
  */
+import {
+  LEVELING_TOLERANCE_MM_PER_SQRT_KM,
+  LEVELING_TOLERANCE_MM_PER_SQRT_SETUP,
+  type LevelingRun,
+} from "./leveling-types";
 import type { Observation, SurveyPoint } from "./types";
 import type { TraverseRun } from "./traverse-types";
 
@@ -25,9 +30,12 @@ import type { TraverseRun } from "./traverse-types";
 // ---------------------------------------------------------------------------
 
 /**
- * The nine MVP checks, in catalogue order (§5.2). Issue ordering
- * follows this order first (§4.1). Extension is by spec revision
- * only (D-02 pattern).
+ * The check catalogue, in order (§5.2): the nine MVP checks
+ * (D-51) plus `leveling-closure` appended at the end by PS-12
+ * (D-147) — appended, never inserted, so stored 9-check runs
+ * keep their historical order and stay readable (AC-10). Issue
+ * ordering follows this order first (§4.1). Extension is by
+ * spec revision only (D-02 pattern).
  */
 export const QA_CHECK_IDS = [
   "coordinate-range",
@@ -39,6 +47,7 @@ export const QA_CHECK_IDS = [
   "accuracy-verdict",
   "unit-crs",
   "observation-consistency",
+  "leveling-closure",
 ] as const;
 export type QaCheckId = (typeof QA_CHECK_IDS)[number];
 
@@ -67,6 +76,7 @@ export const QA_AFFECTED_KINDS = [
   "point",
   "observation",
   "traverseRun",
+  "levelingRun",
   "dataset",
 ] as const;
 export type QaAffectedKind = (typeof QA_AFFECTED_KINDS)[number];
@@ -127,6 +137,16 @@ export interface QaParameters {
   closureAngularArcsecPerSqrtN: number;
   /** Linear closure tolerance as a ratio denominator: 1:N (D-57). Default 5000. */
   closureLinearRatio: number;
+  /**
+   * Leveling closure tolerance with distances, mm × √K, K in km
+   * (PS-12 D-140/D-147). Default 12.
+   */
+  levelingToleranceMmPerSqrtKm: number;
+  /**
+   * Leveling closure tolerance without distances, mm × √n
+   * setups (PS-12 D-140/D-147). Default 6.
+   */
+  levelingToleranceMmPerSqrtSetup: number;
 }
 
 /** Default parameters (§4.4) — every check enabled. */
@@ -139,6 +159,8 @@ export const DEFAULT_QA_PARAMETERS: QaParameters = {
   accuracyVerticalLimitM: 0.1,
   closureAngularArcsecPerSqrtN: 30,
   closureLinearRatio: 5000,
+  levelingToleranceMmPerSqrtKm: LEVELING_TOLERANCE_MM_PER_SQRT_KM,
+  levelingToleranceMmPerSqrtSetup: LEVELING_TOLERANCE_MM_PER_SQRT_SETUP,
 };
 
 /**
@@ -159,6 +181,10 @@ export const QA_PARAMETER_BOUNDS = {
   accuracyVerticalLimitM: { minExclusive: 0, max: 100 },
   closureAngularArcsecPerSqrtN: { minExclusive: 0, max: 3600 },
   closureLinearRatio: { min: 1, max: 10_000_000 },
+  // PS-12 D-147: mm coefficients; a limit above 1,000 mm√K
+  // (a metre per root-kilometre) judges nothing.
+  levelingToleranceMmPerSqrtKm: { minExclusive: 0, max: 1000 },
+  levelingToleranceMmPerSqrtSetup: { minExclusive: 0, max: 1000 },
 } as const;
 
 /**
@@ -184,7 +210,8 @@ export const QA_CLUSTER_AFFECTED_CAP = 50;
  * application layer (P-03). Scope per D-64: active points and
  * observations only (archived records are out of the check scope —
  * archiving is what removes them from the deliverable), ALL
- * traverse runs (each is an independent historical verdict, D-57).
+ * traverse runs (each is an independent historical verdict, D-57)
+ * and ALL leveling runs (same historical rule, PS-12 D-147).
  * Archived counts ride along for the `examined` context (D-64),
  * and archived point ids so observation-consistency can tell
  * "points at an archived point" from "points at nothing" (§5.2)
@@ -202,6 +229,8 @@ export interface QaDatasetSnapshot {
   observations: readonly Observation[];
   /** All traverse runs in the dataset (D-57). */
   traverseRuns: readonly TraverseRun[];
+  /** All leveling runs in the dataset (PS-12 D-147). */
+  levelingRuns: readonly LevelingRun[];
   /** Ids of archived points — for observation-consistency (§5.2). */
   archivedPointIds: readonly string[];
   /** Archived counts for the examined context (D-64). */
@@ -248,6 +277,13 @@ export interface QaExamined {
   points: number;
   observations: number;
   traverseRuns: number;
+  /**
+   * Leveling runs examined (PS-12 D-147). Absent on stored
+   * pre-PS-12 runs — they never examined any (AC-10); readers
+   * treat absence as not-examined, never as a fabricated count
+   * in the stored record itself.
+   */
+  levelingRuns: number;
   archivedPoints: number;
   archivedObservations: number;
 }

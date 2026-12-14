@@ -25,7 +25,9 @@ export type QaNumericParameterField =
   | "accuracyHorizontalLimitM"
   | "accuracyVerticalLimitM"
   | "closureAngularArcsecPerSqrtN"
-  | "closureLinearRatio";
+  | "closureLinearRatio"
+  | "levelingToleranceMmPerSqrtKm"
+  | "levelingToleranceMmPerSqrtSetup";
 
 /** Raw form inputs: enabled checks + numeric strings as typed. */
 export interface QaFormInputs {
@@ -37,6 +39,8 @@ export interface QaFormInputs {
   accuracyVerticalLimitM: string;
   closureAngularArcsecPerSqrtN: string;
   closureLinearRatio: string;
+  levelingToleranceMmPerSqrtKm: string;
+  levelingToleranceMmPerSqrtSetup: string;
 }
 
 /** Defaults from §4.4, as form text. */
@@ -51,6 +55,10 @@ export function initialQaInputs(): QaFormInputs {
     accuracyVerticalLimitM: String(d.accuracyVerticalLimitM),
     closureAngularArcsecPerSqrtN: String(d.closureAngularArcsecPerSqrtN),
     closureLinearRatio: String(d.closureLinearRatio),
+    levelingToleranceMmPerSqrtKm: String(d.levelingToleranceMmPerSqrtKm),
+    levelingToleranceMmPerSqrtSetup: String(
+      d.levelingToleranceMmPerSqrtSetup,
+    ),
   };
 }
 
@@ -62,6 +70,8 @@ const FIELD_LABELS: Record<QaNumericParameterField, string> = {
   accuracyVerticalLimitM: "vertical accuracy limit",
   closureAngularArcsecPerSqrtN: "angular closure tolerance",
   closureLinearRatio: "linear closure ratio",
+  levelingToleranceMmPerSqrtKm: "leveling tolerance per sqrt km",
+  levelingToleranceMmPerSqrtSetup: "leveling tolerance per sqrt setup",
 };
 
 /** Parse one numeric field, or fail with a clear message. */
@@ -110,6 +120,16 @@ export function buildQaParameters(
       errors,
     ),
     closureLinearRatio: parseField(inputs, "closureLinearRatio", errors),
+    levelingToleranceMmPerSqrtKm: parseField(
+      inputs,
+      "levelingToleranceMmPerSqrtKm",
+      errors,
+    ),
+    levelingToleranceMmPerSqrtSetup: parseField(
+      inputs,
+      "levelingToleranceMmPerSqrtSetup",
+      errors,
+    ),
   };
   if (errors.length > 0) return { ok: false, errors };
   return { ok: true, value: parameters };

@@ -80,6 +80,8 @@ const LATIN_ONLY_ARABIC_KEYS: ReadonlySet<MessageKey> = new Set([
   "trav.dN",
   "trav.runNamePlaceholder",
   "level.runNamePlaceholder",
+  "error.param.levelingToleranceMmPerSqrtKm",
+  "error.param.levelingToleranceMmPerSqrtSetup",
   "qa.title",
   "qa.runNamePlaceholder",
   "qa.issueTitle",

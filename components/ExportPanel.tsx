@@ -64,11 +64,17 @@ export default function ExportPanel() {
   const exportQaRunsHasMore = useSurvemStore(
     (s) => s.exportQaRunsHasMore,
   );
+  const exportLevelingRunsHasMore = useSurvemStore(
+    (s) => s.exportLevelingRunsHasMore,
+  );
   const exportLastRecord = useSurvemStore((s) => s.exportLastRecord);
   const exportTraverseRuns = useSurvemStore(
     (s) => s.exportTraverseRuns,
   );
   const exportQaRuns = useSurvemStore((s) => s.exportQaRuns);
+  const exportLevelingRuns = useSurvemStore(
+    (s) => s.exportLevelingRuns,
+  );
   const exportSourceRunsLoaded = useSurvemStore(
     (s) => s.exportSourceRunsLoaded,
   );
@@ -171,11 +177,14 @@ export default function ExportPanel() {
             crs={dataset?.crs ?? null}
             traverseRuns={exportTraverseRuns}
             qaRuns={exportQaRuns}
+            levelingRuns={exportLevelingRuns}
             sourceRunsLoaded={exportSourceRunsLoaded}
             sourceRunsHasMore={
               exportInputs.kind === "traverse-runs"
                 ? exportTraverseRunsHasMore
-                : exportQaRunsHasMore
+                : exportInputs.kind === "leveling-runs"
+                  ? exportLevelingRunsHasMore
+                  : exportQaRunsHasMore
             }
             onLoadMoreSourceRuns={() =>
               void loadMoreExportSourceRuns()

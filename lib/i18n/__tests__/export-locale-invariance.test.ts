@@ -56,6 +56,7 @@ function snapshot(crs: typeof UTM | typeof WGS84): ExportSnapshot {
     traverseRuns: [],
     qaRuns: [],
     qaIssues: [],
+    levelingRuns: [],
   };
 }
 

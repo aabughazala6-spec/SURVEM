@@ -55,6 +55,7 @@ function snapshot(
     points: [],
     observations: [],
     traverseRuns: [],
+    levelingRuns: [],
     archivedPointIds: [],
     archivedCounts: { points: 0, observations: 0 },
     ...overrides,

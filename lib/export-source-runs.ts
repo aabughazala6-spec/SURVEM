@@ -1,0 +1,212 @@
+/**
+ * Export source-run loading — SURVEM-PS-07 P-04, split out of
+ * `lib/export-store.ts` in PS-12 P-05 by the 500-line rule
+ * (the store crossed it when the leveling kind landed).
+ *
+ * Loads the selectable traverse/QA/leveling source runs for
+ * the run kinds, newest page first, appending older pages on
+ * demand (P-07 m6) so a source run beyond the first page
+ * stays selectable. A failed run read leaves "every run"
+ * selectable and surfaces the error. Context guards (m5/m6)
+ * are the store's, passed in: double invocation in the same
+ * context is a no-op, and a context switch mid-load never
+ * installs the old dataset's runs.
+ */
+
+import type { StoreApi } from "zustand";
+import type { SurvemDb } from "./db";
+import {
+  EXPORT_RECORDS_PAGE_SIZE,
+  type ExportSourceRunOption,
+} from "./export-state";
+import { listLevelingRuns } from "./leveling-apply";
+import { listQaRuns } from "./qa-runs";
+import type { SurvemState } from "./store";
+import { listTraverseRuns } from "./traverse-apply";
+import type { ValidationResult } from "./validation";
+
+export interface ExportSourceRunContext {
+  projectId: string;
+  datasetId: string;
+}
+
+type RunPage = ValidationResult<ExportSourceRunOption[]> | null;
+
+function pageOf(result: RunPage): ExportSourceRunOption[] | null {
+  return result !== null && result.ok
+    ? result.value.map((run) => ({ id: run.id, name: run.name }))
+    : null;
+}
+
+function appendPage(
+  current: ExportSourceRunOption[],
+  page: ExportSourceRunOption[] | null,
+): ExportSourceRunOption[] {
+  if (page === null) return current;
+  const known = new Set(current.map((run) => run.id));
+  return [...current, ...page.filter((run) => !known.has(run.id))];
+}
+
+function hasMorePage(result: RunPage, current: boolean): boolean {
+  return result === null
+    ? current
+    : result.ok && result.value.length === EXPORT_RECORDS_PAGE_SIZE;
+}
+
+export function createExportSourceRunActions(
+  dbInstance: SurvemDb,
+  set: StoreApi<SurvemState>["setState"],
+  get: StoreApi<SurvemState>["getState"],
+  guards: {
+    activeContext: () => ExportSourceRunContext | null;
+    isCurrent: (context: ExportSourceRunContext) => boolean;
+    claim: (action: string, context: ExportSourceRunContext) => boolean;
+    release: (action: string, context: ExportSourceRunContext) => void;
+  },
+): {
+  loadExportSourceRuns: () => Promise<void>;
+  loadMoreExportSourceRuns: () => Promise<void>;
+} {
+  const { activeContext, isCurrent, claim, release } = guards;
+  const page = { limit: EXPORT_RECORDS_PAGE_SIZE };
+
+  async function loadPage(
+    context: ExportSourceRunContext,
+    offsets: { traverse: number; qa: number; leveling: number },
+    only: { traverse: boolean; qa: boolean; leveling: boolean },
+  ): Promise<{ traverse: RunPage; qa: RunPage; leveling: RunPage }> {
+    const actor = get().actingUserId;
+    const [traverse, qa, leveling] = await Promise.all([
+      only.traverse
+        ? listTraverseRuns(
+            context.projectId,
+            context.datasetId,
+            { ...page, offset: offsets.traverse },
+            dbInstance,
+            actor,
+          )
+        : Promise.resolve(null),
+      only.qa
+        ? listQaRuns(
+            context.projectId,
+            context.datasetId,
+            { ...page, offset: offsets.qa },
+            dbInstance,
+            actor,
+          )
+        : Promise.resolve(null),
+      only.leveling
+        ? listLevelingRuns(
+            context.projectId,
+            context.datasetId,
+            { ...page, offset: offsets.leveling },
+            dbInstance,
+            actor,
+          )
+        : Promise.resolve(null),
+    ]);
+    return { traverse, qa, leveling };
+  }
+
+  function errorsOf(pages: {
+    traverse: RunPage;
+    qa: RunPage;
+    leveling: RunPage;
+  }): string[] {
+    return [pages.traverse, pages.qa, pages.leveling].flatMap((result) =>
+      result !== null && !result.ok ? result.errors : [],
+    );
+  }
+
+  return {
+    loadExportSourceRuns: async () => {
+      const context = activeContext();
+      if (context === null) {
+        set({
+          exportTraverseRuns: [],
+          exportQaRuns: [],
+          exportLevelingRuns: [],
+          exportTraverseRunsHasMore: false,
+          exportQaRunsHasMore: false,
+          exportLevelingRunsHasMore: false,
+          exportSourceRunsLoaded: true,
+        });
+        return;
+      }
+      const pages = await loadPage(
+        context,
+        { traverse: 0, qa: 0, leveling: 0 },
+        { traverse: true, qa: true, leveling: true },
+      );
+      if (!isCurrent(context)) return; // stale context (m6)
+      const errors = errorsOf(pages);
+      set({
+        exportTraverseRuns: pageOf(pages.traverse) ?? [],
+        exportQaRuns: pageOf(pages.qa) ?? [],
+        exportLevelingRuns: pageOf(pages.leveling) ?? [],
+        exportTraverseRunsHasMore: hasMorePage(pages.traverse, false),
+        exportQaRunsHasMore: hasMorePage(pages.qa, false),
+        exportLevelingRunsHasMore: hasMorePage(pages.leveling, false),
+        exportSourceRunsLoaded: true,
+        ...(errors.length > 0 ? { exportError: errors.join("; ") } : {}),
+      });
+    },
+
+    loadMoreExportSourceRuns: async () => {
+      const context = activeContext();
+      if (context === null) return;
+      const state = get();
+      if (
+        !state.exportTraverseRunsHasMore &&
+        !state.exportQaRunsHasMore &&
+        !state.exportLevelingRunsHasMore
+      ) {
+        return;
+      }
+      if (!claim("source-runs-page", context)) return; // double call (m5)
+      try {
+        const pages = await loadPage(
+          context,
+          {
+            traverse: state.exportTraverseRuns.length,
+            qa: state.exportQaRuns.length,
+            leveling: state.exportLevelingRuns.length,
+          },
+          {
+            traverse: state.exportTraverseRunsHasMore,
+            qa: state.exportQaRunsHasMore,
+            leveling: state.exportLevelingRunsHasMore,
+          },
+        );
+        if (!isCurrent(context)) return; // stale context (m6)
+        const errors = errorsOf(pages);
+        set({
+          exportTraverseRuns: appendPage(
+            get().exportTraverseRuns,
+            pageOf(pages.traverse),
+          ),
+          exportQaRuns: appendPage(get().exportQaRuns, pageOf(pages.qa)),
+          exportLevelingRuns: appendPage(
+            get().exportLevelingRuns,
+            pageOf(pages.leveling),
+          ),
+          exportTraverseRunsHasMore: hasMorePage(
+            pages.traverse,
+            get().exportTraverseRunsHasMore,
+          ),
+          exportQaRunsHasMore: hasMorePage(
+            pages.qa,
+            get().exportQaRunsHasMore,
+          ),
+          exportLevelingRunsHasMore: hasMorePage(
+            pages.leveling,
+            get().exportLevelingRunsHasMore,
+          ),
+          ...(errors.length > 0 ? { exportError: errors.join("; ") } : {}),
+        });
+      } finally {
+        release("source-runs-page", context);
+      }
+    },
+  };
+}

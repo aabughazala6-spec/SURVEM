@@ -68,6 +68,7 @@ describe("m6 — older source runs reachable from the form", () => {
         crs={TEST_CRS}
         traverseRuns={[]}
         qaRuns={[{ id: "run-1", name: "QA-01" }]}
+        levelingRuns={[]}
         sourceRunsLoaded
         sourceRunsHasMore={false}
         onLoadMoreSourceRuns={onLoadMore}
@@ -88,6 +89,7 @@ describe("m6 — older source runs reachable from the form", () => {
         crs={TEST_CRS}
         traverseRuns={[]}
         qaRuns={[{ id: "run-1", name: "QA-01" }]}
+        levelingRuns={[]}
         sourceRunsLoaded
         sourceRunsHasMore
         onLoadMoreSourceRuns={onLoadMore}

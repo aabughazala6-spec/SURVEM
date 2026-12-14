@@ -146,6 +146,7 @@ export const QA_CHECK_KEYS: Record<QaCheckId, MessageKey> = {
   "accuracy-verdict": "qa.check.accuracy-verdict",
   "unit-crs": "qa.check.unit-crs",
   "observation-consistency": "qa.check.observation-consistency",
+  "leveling-closure": "qa.check.leveling-closure",
 };
 
 export const QA_VERDICT_KEYS: Record<QaVerdict, MessageKey> = {
@@ -181,6 +182,7 @@ export const EXPORT_KIND_KEYS: Record<ExportKind, MessageKey> = {
   "traverse-runs": "export.kind.traverse-runs",
   "qa-runs": "export.kind.qa-runs",
   "qa-issues": "export.kind.qa-issues",
+  "leveling-runs": "export.kind.leveling-runs",
 };
 
 export const EXPORT_FORMAT_KEYS: Record<ExportFormat, MessageKey> = {

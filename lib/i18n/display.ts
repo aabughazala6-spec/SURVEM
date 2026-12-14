@@ -31,7 +31,7 @@ export function qaParameters(t: TranslateFn, parameters: QaParameters): string {
   const checks = parameters.enabledChecks
     .map((checkId) => t(QA_CHECK_KEYS[checkId]))
     .join(", ");
-  return [
+  const parts = [
     t("qa.paramsChecks", { checks }),
     t("qa.paramsProximity", { value: parameters.proximityRadiusM }),
     t("qa.paramsZThreshold", { value: parameters.zOutlierThreshold }),
@@ -44,7 +44,21 @@ export function qaParameters(t: TranslateFn, parameters: QaParameters): string {
     t("qa.paramsClosureLinear", {
       value: parameters.closureLinearRatio.toLocaleString("en-US"),
     }),
-  ].join(" • ");
+  ];
+  // PS-12 AC-10: stored pre-PS-12 runs carry no leveling
+  // coefficients — omit them, never print undefined.
+  if (
+    parameters.levelingToleranceMmPerSqrtKm !== undefined &&
+    parameters.levelingToleranceMmPerSqrtSetup !== undefined
+  ) {
+    parts.push(
+      t("qa.paramsLeveling", {
+        km: parameters.levelingToleranceMmPerSqrtKm,
+        setup: parameters.levelingToleranceMmPerSqrtSetup,
+      }),
+    );
+  }
+  return parts.join(" • ");
 }
 
 import type { ExportParameters, ExportRecord } from "../export-types";

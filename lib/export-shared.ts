@@ -12,6 +12,8 @@
  * disagree.
  */
 import type { Observation, SurveyPoint } from "./types";
+import { levelingTextCells } from "./export-leveling";
+import type { LevelingRun } from "./leveling-types";
 import type { TraverseRun } from "./traverse-types";
 import { QA_CHECK_IDS, type QaIssue, type QaRun } from "./qa-types";
 import {
@@ -43,6 +45,7 @@ export type ExportSelection =
   | { kind: "observations"; observations: Observation[] }
   | { kind: "traverse-runs"; runs: TraverseRun[] }
   | { kind: "qa-runs"; runs: QaRun[] }
+  | { kind: "leveling-runs"; runs: LevelingRun[] }
   | {
       kind: "qa-issues";
       /** Runs in file order, each with its issues in stored order. */
@@ -103,6 +106,12 @@ export function selectExportRecords(
         .sort(byNameThenId);
       return { kind: "qa-runs", runs };
     }
+    case "leveling-runs": {
+      const runs = snapshot.levelingRuns
+        .filter((r) => parameters.runId === undefined || r.id === parameters.runId)
+        .sort(byNameThenId);
+      return { kind: "leveling-runs", runs };
+    }
     case "qa-issues": {
       const runs = snapshot.qaRuns
         .filter((r) => parameters.runId === undefined || r.id === parameters.runId)
@@ -137,6 +146,11 @@ export function selectionRecordCount(selection: ExportSelection): number {
     case "qa-runs":
       return selection.runs.reduce(
         (sum, run) => sum + run.checkResults.length,
+        0,
+      );
+    case "leveling-runs":
+      return selection.runs.reduce(
+        (sum, run) => sum + run.adjustedElevations.length,
         0,
       );
     case "qa-issues":
@@ -231,11 +245,22 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
   }
   if (problems.length > 0) return problems;
   const { format, kind } = parameters;
-  const tabularOnly = kind !== "points";
-  if ((format === "dxf" || format === "kml" || format === "xyz") && tabularOnly) {
+  // DXF/KML carry points only (D-66). XYZ carries points and —
+  // since PS-12 D-148 — leveling stations; every other kind is
+  // CSV/TXT only. The refusal wording is unchanged for the
+  // kinds it already covered.
+  if (
+    ((format === "dxf" || format === "kml") && kind !== "points") ||
+    (format === "xyz" && kind !== "points" && kind !== "leveling-runs")
+  ) {
     problems.push({
       code: "invalid-export-combination",
-      message: `${format.toUpperCase()} export carries points only; ${kind} exports tabular (CSV/TXT) only`,
+      // Leveling's refusal names its real format set (D-148);
+      // every other kind keeps the original wording.
+      message:
+        kind === "leveling-runs"
+          ? `${format.toUpperCase()} export carries points only; leveling-runs exports tabular (CSV/TXT/XYZ) only`
+          : `${format.toUpperCase()} export carries points only; ${kind} exports tabular (CSV/TXT) only`,
     });
   }
   // Converted export (PS-09 D-95): points only, KML/tabular
@@ -264,7 +289,10 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
     }
   }
   const runKind =
-    kind === "traverse-runs" || kind === "qa-runs" || kind === "qa-issues";
+    kind === "traverse-runs" ||
+    kind === "qa-runs" ||
+    kind === "qa-issues" ||
+    kind === "leveling-runs";
   if (parameters.runId !== undefined && !runKind) {
     problems.push({
       code: "invalid-export-combination",
@@ -366,6 +394,9 @@ export function contentBoundTextCells(
         }
       }
       return cells;
+    }
+    case "leveling-runs": {
+      return levelingTextCells(selection.runs);
     }
     case "qa-runs": {
       for (const run of selection.runs) {

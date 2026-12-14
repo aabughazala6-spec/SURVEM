@@ -268,7 +268,7 @@ describe("CRS review fixes (PS-09 P-08)", () => {
       datasetName: "Corrupt",
       datasetVersion: 1,
       crs: { id: "EPSG:9999", name: "?", family: "utm" },
-      points: [], observations: [], traverseRuns: [], qaRuns: [], qaIssues: [],
+      points: [], observations: [], traverseRuns: [], qaRuns: [], qaIssues: [], levelingRuns: [],
     };
     const assessment = assessExport(
       snapshot, params({ format: "csv", targetCrs: "EPSG:4326" }),

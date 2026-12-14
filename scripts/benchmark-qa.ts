@@ -212,6 +212,7 @@ function snapshot(
     points: makePoints(datasetId, total),
     observations: makeObservations(datasetId, total),
     traverseRuns: makeTraverseRuns(datasetId),
+    levelingRuns: [],
     archivedPointIds: [],
     archivedCounts: { points: 0, observations: 0 },
   };
@@ -399,6 +400,7 @@ async function benchStress(total: number): Promise<void> {
     points,
     observations: [],
     traverseRuns: [],
+    levelingRuns: [],
     archivedPointIds: [],
     archivedCounts: { points: 0, observations: 0 },
   };

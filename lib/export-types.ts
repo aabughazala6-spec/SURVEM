@@ -21,6 +21,7 @@
  */
 import type { CrsDescriptor, Observation, SurveyPoint } from "./types";
 import type { CrsId, CrsValidationStatus } from "./crs-types";
+import type { LevelingRun } from "./leveling-types";
 import type { TraverseRun } from "./traverse-types";
 import type { QaIssue, QaRun } from "./qa-types";
 
@@ -37,8 +38,9 @@ export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 /**
  * Content kinds (D-66): points in all three families; observations,
- * traverse stations, and QA runs/issues tabular only. One kind per
- * export operation.
+ * traverse stations, and QA runs/issues tabular only (CSV/TXT);
+ * leveling stations tabular CSV/TXT/XYZ (PS-12 D-148). One kind
+ * per export operation.
  */
 export const EXPORT_KINDS = [
   "points",
@@ -46,6 +48,7 @@ export const EXPORT_KINDS = [
   "traverse-runs",
   "qa-runs",
   "qa-issues",
+  "leveling-runs",
 ] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
@@ -69,8 +72,9 @@ export interface ExportParameters {
    */
   includeArchived: boolean;
   /**
-   * One source traverse/QA run for station/issue export; absent =
-   * every run in the dataset (D-66). Only valid for the run kinds.
+   * One source traverse/QA/leveling run for station/issue export;
+   * absent = every run in the dataset (D-66). Only valid for the
+   * run kinds.
    */
   runId?: string;
   /** DXF TEXT code labels (D-69). Default true; no effect elsewhere. */
@@ -171,6 +175,8 @@ export interface ExportSnapshot {
   qaRuns: readonly QaRun[];
   /** All stored QA issues, in stored order within each run (§5.5). */
   qaIssues: readonly QaIssue[];
+  /** All leveling runs in the dataset (PS-12 D-148). */
+  levelingRuns: readonly LevelingRun[];
 }
 
 /**
