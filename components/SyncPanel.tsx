@@ -18,16 +18,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatDateTime, type TranslateFn } from "../lib/i18n";
+import { ENTITY_KEYS, ROLE_KEYS } from "../lib/i18n/enum-keys";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import { pendingLabel } from "../lib/sync-state";
 import { useSurvemStore } from "../lib/store";
 
-function formatStamp(stamp: number | undefined): string {
-  return stamp === undefined
-    ? "never"
-    : new Date(stamp).toLocaleString();
+function formatStamp(
+  t: TranslateFn,
+  locale: "ar" | "en",
+  stamp: number | undefined,
+): string {
+  return stamp === undefined ? t("sync.never") : formatDateTime(locale, stamp);
 }
 
 export default function SyncPanel() {
+  const { t, locale } = useT();
   const activeProjectId = useSurvemStore((s) => s.activeProjectId);
   const actingUserId = useSurvemStore((s) => s.actingUserId);
   const availability = useSurvemStore((s) => s.syncAvailability);
@@ -71,7 +78,7 @@ export default function SyncPanel() {
       .map((entry) => ({
         datasetId: entry.datasetId,
         decision: "conflict" as const,
-        reason: "unresolved conflict from the last sync",
+        reason: t("sync.unresolvedConflict"),
         localVersion: entry.conflict?.localVersion ?? null,
         cloudVersion: entry.conflict?.cloudVersion ?? null,
         lastSyncedVersion: entry.conflict?.lastSyncedVersion ?? null,
@@ -80,54 +87,56 @@ export default function SyncPanel() {
 
   return (
     <section
-      aria-label="Cloud sync"
+      aria-label={t("sync.title")}
       className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4"
     >
-      <h2 className="text-lg font-semibold">Cloud sync</h2>
+      <h2 className="text-lg font-semibold">{t("sync.title")}</h2>
       {availability === "unconfigured" && (
         <p role="status" className="mt-2 text-sm text-amber-300">
-          Sync unavailable: Supabase is not configured in this
-          environment. Local work continues and pending changes
-          accumulate below (D-118).
+          {t("sync.unconfiguredNote")}
         </p>
       )}
       {availability === "signed-out" && (
         <p role="status" className="mt-2 text-sm text-amber-300">
-          Sync unavailable: sign in to sync. Local work continues
-          and pending changes accumulate below (D-118).
+          {t("sync.signedOutNote")}
         </p>
       )}
       {status?.needsAdoption === true && (
         <p role="status" className="mt-2 text-sm text-amber-300">
-          This project was created locally before sign-in. Adopt
-          it explicitly from the Projects page before syncing
-          (D-112).
+          {t("sync.needsAdoption")}
         </p>
       )}
       <p className="mt-2 text-sm text-neutral-300">
-        {pendingLabel(status?.pending)} — role: {role ?? "unknown"}
+        {t("sync.pendingRole", {
+          pending: localizeMessage(t, pendingLabel(status?.pending)),
+          role: role === undefined ? t("sync.roleUnknown") : t(ROLE_KEYS[role]),
+        })}
       </p>
       <p className="mt-1 text-sm text-neutral-400">
-        Last push: {formatStamp(status?.state?.lastPushAt)} — last
-        pull: {formatStamp(status?.state?.lastPullAt)}
+        {t("sync.lastPushPull", {
+          push: formatStamp(t, locale, status?.state?.lastPushAt),
+          pull: formatStamp(t, locale, status?.state?.lastPullAt),
+        })}
       </p>
       {role === "field" && (
         <p className="mt-1 text-sm text-neutral-400">
-          Field members pull only; pushing is admin/engineer
-          (D-121).
+          {t("sync.fieldNote")}
         </p>
       )}
       {error !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {error}
+          {localizeMessage(t, error)}
         </p>
       )}
       {progress !== null && (
         <p role="status" className="mt-2 text-sm text-neutral-300">
-          {progress.label}
           {progress.total > 0
-            ? ` — ${progress.done}/${progress.total}`
-            : ""}
+            ? t("sync.progress", {
+                label: localizeMessage(t, progress.label),
+                done: progress.done,
+                total: progress.total,
+              })
+            : localizeMessage(t, progress.label)}
         </p>
       )}
 
@@ -138,7 +147,7 @@ export default function SyncPanel() {
           onClick={() => void previewSync()}
           className="rounded border border-neutral-700 px-3 py-1 text-sm disabled:opacity-50"
         >
-          Preview sync plan
+          {t("sync.previewPlan")}
         </button>
         <button
           type="button"
@@ -146,7 +155,7 @@ export default function SyncPanel() {
           onClick={() => setConfirmSync("sync")}
           className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
         >
-          Sync now (pull then push)
+          {t("sync.syncNow")}
         </button>
         <button
           type="button"
@@ -154,7 +163,7 @@ export default function SyncPanel() {
           onClick={() => setConfirmSync("pull-only")}
           className="rounded border border-neutral-700 px-3 py-1 text-sm disabled:opacity-50"
         >
-          Pull only
+          {t("sync.pullOnly")}
         </button>
         {busy && (
           <button
@@ -162,7 +171,7 @@ export default function SyncPanel() {
             onClick={cancelSync}
             className="rounded border border-red-700 px-3 py-1 text-sm text-red-300"
           >
-            Cancel sync
+            {t("sync.cancelSync")}
           </button>
         )}
       </div>
@@ -170,13 +179,12 @@ export default function SyncPanel() {
       {confirmSync !== null && preview !== null && (
         <div className="mt-4 rounded border border-sky-800 p-3 text-sm text-neutral-200">
           <p>
-            Confirm {confirmSync === "sync" ? "sync (pull then push)" : "pull only"}:
-            cloud changes overwrite local copies of pulled datasets
-            {confirmSync === "sync"
-              ? ", and local pending changes overwrite the cloud for pushed datasets"
-              : ""}
-            . Conflicted datasets are held, never overwritten.{" "}
-            {pendingLabel(preview.pending)}.
+            {t(
+              confirmSync === "sync"
+                ? "sync.confirmSync"
+                : "sync.confirmPull",
+              { pending: localizeMessage(t, pendingLabel(preview.pending)) },
+            )}
           </p>
           <div className="mt-2 flex gap-2">
             <button
@@ -189,14 +197,14 @@ export default function SyncPanel() {
               }}
               className="rounded bg-sky-600 px-3 py-1 text-white disabled:opacity-50"
             >
-              Confirm {confirmSync === "sync" ? "sync" : "pull"}
+              {confirmSync === "sync" ? t("sync.confirmSyncButton") : t("sync.confirmPullButton")}
             </button>
             <button
               type="button"
               onClick={() => setConfirmSync(null)}
               className="rounded border border-neutral-700 px-3 py-1"
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </div>
@@ -204,35 +212,54 @@ export default function SyncPanel() {
 
       {preview !== null && (
         <div className="mt-4 text-sm text-neutral-300">
-          <h3 className="font-semibold">Sync plan</h3>
+          <h3 className="font-semibold">{t("sync.plan")}</h3>
           <p className="mt-1">
-            Cloud project: {preview.cloudExists ? "exists" : "not created yet"}
-            {preview.cloudProjectArchived ? " (archived)" : ""} —{" "}
-            {pendingLabel(preview.pending)}
+            {t("sync.cloudProject", {
+              exists: preview.cloudExists ? t("sync.cloudExists") : t("sync.cloudNotCreated"),
+              archived: preview.cloudProjectArchived ? t("sync.cloudArchivedSuffix") : "",
+              pending: localizeMessage(t, pendingLabel(preview.pending)),
+            })}
           </p>
           <ul className="mt-2 space-y-1">
             {preview.plan.assessments.map((assessment) => (
               <li key={assessment.datasetId}>
-                Dataset {assessment.datasetId}: {assessment.decision} —{" "}
-                {assessment.reason}
+                {t("sync.datasetDecision", {
+                  id: assessment.datasetId,
+                  decision: t(
+                    `sync.decision.${assessment.decision}` as
+                      | "sync.decision.in-sync"
+                      | "sync.decision.push"
+                      | "sync.decision.pull"
+                      | "sync.decision.conflict"
+                      | "sync.decision.cloud-missing"
+                      | "sync.decision.local-missing",
+                  ),
+                  reason: localizeMessage(t, assessment.reason),
+                })}
               </li>
             ))}
           </ul>
           {preview.firstSyncScanRecords > 0 && (
             <p className="mt-1 text-amber-300">
-              First-sync scan will create intents for{" "}
-              {preview.firstSyncScanRecords} record(s) without
-              confirmed sync state.
+              {t("sync.firstSyncScan", { count: preview.firstSyncScanRecords })}
             </p>
           )}
           <p className="mt-1">
-            Project metadata: {preview.project.decision} —{" "}
-            {preview.project.reason}
+            {t("sync.projectMetadata", {
+              decision: t(
+                `sync.decision.${preview.project.decision}` as
+                  | "sync.decision.in-sync"
+                  | "sync.decision.push"
+                  | "sync.decision.pull"
+                  | "sync.decision.conflict"
+                  | "sync.decision.cloud-missing",
+              ),
+              reason: localizeMessage(t, preview.project.reason),
+            })}
           </p>
           {preview.plan.heldBack.length > 0 && (
             <p className="mt-1 text-amber-300">
-              {preview.plan.heldBack.length} record(s) held back by
-              conflict (FR-05).
+              {t("sync.heldBack", { count: preview.plan.heldBack.length })}
             </p>
           )}
         </div>
@@ -241,7 +268,7 @@ export default function SyncPanel() {
       {conflicts.length > 0 && (
         <div className="mt-4 text-sm">
           <h3 className="font-semibold text-amber-300">
-            Conflicts — human resolution required
+            {t("sync.conflictsTitle")}
           </h3>
           <ul className="mt-2 space-y-2">
             {conflicts.map((conflict) => (
@@ -250,11 +277,13 @@ export default function SyncPanel() {
                 className="rounded border border-amber-800 p-3"
               >
                 <p>
-                  Dataset {conflict.datasetId}: local v
-                  {conflict.localVersion ?? "?"} vs cloud v
-                  {conflict.cloudVersion ?? "?"} (last synced v
-                  {conflict.lastSyncedVersion ?? "never"}) —{" "}
-                  {conflict.reason}
+                  {t("sync.conflictLine", {
+                    id: conflict.datasetId,
+                    local: conflict.localVersion ?? "?",
+                    cloud: conflict.cloudVersion ?? "?",
+                    last: conflict.lastSyncedVersion ?? t("sync.never"),
+                    reason: localizeMessage(t, conflict.reason),
+                  })}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
                   <button
@@ -268,7 +297,7 @@ export default function SyncPanel() {
                     }
                     className="rounded border border-neutral-700 px-3 py-1 disabled:opacity-50"
                   >
-                    Pull over local (save conflict copy first)
+                    {t("sync.pullOverLocal")}
                   </button>
                   {role === "admin" && (
                     <button
@@ -282,7 +311,7 @@ export default function SyncPanel() {
                       }
                       className="rounded border border-red-700 px-3 py-1 text-red-300 disabled:opacity-50"
                     >
-                      Force-push local over cloud (admin, audited)
+                      {t("sync.forcePush")}
                     </button>
                   )}
                 </div>
@@ -295,9 +324,12 @@ export default function SyncPanel() {
       {confirmResolution !== null && (
         <div className="mt-4 rounded border border-red-800 p-3 text-sm text-neutral-200">
           <p>
-            {confirmResolution.kind === "force"
-              ? `Confirm force-push: the LOCAL copy of dataset ${confirmResolution.datasetId} will OVERWRITE the cloud copy (admin, audited with both versions).`
-              : `Confirm pull over local: the CLOUD copy of dataset ${confirmResolution.datasetId} will OVERWRITE the local copy, after saving a full local conflict copy of every record kind.`}
+            {t(
+              confirmResolution.kind === "force"
+                ? "sync.confirmForce"
+                : "sync.confirmPullOver",
+              { id: confirmResolution.datasetId },
+            )}
           </p>
           <div className="mt-2 flex gap-2">
             <button
@@ -314,17 +346,16 @@ export default function SyncPanel() {
               }}
               className="rounded bg-red-700 px-3 py-1 text-white disabled:opacity-50"
             >
-              Confirm{" "}
               {confirmResolution.kind === "force"
-                ? "force-push overwrite"
-                : "pull overwrite"}
+                ? t("sync.confirmForceButton")
+                : t("sync.confirmPullButton2")}
             </button>
             <button
               type="button"
               onClick={() => setConfirmResolution(null)}
               className="rounded border border-neutral-700 px-3 py-1"
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </div>
@@ -333,42 +364,55 @@ export default function SyncPanel() {
       {report !== null && (
         <div className="mt-4 text-sm text-neutral-300">
           <h3 className="font-semibold">
-            Last sync: {report.status} ({report.mode})
+            {t("sync.lastSync", {
+              status: t(
+                `sync.status.${report.status}` as
+                  | "sync.status.completed"
+                  | "sync.status.partial"
+                  | "sync.status.cancelled"
+                  | "sync.status.conflict",
+              ),
+              mode: t(report.mode === "sync" ? "sync.mode.sync" : "sync.mode.pull-only"),
+            })}
           </h3>
           <p className="mt-1">
-            Pushed{" "}
-            {Object.values(report.pushed).reduce((a, b) => a + b, 0)}{" "}
-            record(s), pulled{" "}
-            {Object.values(report.pulled).reduce((a, b) => a + b, 0)}{" "}
-            record(s), pending after: {report.pendingAfter}.
+            {t("sync.reportCounts", {
+              pushed: Object.values(report.pushed).reduce((a, b) => a + b, 0),
+              pulled: Object.values(report.pulled).reduce((a, b) => a + b, 0),
+              pending: report.pendingAfter,
+            })}
           </p>
           {report.projectConflict !== undefined && (
             <p role="alert" className="mt-1 text-amber-300">
-              Project conflict: {report.projectConflict}
+              {t("sync.projectConflict", { message: localizeMessage(t, report.projectConflict) })}
             </p>
           )}
           {report.membershipConflicts.map((message) => (
             <p key={message} className="mt-1 text-amber-300">
-              {message}
+              {localizeMessage(t, message)}
             </p>
           ))}
           {report.errors.map((message) => (
             <p key={message} role="alert" className="mt-1 text-red-400">
-              {message}
+              {localizeMessage(t, message)}
             </p>
           ))}
           {report.held.length > 0 && (
             <ul className="mt-2 space-y-1 text-amber-300">
               {report.held.map((held) => (
                 <li key={`${held.entity}:${held.recordId}`}>
-                  Held {held.entity} {held.recordId}: {held.reason}
+                  {t("sync.heldLine", {
+                    entity: t(ENTITY_KEYS[held.entity]),
+                    id: held.recordId,
+                    reason: localizeMessage(t, held.reason),
+                  })}
                 </li>
               ))}
             </ul>
           )}
           {report.notes.map((note) => (
             <p key={note} className="mt-1 text-neutral-400">
-              {note}
+              {localizeMessage(t, note)}
             </p>
           ))}
         </div>

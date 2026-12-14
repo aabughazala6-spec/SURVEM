@@ -23,6 +23,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import { canWriteTraverse } from "../lib/traverse-store";
 import { selectActiveDataset, useSurvemStore } from "../lib/store";
 import { TRAVERSE_TYPES, type TraverseType } from "../lib/traverse-types";
@@ -31,9 +33,6 @@ import TraverseLegForm from "./TraverseLegForm";
 import TraverseResultView from "./TraverseResultView";
 import TraverseRunsList from "./TraverseRunsList";
 
-function typeLabel(type: TraverseType): string {
-  return type === "closed" ? "Closed loop" : "Link (connected)";
-}
 
 export default function TraversePanel({
   disabled = false,
@@ -41,6 +40,7 @@ export default function TraversePanel({
   /** F-03/F-08: saving/applying is frozen while the project or dataset is archived. */
   disabled?: boolean;
 }) {
+  const { t } = useT();
   const activeProjectId = useSurvemStore((s) => s.activeProjectId);
   const activeDatasetId = useSurvemStore((s) => s.activeDatasetId);
   const actingUserId = useSurvemStore((s) => s.actingUserId);
@@ -134,51 +134,48 @@ export default function TraversePanel({
       : (traverseRuns.find((run) => run.id === traverseApplyRunId) ?? null);
 
   return (
-    <section aria-label="Traverse">
-      <h2 className="text-xl font-semibold">Traverse</h2>
+    <section aria-label={t("trav.title")}>
+      <h2 className="text-xl font-semibold">{t("trav.title")}</h2>
 
       {!traverseRoleLoaded && (
         <p className="mt-2 text-sm text-neutral-400">
-          Loading traverse access…
+          {t("trav.loadingAccess")}
         </p>
       )}
 
       {traverseRoleLoaded && traverseRole === null && (
         <p className="mt-2 text-sm text-neutral-400">
-          You are not a member of this project.
+          {t("import.notMember")}
         </p>
       )}
 
       {traverseRoleLoaded && traverseRole === "field" && (
         <p className="mt-2 text-sm text-neutral-400">
-          You can evaluate traverse closures. Saving a run or applying
-          adjusted points requires Admin or Engineer.
+          {t("trav.fieldNote")}
         </p>
       )}
 
       {datasetHasNoCrs && (
         <p className="mt-2 text-sm text-neutral-400">
-          This dataset declares no CRS — traverse needs a projected CRS
-          (§4.5).
+          {t("trav.noCrsNote")}
         </p>
       )}
 
       {datasetCrsGeographic && (
         <p className="mt-2 text-sm text-neutral-400">
-          This dataset uses a geographic CRS — traverse needs a
-          projected CRS (degrees are not metres, D-30).
+          {t("trav.geographicNote")}
         </p>
       )}
 
       {traverseError !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {traverseError}
+          {localizeMessage(t, traverseError)}
         </p>
       )}
 
       {traverseWorking && (
         <p role="status" className="mt-2 text-sm text-neutral-300">
-          Working on traverse…
+          {t("trav.working")}
         </p>
       )}
 
@@ -186,11 +183,12 @@ export default function TraversePanel({
         htmlFor="traverse-type"
         className="mb-1 mt-4 block text-sm font-medium text-neutral-300"
       >
-        Traverse type
+        {t("trav.type")}
       </label>
       <select
         id="traverse-type"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        dir="ltr"
+        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
         value={traverseInputs.type}
         disabled={traverseWorking}
         onChange={(event) =>
@@ -199,7 +197,7 @@ export default function TraversePanel({
       >
         {TRAVERSE_TYPES.map((type) => (
           <option key={type} value={type}>
-            {typeLabel(type)}
+            {t(type === "closed" ? "trav.type.closed" : "trav.type.link")}
           </option>
         ))}
       </select>
@@ -208,11 +206,12 @@ export default function TraversePanel({
         htmlFor="traverse-start-point"
         className="mb-1 mt-4 block text-sm font-medium text-neutral-300"
       >
-        Start point
+        {t("trav.startPoint")}
       </label>
       <input
         id="traverse-start-point"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        dir="ltr"
+        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
         list="traverse-point-codes"
         value={traverseInputs.startPointCode}
         disabled={traverseWorking}
@@ -225,11 +224,12 @@ export default function TraversePanel({
         htmlFor="traverse-start-mode"
         className="mb-1 mt-4 block text-sm font-medium text-neutral-300"
       >
-        Start direction
+        {t("trav.startDirection")}
       </label>
       <select
         id="traverse-start-mode"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        dir="ltr"
+        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
         value={traverseInputs.startMode}
         disabled={traverseWorking}
         onChange={(event) =>
@@ -238,8 +238,8 @@ export default function TraversePanel({
           )
         }
       >
-        <option value="backsight">Backsight point</option>
-        <option value="azimuth">Typed azimuth</option>
+        <option value="backsight">{t("trav.backsightPoint")}</option>
+        <option value="azimuth">{t("trav.typedAzimuth")}</option>
       </select>
 
       {traverseInputs.startMode === "backsight" ? (
@@ -248,11 +248,12 @@ export default function TraversePanel({
             htmlFor="traverse-backsight-point"
             className="mb-1 mt-3 block text-sm font-medium text-neutral-300"
           >
-            Backsight point code
+            {t("trav.backsightCode")}
           </label>
           <input
             id="traverse-backsight-point"
-            className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            dir="ltr"
+        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
             list="traverse-point-codes"
             value={traverseInputs.backsightPointCode}
             disabled={traverseWorking}
@@ -261,9 +262,7 @@ export default function TraversePanel({
             }
           />
           <p className="mt-1 text-sm text-neutral-400">
-            The previous control point leg 1&apos;s angle was observed
-            from. The start azimuth is derived from it and leg
-            1&apos;s interior angle — it is not the first station.
+            {t("trav.backsightNote")}
           </p>
         </>
       ) : (
@@ -272,11 +271,13 @@ export default function TraversePanel({
             htmlFor="traverse-start-azimuth"
             className="mb-1 mt-3 block text-sm font-medium text-neutral-300"
           >
-            Start azimuth (°)
+            {t("trav.startAzimuth")}
           </label>
           <input
             id="traverse-start-azimuth"
-            className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            inputMode="decimal"
+            dir="ltr"
+        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
             value={traverseInputs.startAzimuth}
             disabled={traverseWorking}
             onChange={(event) =>
@@ -290,16 +291,17 @@ export default function TraversePanel({
         htmlFor="traverse-closing-point"
         className="mb-1 mt-4 block text-sm font-medium text-neutral-300"
       >
-        Closing point
+        {t("trav.closingPoint")}
       </label>
       {traverseInputs.type === "closed" && (
         <p className="mt-1 text-sm text-neutral-400">
-          Same as the start point in a closed traverse.
+          {t("trav.closingSameNote")}
         </p>
       )}
       <input
         id="traverse-closing-point"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        dir="ltr"
+        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
         list="traverse-point-codes"
         value={traverseInputs.closingPointCode}
         disabled={traverseWorking || traverseInputs.type === "closed"}
@@ -314,11 +316,13 @@ export default function TraversePanel({
             htmlFor="traverse-closing-azimuth"
             className="mb-1 mt-3 block text-sm font-medium text-neutral-300"
           >
-            Closing azimuth (°) — optional
+            {t("trav.closingAzimuth")}
           </label>
           <input
             id="traverse-closing-azimuth"
-            className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            inputMode="decimal"
+            dir="ltr"
+        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
             value={traverseInputs.closingAzimuth}
             disabled={traverseWorking}
             onChange={(event) =>
@@ -329,11 +333,13 @@ export default function TraversePanel({
             htmlFor="traverse-closing-station-angle"
             className="mb-1 mt-3 block text-sm font-medium text-neutral-300"
           >
-            Closing station angle (°) — optional
+            {t("trav.closingStationAngle")}
           </label>
           <input
             id="traverse-closing-station-angle"
-            className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            inputMode="decimal"
+            dir="ltr"
+        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
             value={traverseInputs.closingStationAngle}
             disabled={traverseWorking}
             onChange={(event) =>
@@ -351,12 +357,12 @@ export default function TraversePanel({
       <datalist id="traverse-observation-ids">
         {totalStationObservations.map((observation) => (
           <option key={observation.id} value={observation.id}>
-            {observation.targetCode} — total-station
+            {t("trav.observationOption", { code: observation.targetCode })}
           </option>
         ))}
       </datalist>
 
-      <h3 className="mt-4 text-base font-semibold">Legs</h3>
+      <h3 className="mt-4 text-base font-semibold">{t("trav.legs")}</h3>
       {traverseInputs.legs.map((leg, index) => (
         <TraverseLegForm
           key={index}
@@ -377,7 +383,7 @@ export default function TraversePanel({
         disabled={traverseWorking}
         onClick={() => addTraverseLeg()}
       >
-        Add leg
+        {t("trav.addLeg")}
       </button>
 
       <button
@@ -386,7 +392,7 @@ export default function TraversePanel({
         disabled={traverseWorking}
         onClick={() => void computeTraverseOperation()}
       >
-        Evaluate closure
+        {t("trav.evaluate")}
       </button>
 
       {traverseResult !== null && (

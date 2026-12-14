@@ -12,7 +12,9 @@
 
 "use client";
 
-import { QA_VERDICT_LABELS, qaStalenessText } from "../lib/qa-result";
+import { qaStaleness } from "../lib/i18n/display";
+import { QA_VERDICT_KEYS } from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import type { QaRun } from "../lib/qa-types";
 
 export default function QaRunsList({
@@ -34,15 +36,16 @@ export default function QaRunsList({
   onView: (run: QaRun) => void;
   onLoadMore: () => void;
 }) {
+  const { t } = useT();
   return (
     <>
-      <h3 className="mt-6 text-base font-semibold">Saved QA runs</h3>
+      <h3 className="mt-6 text-base font-semibold">{t("qa.savedRuns")}</h3>
       {!loaded && (
-        <p className="mt-2 text-sm text-neutral-400">Loading QA runs…</p>
+        <p className="mt-2 text-sm text-neutral-400">{t("qa.loadingRuns")}</p>
       )}
       {loaded && runs.length === 0 && (
         <p className="mt-2 text-sm text-neutral-400">
-          No saved QA runs yet.
+          {t("qa.noRuns")}
         </p>
       )}
       {runs.length > 0 && (
@@ -53,12 +56,22 @@ export default function QaRunsList({
               className="rounded border border-neutral-800 p-3 text-sm"
             >
               <p className="font-medium">
-                {run.name} — verdict: {QA_VERDICT_LABELS[run.verdict]}
+                {t("qa.runVerdict", {
+                  name: run.name,
+                  verdict: t(QA_VERDICT_KEYS[run.verdict]),
+                })}
               </p>
               <p className="mt-1 text-neutral-400">
-                {run.issueCounts.error} error, {run.issueCounts.warning}{" "}
-                warning, {run.issueCounts.info} info •{" "}
-                {qaStalenessText(run.datasetVersion, currentDatasetVersion)}
+                {t("qa.runCounts", {
+                  error: run.issueCounts.error,
+                  warning: run.issueCounts.warning,
+                  info: run.issueCounts.info,
+                  staleness: qaStaleness(
+                    t,
+                    run.datasetVersion,
+                    currentDatasetVersion,
+                  ),
+                })}
               </p>
               <div className="mt-2">
                 <button
@@ -66,7 +79,7 @@ export default function QaRunsList({
                   className="rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
                   onClick={() => onView(run)}
                 >
-                  View QA run
+                  {t("qa.viewRun")}
                 </button>
               </div>
             </li>
@@ -80,7 +93,7 @@ export default function QaRunsList({
           disabled={working}
           onClick={onLoadMore}
         >
-          Show older QA runs
+          {t("qa.showOlderRuns")}
         </button>
       )}
     </>

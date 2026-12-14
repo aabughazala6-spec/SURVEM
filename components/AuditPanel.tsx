@@ -11,9 +11,15 @@
 "use client";
 
 import { useEffect } from "react";
+import { formatDateTime } from "../lib/i18n";
+import { ENTITY_KEYS } from "../lib/i18n/enum-keys";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import { useSurvemStore } from "../lib/store";
+import { Ltr } from "./Iso";
 
 export default function AuditPanel() {
+  const { t, locale } = useT();
   const activeProjectId = useSurvemStore((s) => s.activeProjectId);
   const actingUserId = useSurvemStore((s) => s.actingUserId);
   const role = useSurvemStore((s) => s.syncStatus?.role);
@@ -30,27 +36,33 @@ export default function AuditPanel() {
 
   return (
     <section
-      aria-label="Audit log"
+      aria-label={t("audit.title")}
       className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4"
     >
-      <h2 className="text-lg font-semibold">Audit log</h2>
+      <h2 className="text-lg font-semibold">{t("audit.title")}</h2>
       {role !== undefined && role !== "admin" ? (
         <p className="mt-2 text-sm text-neutral-400">
-          Audit read is admin-only (D-115).
+          {t("audit.adminOnly")}
         </p>
       ) : error !== null ? (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {error}
+          {localizeMessage(t, error)}
         </p>
       ) : page === null ? (
-        <p className="mt-2 text-sm text-neutral-400">Loading audit log…</p>
+        <p className="mt-2 text-sm text-neutral-400">{t("audit.loading")}</p>
       ) : (
         <>
           <p className="mt-2 text-sm text-neutral-400">
-            {page.total} entr{page.total === 1 ? "y" : "ies"}, newest
-            first. Append-only: entries cannot be edited or deleted.
+            {t(page.total === 1 ? "audit.summaryOne" : "audit.summaryMany", {
+              total: page.total,
+            })}
             {page.localOnlyCount > 0
-              ? ` ${page.localOnlyCount} entr${page.localOnlyCount === 1 ? "y stays" : "ies stay"} local-only by declaration (pre-adoption D-114 / Field pull M4).`
+              ? t(
+                  page.localOnlyCount === 1
+                    ? "audit.localOnlyOne"
+                    : "audit.localOnlyMany",
+                  { count: page.localOnlyCount },
+                )
               : ""}
           </p>
           <ul className="mt-3 space-y-2 text-sm">
@@ -59,29 +71,34 @@ export default function AuditPanel() {
                 key={entry.id}
                 className="rounded border border-neutral-800 p-3"
               >
-                <span className="font-medium">{entry.action}</span>{" "}
+                <span className="font-medium">
+                  <Ltr>{entry.action}</Ltr>
+                </span>{" "}
                 <span className="text-neutral-400">
-                  {entry.entity}
-                  {entry.recordId !== undefined
-                    ? ` ${entry.recordId}`
-                    : ""}{" "}
-                  by {entry.actorId} —{" "}
-                  {new Date(entry.at).toLocaleString()}
+                  {t("audit.entryMeta", {
+                    entity: t(ENTITY_KEYS[entry.entity]),
+                    record:
+                      entry.recordId !== undefined
+                        ? ` ${entry.recordId}`
+                        : "",
+                    actor: entry.actorId,
+                    time: formatDateTime(locale, entry.at),
+                  })}
                 </span>
                 {entry.localOnly === true && (
-                  <span className="ml-2 rounded bg-amber-900 px-2 py-0.5 text-xs text-amber-200">
-                    local-only (declared)
+                  <span className="ms-2 rounded bg-amber-900 px-2 py-0.5 text-xs text-amber-200">
+                    {t("audit.localOnlyBadge")}
                   </span>
                 )}
                 {entry.localOnly !== true && entry.syncedAt === undefined && (
-                  <span className="ml-2 rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-300">
-                    pending sync
+                  <span className="ms-2 rounded bg-neutral-800 px-2 py-0.5 text-xs text-neutral-300">
+                    {t("audit.pendingBadge")}
                   </span>
                 )}
                 {entry.details !== undefined &&
                   Object.keys(entry.details).length > 0 && (
                     <span className="mt-1 block break-all text-xs text-neutral-500">
-                      {JSON.stringify(entry.details)}
+                      <Ltr>{JSON.stringify(entry.details)}</Ltr>
                     </span>
                   )}
               </li>
@@ -94,13 +111,16 @@ export default function AuditPanel() {
               onClick={() => void loadAuditLog(Math.max(0, offset - 20))}
               className="rounded border border-neutral-700 px-3 py-1 disabled:opacity-50"
             >
-              Newer audit entries
+              {t("audit.newer")}
             </button>
             <span className="text-neutral-400">
-              {page.total === 0
-                ? "0"
-                : `${offset + 1}–${offset + page.entries.length}`}{" "}
-              of {page.total}
+              {t("audit.range", {
+                range:
+                  page.total === 0
+                    ? "0"
+                    : `${offset + 1}–${offset + page.entries.length}`,
+                total: page.total,
+              })}
             </span>
             <button
               type="button"
@@ -108,7 +128,7 @@ export default function AuditPanel() {
               onClick={() => void loadAuditLog(offset + 20)}
               className="rounded border border-neutral-700 px-3 py-1 disabled:opacity-50"
             >
-              Older audit entries
+              {t("audit.older")}
             </button>
           </div>
         </>

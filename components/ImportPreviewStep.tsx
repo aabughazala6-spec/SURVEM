@@ -13,10 +13,14 @@
 
 "use client";
 
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import { useSurvemStore } from "../lib/store";
+import { Ltr } from "./Iso";
 import ImportErrorList from "./ImportErrorList";
 
 export default function ImportPreviewStep() {
+  const { t } = useT();
   const preview = useSurvemStore((s) => s.importPreview);
   const working = useSurvemStore((s) => s.importWorking);
   const progress = useSurvemStore((s) => s.importProgress);
@@ -24,43 +28,43 @@ export default function ImportPreviewStep() {
   const cancelImportPreview = useSurvemStore((s) => s.cancelImportPreview);
 
   if (preview === null) {
-    return <p className="mt-4 text-neutral-400">No preview to show.</p>;
+    return <p className="mt-4 text-neutral-400">{t("import.noPreview")}</p>;
   }
   const { session, points, warnings } = preview;
   const sample = points.slice(0, 5);
 
   return (
     <div className="mt-4">
-      <h3 className="text-lg font-semibold">Step 3 of 4: Preview</h3>
+      <h3 className="text-lg font-semibold">{t("import.step3")}</h3>
       <p className="mt-1 text-sm text-neutral-400">
-        {session.fileName} — no points are written until you confirm.
+        {t("import.previewNote", { file: session.fileName })}
       </p>
 
       <dl className="mt-3 grid grid-cols-2 gap-2 text-sm sm:grid-cols-4">
         <div>
-          <dt className="text-neutral-400">Total rows</dt>
+          <dt className="text-neutral-400">{t("import.totalRows")}</dt>
           <dd className="text-lg font-semibold">{session.totalRows}</dd>
         </div>
         <div>
-          <dt className="text-neutral-400">Accepted</dt>
+          <dt className="text-neutral-400">{t("import.accepted")}</dt>
           <dd className="text-lg font-semibold">{session.acceptedRows}</dd>
         </div>
         <div>
-          <dt className="text-neutral-400">Rejected</dt>
+          <dt className="text-neutral-400">{t("import.rejected")}</dt>
           <dd className="text-lg font-semibold">{session.rejectedRows}</dd>
         </div>
         <div>
-          <dt className="text-neutral-400">Warnings</dt>
+          <dt className="text-neutral-400">{t("import.warnings")}</dt>
           <dd className="text-lg font-semibold">{session.warningRows}</dd>
         </div>
       </dl>
 
       {warnings.length > 0 && (
         <div className="mt-3">
-          <h4 className="text-sm font-medium text-neutral-300">Warnings</h4>
+          <h4 className="text-sm font-medium text-neutral-300">{t("import.warnings")}</h4>
           <ul className="mt-1 list-inside list-disc text-sm text-amber-300">
             {warnings.map((warning) => (
-              <li key={warning}>{warning}</li>
+              <li key={warning}>{localizeMessage(t, warning)}</li>
             ))}
           </ul>
         </div>
@@ -69,49 +73,56 @@ export default function ImportPreviewStep() {
       {sample.length > 0 && (
         <div className="mt-3">
           <h4 className="text-sm font-medium text-neutral-300">
-            First {sample.length} of {points.length} accepted rows
+            {t("import.firstAccepted", {
+              shown: sample.length,
+              total: points.length,
+            })}
           </h4>
-          <table className="mt-1 w-full text-sm">
+          <div className="mt-1 overflow-x-auto">
+            <table className="w-full text-sm">
             <thead>
-              <tr className="text-left text-neutral-400">
-                <th className="pr-2">Code</th>
-                <th className="pr-2">Easting</th>
-                <th>Northing</th>
+              <tr className="text-start text-neutral-400">
+                <th className="pe-2">{t("common.code")}</th>
+                <th className="pe-2">{t("common.easting")}</th>
+                <th>{t("common.northing")}</th>
               </tr>
             </thead>
             <tbody>
               {sample.map((point) => (
                 <tr key={point.id}>
-                  <td className="pr-2">{point.code}</td>
-                  <td className="pr-2">{point.easting}</td>
-                  <td>{point.northing}</td>
+                  <td className="pe-2"><Ltr>{point.code}</Ltr></td>
+                  <td className="pe-2"><Ltr>{point.easting}</Ltr></td>
+                  <td><Ltr>{point.northing}</Ltr></td>
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
         </div>
       )}
 
       <div className="mt-3">
-        <h4 className="text-sm font-medium text-neutral-300">Row errors</h4>
+        <h4 className="text-sm font-medium text-neutral-300">{t("import.rowErrors")}</h4>
         <ImportErrorList errors={session.rowErrors} />
         {session.rejectedRows > session.rowErrors.length && (
           <p className="mt-1 text-sm text-neutral-400">
-            Showing the first {session.rowErrors.length} of{" "}
-            {session.rejectedRows} rejected rows — the count is exact (§4.1).
+            {t("import.showingFirst", {
+              shown: session.rowErrors.length,
+              total: session.rejectedRows,
+            })}
           </p>
         )}
       </div>
 
       {session.acceptedRows === 0 && (
         <p className="mt-3 text-sm text-red-400">
-          No valid rows — there is nothing to import.
+          {t("import.noValidRows")}
         </p>
       )}
 
       {working && progress !== null && (
         <p role="status" className="mt-3 text-sm text-neutral-300">
-          {progress.label}
+          {localizeMessage(t, progress.label)}
         </p>
       )}
 
@@ -123,8 +134,8 @@ export default function ImportPreviewStep() {
           onClick={() => void commitImportPreview()}
         >
           {working
-            ? "Committing…"
-            : `Import ${session.acceptedRows} points`}
+            ? t("import.committing")
+            : t("import.importPoints", { count: session.acceptedRows })}
         </button>
         {!working && (
           <button
@@ -132,7 +143,7 @@ export default function ImportPreviewStep() {
             className="rounded border border-neutral-600 px-3 py-1 text-sm"
             onClick={() => void cancelImportPreview()}
           >
-            Cancel import
+            {t("import.cancelImport")}
           </button>
         )}
       </div>

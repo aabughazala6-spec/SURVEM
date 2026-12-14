@@ -28,6 +28,8 @@
 
 import { useEffect } from "react";
 import { triggerExportDownload } from "../lib/export-result";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import { canGenerateExport } from "../lib/export-store";
 import { selectActiveDataset, useSurvemStore } from "../lib/store";
 import ExportForm from "./ExportForm";
@@ -35,6 +37,7 @@ import ExportPreviewView from "./ExportPreviewView";
 import ExportRecordsList from "./ExportRecordsList";
 
 export default function ExportPanel() {
+  const { t } = useT();
   const activeProjectId = useSurvemStore((s) => s.activeProjectId);
   const activeDatasetId = useSurvemStore((s) => s.activeDatasetId);
   const actingUserId = useSurvemStore((s) => s.actingUserId);
@@ -128,37 +131,36 @@ export default function ExportPanel() {
   }
 
   return (
-    <section aria-label="Export">
-      <h2 className="text-xl font-semibold">Export</h2>
+    <section aria-label={t("export.title")}>
+      <h2 className="text-xl font-semibold">{t("export.title")}</h2>
 
       {!exportRoleLoaded && (
         <p className="mt-2 text-sm text-neutral-400">
-          Loading export access…
+          {t("export.loadingAccess")}
         </p>
       )}
 
       {exportRoleLoaded && exportRole === null && (
         <p className="mt-2 text-sm text-neutral-400">
-          You are not a member of this project.
+          {t("import.notMember")}
         </p>
       )}
 
       {exportRoleLoaded && exportRole === "field" && (
         <p className="mt-2 text-sm text-neutral-400">
-          You can read the export records below. Previewing and
-          generating an export requires Admin or Engineer.
+          {t("export.fieldNote")}
         </p>
       )}
 
       {exportError !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {exportError}
+          {localizeMessage(t, exportError)}
         </p>
       )}
 
       {exportWorking && (
         <p role="status" className="mt-2 text-sm text-neutral-300">
-          Working on export…
+          {t("export.working")}
         </p>
       )}
 
@@ -194,7 +196,7 @@ export default function ExportPanel() {
             disabled={exportWorking}
             onClick={() => void previewExportAction()}
           >
-            Preview export
+            {t("export.preview")}
           </button>
 
           {exportPreview !== null && (
@@ -209,19 +211,20 @@ export default function ExportPanel() {
             }
             onClick={() => void onGenerate()}
           >
-            Generate and download export
+            {t("export.generate")}
           </button>
           {exportPreview === null && (
             <p className="mt-1 text-xs text-neutral-500">
-              Preview first — generation is bound to the preview and
-              refuses if the data changed since; preview again then.
+              {t("export.previewFirstNote")}
             </p>
           )}
 
           {exportLastRecord !== null && (
             <p role="status" className="mt-2 text-sm text-emerald-300">
-              Exported {exportLastRecord.fileName} — record written
-              with SHA-256 {exportLastRecord.fileHash.slice(0, 12)}…
+              {t("export.exported", {
+                file: exportLastRecord.fileName,
+                hash: exportLastRecord.fileHash.slice(0, 12),
+              })}
             </p>
           )}
         </>

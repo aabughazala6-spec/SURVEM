@@ -14,7 +14,10 @@
 
 "use client";
 
-import { formatExportParameters } from "../lib/export-result";
+import { exportParameters } from "../lib/i18n/display";
+import { VALIDATION_STATUS_KEYS } from "../lib/i18n/enum-keys";
+import { localizeNamed } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import type { ExportPreview } from "../lib/export-runs";
 
 export default function ExportPreviewView({
@@ -22,49 +25,70 @@ export default function ExportPreviewView({
 }: {
   preview: ExportPreview;
 }) {
+  const { t } = useT();
   const { assessment } = preview;
   const eligible = assessment.errors.length === 0;
   return (
     <div className="mt-4 rounded border border-neutral-800 p-3 text-sm">
       <p className="font-medium">
-        Export preview — {eligible ? "ready to generate" : "refused"}
+        {eligible ? t("export.previewReady") : t("export.previewRefused")}
       </p>
       <p className="mt-1 text-neutral-400">
-        {formatExportParameters(preview.parameters)} •{" "}
-        {assessment.recordCount} record(s)
-        {assessment.archivedCount > 0
-          ? ` (including ${assessment.archivedCount} archived)`
-          : ""}{" "}
-        • CRS {preview.crs ?? "not declared"} • units {preview.units}{" "}
-        • dataset v{preview.datasetVersion}
+        {t("export.previewMeta", {
+          parameters: exportParameters(t, preview.parameters),
+          count: assessment.recordCount,
+          archived:
+            assessment.archivedCount > 0
+              ? t("export.previewArchivedSuffix", {
+                  count: assessment.archivedCount,
+                })
+              : "",
+          crs: preview.crs ?? t("qa.notDeclared"),
+          units: t(
+            preview.units === "metres"
+              ? "cogo.unit.metres"
+              : "cogo.unit.degrees",
+          ),
+          version: preview.datasetVersion,
+        })}
       </p>
       <p className="mt-1 text-neutral-400">
-        File name: {preview.fileName}
+        {t("export.fileName", { file: preview.fileName })}
       </p>
       {preview.conversion !== null && (
         <p className="mt-1 text-neutral-300">
-          Converted export: {preview.conversion.sourceCrs} →{" "}
-          {preview.conversion.targetCrs} • parameters{" "}
-          {preview.conversion.parameterSetVersion} •{" "}
-          {preview.conversion.validationStatus}
+          {t("export.convertedLine", {
+            source: preview.conversion.sourceCrs,
+            target: preview.conversion.targetCrs,
+            version: preview.conversion.parameterSetVersion,
+            status: t(VALIDATION_STATUS_KEYS[preview.conversion.validationStatus]),
+          })}
         </p>
       )}
       {preview.conversionIdentity && (
         <p className="mt-1 text-neutral-300">
-          Target CRS is the dataset CRS — same system, no conversion
-          and no parameters applied; the file carries stored
-          coordinates.
+          {t("export.identityNote")}
           {preview.crs === "EPSG:22992"
-            ? " Identity is not a converted export, so the Egypt 1907 ground-truth block (D-99) does not apply."
+            ? t("export.identityEgyptSuffix")
             : ""}
         </p>
       )}
-      {assessment.warnings.map((warning) => (
+      {/* Identity warning is shown once as the localized note
+          above; the warnings list must not repeat it (M2). */}
+      {assessment.warnings
+        .filter(
+          (warning) =>
+            !preview.conversionIdentity ||
+            warning.code !== "conversion-identity",
+        )
+        .map((warning) => (
         <p
           key={warning.code}
           className="mt-2 rounded border border-amber-900 bg-amber-950 px-2 py-1 text-amber-200"
         >
-          Warning: {warning.message}
+          {t("export.warning", {
+            message: localizeNamed(t, warning.code, warning.message),
+          })}
         </p>
       ))}
       {assessment.errors.map((error) => (
@@ -73,7 +97,9 @@ export default function ExportPreviewView({
           role="alert"
           className="mt-2 rounded border border-red-900 bg-red-950 px-2 py-1 text-red-200"
         >
-          Cannot export: {error.message}
+          {t("export.cannot", {
+            message: localizeNamed(t, error.code, error.message),
+          })}
         </p>
       ))}
     </div>

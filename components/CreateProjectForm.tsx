@@ -11,6 +11,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { useT } from "../lib/i18n/provider";
+import {
+  keyMessage, rawMessage, renderStoredMessage, type StoredMessage,
+} from "../lib/i18n/stored-message";
 import { createProject } from "../lib/projects";
 import { useSurvemStore } from "../lib/store";
 
@@ -19,16 +23,17 @@ export default function CreateProjectForm({
 }: {
   onCreated?: (projectId: string) => void;
 }) {
+  const { t } = useT();
   const actingUserId = useSurvemStore((s) => s.actingUserId);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<StoredMessage | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (name.trim().length === 0) {
-      setError("Project name is required.");
+      setError(keyMessage("projects.nameRequired"));
       return;
     }
     setError(null);
@@ -46,7 +51,7 @@ export default function CreateProjectForm({
       actingUserId,
     );
     if (!result.ok) {
-      setError(result.errors.join("; "));
+      setError(rawMessage(result.errors.join("; ")));
       setSaving(false);
       return;
     }
@@ -64,13 +69,13 @@ export default function CreateProjectForm({
       }}
       className="rounded border border-neutral-800 bg-neutral-900 p-4"
     >
-      <h2 className="text-lg font-semibold">New project</h2>
+      <h2 className="text-lg font-semibold">{t("projects.new")}</h2>
       <div className="mt-3">
         <label
           htmlFor="create-project-name"
           className="mb-1 block text-sm font-medium"
         >
-          Project name
+          {t("projects.name")}
         </label>
         <input
           id="create-project-name"
@@ -85,7 +90,7 @@ export default function CreateProjectForm({
           htmlFor="create-project-description"
           className="mb-1 block text-sm font-medium"
         >
-          Description (optional)
+          {t("common.descriptionOptional")}
         </label>
         <input
           id="create-project-description"
@@ -97,7 +102,7 @@ export default function CreateProjectForm({
       </div>
       {error !== null && (
         <p role="alert" className="mt-3 text-sm text-red-400">
-          {error}
+          {renderStoredMessage(t, error)}
         </p>
       )}
       <button
@@ -105,7 +110,7 @@ export default function CreateProjectForm({
         disabled={saving}
         className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
       >
-        {saving ? "Creating…" : "Create project"}
+        {saving ? t("common.creating") : t("projects.create")}
       </button>
     </form>
   );

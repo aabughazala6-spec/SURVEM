@@ -23,7 +23,14 @@ import { randomUUID, webcrypto } from "node:crypto";
 import { cleanup } from "@testing-library/react";
 import { afterEach } from "vitest";
 import { db } from "../../lib/db";
+import { LOCALE_STORAGE_KEY } from "../../lib/i18n";
 import { useSurvemStore } from "../../lib/store";
+
+// PS-11 D-135: the test environment is pinned to English. The app
+// default is Arabic (D-123); existing tests assert English text, so
+// the stored choice is seeded to "en" here and re-seeded after
+// every test (Arabic tests opt in explicitly via LocaleProvider).
+window.localStorage.setItem(LOCALE_STORAGE_KEY, "en");
 
 const cryptoObj = globalThis.crypto as Crypto | undefined;
 if (cryptoObj === undefined) {
@@ -49,6 +56,9 @@ if (cryptoObj === undefined) {
 
 afterEach(async () => {
   cleanup();
+  window.localStorage.setItem(LOCALE_STORAGE_KEY, "en");
+  document.documentElement.lang = "en";
+  document.documentElement.dir = "ltr";
   useSurvemStore.getState().reset();
   // Wipe the data but keep the database open: db.delete() closes the
   // shared singleton, and the next test would fail with

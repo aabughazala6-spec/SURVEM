@@ -26,6 +26,14 @@ import { use, useEffect, useState } from "react";
 import CogoPanel from "../../../../../components/CogoPanel";
 import CreatePointForm from "../../../../../components/CreatePointForm";
 import DatasetSwitcher from "../../../../../components/DatasetSwitcher";
+import { Bidi, Ltr } from "../../../../../components/Iso";
+import { formatDate } from "../../../../../lib/i18n";
+import { localizeMessage } from "../../../../../lib/i18n/errors";
+import {
+  DATASET_STATUS_KEYS,
+  DATASET_TYPE_SHORT_KEYS,
+} from "../../../../../lib/i18n/enum-keys";
+import { useT } from "../../../../../lib/i18n/provider";
 import CrsPanel from "../../../../../components/CrsPanel";
 import ExportPanel from "../../../../../components/ExportPanel";
 import EditPointForm from "../../../../../components/EditPointForm";
@@ -48,6 +56,7 @@ export default function DatasetWorkspacePage({
   // Next 15: route params arrive as a Promise; unwrap with React use().
   params: Promise<{ projectId: string; datasetId: string }>;
 }) {
+  const { t, locale } = useT();
   const { projectId, datasetId } = use(params);
   const project = useSurvemStore((s) => selectActiveProject(s));
   const dataset = useSurvemStore((s) => selectActiveDataset(s));
@@ -109,16 +118,16 @@ export default function DatasetWorkspacePage({
   if (error !== null && (project === null || dataset === null)) {
     return (
       <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">Dataset Workspace</h1>
+        <h1 className="text-2xl font-bold">{t("workspace.title")}</h1>
         <p role="alert" className="mt-6 text-red-400">
-          Could not open this dataset: {error}
+          {t("workspace.couldNotOpen", { error: localizeMessage(t, error) })}
         </p>
         <p className="mt-4">
           <Link
             href={`/projects/${projectId}/datasets`}
             className="text-sky-400 underline"
           >
-            Back to the Dataset Registry
+            {t("workspace.backToRegistry")}
           </Link>
         </p>
       </main>
@@ -128,9 +137,9 @@ export default function DatasetWorkspacePage({
   if (project === null || dataset === null) {
     return (
       <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">Dataset Workspace</h1>
+        <h1 className="text-2xl font-bold">{t("workspace.title")}</h1>
         <p className="mt-6 text-neutral-400">
-          {loading ? "Loading dataset…" : "No dataset selected."}
+          {loading ? t("workspace.loading") : t("workspace.noneSelected")}
         </p>
       </main>
     );
@@ -140,35 +149,49 @@ export default function DatasetWorkspacePage({
     <main className="mx-auto max-w-3xl px-6 py-16">
       <p className="text-sm text-neutral-400">
         <Link href="/projects" className="text-sky-400 underline">
-          Projects
+          {t("projects.title")}
         </Link>{" "}
         /{" "}
         <Link
           href={`/projects/${project.id}`}
           className="text-sky-400 underline"
         >
-          {project.name}
+          <Bidi>{project.name}</Bidi>
         </Link>{" "}
         /{" "}
         <Link
           href={`/projects/${project.id}/datasets`}
           className="text-sky-400 underline"
         >
-          Datasets
+          {t("datasets.title")}
         </Link>{" "}
-        / {dataset.name}
+        / <Bidi>{dataset.name}</Bidi>
       </p>
-      <h1 className="mt-2 text-2xl font-bold">{dataset.name}</h1>
+      <h1 className="mt-2 text-2xl font-bold">
+        <Bidi>{dataset.name}</Bidi>
+      </h1>
       <p className="mt-2 text-sm text-neutral-400">
-        Type: {dataset.type} — Status: {dataset.status} — Version: v
-        {dataset.version}
+        {t("workspace.meta", {
+          type: t(DATASET_TYPE_SHORT_KEYS[dataset.type]),
+          status: t(DATASET_STATUS_KEYS[dataset.status]),
+          version: dataset.version,
+        })}
       </p>
       <p className="mt-1 text-sm text-neutral-400">
-        Owner: {dataset.ownerId} — Source: {dataset.source.kind}
-        {dataset.source.reference !== undefined
-          ? ` (${dataset.source.reference})`
-          : ""}{" "}
-        — created {new Date(dataset.createdAt).toLocaleDateString()}
+        {t("common.ownerLabel")} <Ltr>{dataset.ownerId}</Ltr>{" "}
+        {t("workspace.sourceLabel")} <Ltr>{dataset.source.kind}</Ltr>
+        {dataset.source.reference !== undefined ? (
+          <>
+            {" ("}
+            <Bidi>{dataset.source.reference}</Bidi>
+            {")"}
+          </>
+        ) : (
+          ""
+        )}{" "}
+        {t("workspace.createdOn", {
+          date: formatDate(locale, dataset.createdAt),
+        })}
       </p>
 
       <div className="mt-6">
@@ -268,10 +291,7 @@ export default function DatasetWorkspacePage({
 
 
       <p className="mt-6 text-sm text-neutral-400">
-        Every operation here runs against this dataset only
-        (dataset-scoped by construction, FR-07). No dataset-scoped
-        operation may run from a route without an explicit datasetId
-        (§6.1).
+        {t("workspace.scopeNote")}
       </p>
     </main>
   );

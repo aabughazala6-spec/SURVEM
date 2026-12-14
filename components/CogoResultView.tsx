@@ -21,6 +21,9 @@ import type {
   InverseOutput,
   PolygonOutput,
 } from "../lib/cogo-types";
+import { formatDateTime } from "../lib/i18n";
+import { COGO_FN_SHORT_KEYS } from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import type { SurveyPoint } from "../lib/types";
 
 /**
@@ -106,17 +109,18 @@ function CoordinateRows({
   point: CogoPoint;
   fullPrecision: boolean;
 }) {
+  const { t } = useT();
   return (
     <>
       <p className="mt-1 text-sm">
-        Easting:{" "}
-        {displayRounded(point.easting, 3, fullPrecision)}{" "}
-        m
+        {t("cogo.eastingValue", {
+          value: displayRounded(point.easting, 3, fullPrecision),
+        })}
       </p>
       <p className="mt-1 text-sm">
-        Northing:{" "}
-        {displayRounded(point.northing, 3, fullPrecision)}{" "}
-        m
+        {t("cogo.northingValue", {
+          value: displayRounded(point.northing, 3, fullPrecision),
+        })}
       </p>
     </>
   );
@@ -133,33 +137,35 @@ function Outputs({
   solutionIndex: number;
   onSolutionChange: (index: number) => void;
 }) {
+  const { t } = useT();
   switch (result.function) {
     case "inverse": {
       const out = asInverse(result.outputs);
-      if (out === null) return <p className="text-sm">No outputs.</p>;
+      if (out === null) return <p className="text-sm">{t("cogo.noOutputs")}</p>;
       return (
         <>
           <p className="mt-1 text-sm">
-            Horizontal distance:{" "}
-            {displayRounded(out.distance, 3, fullPrecision)}{" "}
-            m
+            {t("cogo.horizontalDistance", {
+              value: displayRounded(out.distance, 3, fullPrecision),
+            })}
           </p>
           <p className="mt-1 text-sm">
-            Azimuth:{" "}
-            {displayAzimuth(out.azimuth, fullPrecision)}°
+            {t("cogo.azimuthValue", {
+              value: displayAzimuth(out.azimuth, fullPrecision),
+            })}
           </p>
           {out.deltaH !== undefined && (
             <p className="mt-1 text-sm">
-              Vertical difference:{" "}
-              {displayRounded(out.deltaH, 3, fullPrecision)}{" "}
-              m
+              {t("cogo.verticalDifference", {
+                value: displayRounded(out.deltaH, 3, fullPrecision),
+              })}
             </p>
           )}
           {out.distance3d !== undefined && (
             <p className="mt-1 text-sm">
-              3D distance:{" "}
-              {displayRounded(out.distance3d, 3, fullPrecision)}{" "}
-              m
+              {t("cogo.distance3d", {
+                value: displayRounded(out.distance3d, 3, fullPrecision),
+              })}
             </p>
           )}
         </>
@@ -169,7 +175,7 @@ function Outputs({
     case "bearingBearing":
     case "offset": {
       if (!isCogoPoint(result.outputs)) {
-        return <p className="text-sm">No outputs.</p>;
+        return <p className="text-sm">{t("cogo.noOutputs")}</p>;
       }
       return (
         <CoordinateRows point={result.outputs} fullPrecision={fullPrecision} />
@@ -177,21 +183,27 @@ function Outputs({
     }
     case "angle": {
       const out = asAngle(result.outputs);
-      if (out === null) return <p className="text-sm">No outputs.</p>;
+      if (out === null) return <p className="text-sm">{t("cogo.noOutputs")}</p>;
       return (
         <p className="mt-1 text-sm">
-          Angle: {displayAzimuth(out.angle, fullPrecision)}°
+          {t("cogo.angleValue", {
+            value: displayAzimuth(out.angle, fullPrecision),
+          })}
         </p>
       );
     }
     case "distanceDistance": {
       const out = asDistanceDistance(result.outputs);
-      if (out === null) return <p className="text-sm">No outputs.</p>;
+      if (out === null) return <p className="text-sm">{t("cogo.noOutputs")}</p>;
       return (
         <>
           <p className="mt-1 text-sm">
-            {out.solutions.length} solution
-            {out.solutions.length === 1 ? "" : "s"} — pick one to save:
+            {t(
+              out.solutions.length === 1
+                ? "cogo.solutionsOne"
+                : "cogo.solutionsMany",
+              { count: out.solutions.length },
+            )}
           </p>
           {out.solutions.map((solution, index) => (
             <label
@@ -203,13 +215,13 @@ function Outputs({
                 name="cogo-solution"
                 checked={solutionIndex === index}
                 onChange={() => onSolutionChange(index)}
-                className="mr-2"
+                className="me-2"
               />
-              Solution {index + 1} — E{" "}
-              {displayRounded(solution.easting, 3, fullPrecision)}
-              , N{" "}
-              {displayRounded(solution.northing, 3, fullPrecision)}{" "}
-              m
+              {t("cogo.solutionN", {
+                n: index + 1,
+                easting: displayRounded(solution.easting, 3, fullPrecision),
+                northing: displayRounded(solution.northing, 3, fullPrecision),
+              })}
             </label>
           ))}
         </>
@@ -217,19 +229,21 @@ function Outputs({
     }
     case "polygon": {
       const out = asPolygon(result.outputs);
-      if (out === null) return <p className="text-sm">No outputs.</p>;
+      if (out === null) return <p className="text-sm">{t("cogo.noOutputs")}</p>;
       return (
         <>
           <p className="mt-1 text-sm">
-            Area: {displayRounded(out.area, 3, fullPrecision)} m²
+            {t("cogo.areaValue", {
+              value: displayRounded(out.area, 3, fullPrecision),
+            })}
           </p>
           <p className="mt-1 text-sm">
-            Perimeter:{" "}
-            {displayRounded(out.perimeter, 3, fullPrecision)}{" "}
-            m
+            {t("cogo.perimeterValue", {
+              value: displayRounded(out.perimeter, 3, fullPrecision),
+            })}
           </p>
-          <p className="mt-1 text-sm">Centroid:</p>
-          <div className="ml-3">
+          <p className="mt-1 text-sm">{t("cogo.centroid")}</p>
+          <div className="ms-3">
             <CoordinateRows
               point={out.centroid}
               fullPrecision={fullPrecision}
@@ -283,13 +297,20 @@ export default function CogoResultView({
   /** Feed the result's coordinate into the next run as From. */
   onUseAsFrom: () => void;
 }) {
+  const { t, locale } = useT();
   return (
     <div className="mt-4 rounded border border-neutral-700 p-3">
-      <h3 className="text-lg font-semibold">Result — {result.function}</h3>
+      <h3 className="text-lg font-semibold">
+        {t("cogo.resultTitle", { fn: t(COGO_FN_SHORT_KEYS[result.function]) })}
+      </h3>
       <p className="mt-1 text-sm text-neutral-400">
-        CRS {result.crs} • dataset v{result.datasetVersion} •{" "}
-        {result.units.distance} / {result.units.angle} • computed{" "}
-        {new Date(result.computedAt).toLocaleTimeString()}
+        {t("cogo.resultMeta", {
+          crs: result.crs,
+          version: result.datasetVersion,
+          distanceUnit: t("cogo.unit.metres"),
+          angleUnit: t("cogo.unit.degrees"),
+          time: formatDateTime(locale, result.computedAt),
+        })}
       </p>
       <Outputs
         result={result}
@@ -303,35 +324,31 @@ export default function CogoResultView({
           className="mt-3 rounded border border-neutral-600 px-3 py-1 text-sm disabled:opacity-50"
           onClick={onUseAsFrom}
         >
-          Use this coordinate as the From point for the next
-          calculation (§4.2)
+          {t("cogo.useAsFrom")}
         </button>
       )}
       <p className="mt-2 text-sm text-neutral-400">
-        Displayed values are rounded (distances 3, azimuths 4, areas 3,
-        coordinates 3 decimals — §5.4); stored values keep full
-        precision.
+        {t("cogo.roundingNote")}
       </p>
       <button
         type="button"
         className="mt-1 text-sm text-sky-400 underline"
         onClick={onTogglePrecision}
       >
-        {fullPrecision ? "Show rounded values" : "Show full precision"}
+        {fullPrecision ? t("cogo.showRounded") : t("cogo.showFull")}
       </button>
 
       {savable && (
         <div className="mt-4 border-t border-neutral-700 pt-3">
-          <h4 className="font-semibold">Save as derived point</h4>
+          <h4 className="font-semibold">{t("cogo.saveDerivedTitle")}</h4>
           {!canSave && (
             <p className="mt-1 text-sm text-neutral-400">
-              Only Admin or Engineer can save this result as a derived
-              point — run only for your role (D-31).
+              {t("cogo.saveRoleNote")}
             </p>
           )}
           {canSave && saveFrozen && (
             <p className="mt-1 text-sm text-neutral-400">
-              Saving is frozen while the project or dataset is archived.
+              {t("cogo.saveFrozenNote")}
             </p>
           )}
           {canSave && !saveFrozen && savedPoint === null && (
@@ -340,11 +357,12 @@ export default function CogoResultView({
                 htmlFor="cogo-save-code"
                 className="mb-1 mt-3 block text-sm font-medium text-neutral-300"
               >
-                Derived point code
+                {t("cogo.derivedCode")}
               </label>
               <input
                 id="cogo-save-code"
                 type="text"
+                dir="ltr"
                 value={saveCode}
                 disabled={saving}
                 autoComplete="off"
@@ -355,7 +373,7 @@ export default function CogoResultView({
                 htmlFor="cogo-save-description"
                 className="mb-1 mt-3 block text-sm font-medium text-neutral-300"
               >
-                Derived point description
+                {t("cogo.derivedDescription")}
               </label>
               <input
                 id="cogo-save-description"
@@ -374,14 +392,13 @@ export default function CogoResultView({
                 disabled={saving}
                 onClick={onSave}
               >
-                Save derived point
+                {t("cogo.saveDerived")}
               </button>
             </>
           )}
           {savedPoint !== null && (
             <p className="mt-2 text-sm text-green-400">
-              Saved as {savedPoint.code} (origin: derived) — the point
-              shows in the table above.
+              {t("cogo.savedAs", { code: savedPoint.code })}
             </p>
           )}
         </div>

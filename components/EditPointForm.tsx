@@ -23,6 +23,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import type { MessageKey } from "../lib/i18n";
+import {
+  keyMessage,
+  listMessage,
+  rawMessage,
+  renderStoredMessage,
+  type StoredMessage,
+} from "../lib/i18n/stored-message";
+import { HEIGHT_KIND_KEYS } from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import { useSurvemStore } from "../lib/store";
 import {
   HEIGHT_KINDS,
@@ -31,23 +41,21 @@ import {
 } from "../lib/types";
 import { validatePoint } from "../lib/validation-points";
 
-const HEIGHT_KIND_LABELS: Record<HeightKind, string> = {
-  orthometric: "Orthometric",
-  ellipsoidal: "Ellipsoidal",
-  unknown: "Unknown",
-};
-
 function parseOptionalNumber(
   raw: string,
-  field: string,
-  errors: string[],
+  fieldKey: MessageKey,
+  errors: StoredMessage[],
 ): number | null | undefined {
   if (raw.trim().length === 0) {
     return undefined;
   }
   const value = Number(raw);
   if (!Number.isFinite(value)) {
-    errors.push(`${field} must be a number.`);
+    errors.push(
+      keyMessage("points.fieldMustBeNumber", {
+        field: { messageKey: fieldKey },
+      }),
+    );
     return null;
   }
   return value;
@@ -65,6 +73,7 @@ export default function EditPointForm({
   /** F-03/F-08: writes are frozen while the project or dataset is archived. */
   disabled?: boolean;
 }) {
+  const { t } = useT();
   const dataset = useSurvemStore((s) => {
     const activeDatasetId = s.activeDatasetId;
     return s.datasets.find((d) => d.id === activeDatasetId) ?? null;
@@ -95,29 +104,29 @@ export default function EditPointForm({
       : String(point.accuracy.sigmaH),
   );
   const [fix, setFix] = useState(point.accuracy?.fix ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<StoredMessage | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (dataset === null || dataset.crs === undefined) {
-      setError("No active dataset with a declared CRS.");
+      setError(keyMessage("points.noActiveDatasetCrs"));
       return;
     }
-    const parseErrors: string[] = [];
+    const parseErrors: StoredMessage[] = [];
     const eastingValue = parseOptionalNumber(
       easting,
-      "Easting",
+      "common.easting",
       parseErrors,
     );
     const northingValue = parseOptionalNumber(
       northing,
-      "Northing",
+      "common.northing",
       parseErrors,
     );
     const elevationValue = parseOptionalNumber(
       elevation,
-      "Elevation",
+      "common.elevation",
       parseErrors,
     );
     const accuracy: {
@@ -126,12 +135,12 @@ export default function EditPointForm({
       sigmaH?: number;
       fix?: string;
     } = {};
-    for (const [raw, key] of [
-      [sigmaE, "sigmaE"],
-      [sigmaN, "sigmaN"],
-      [sigmaH, "sigmaH"],
+    for (const [raw, key, labelKey] of [
+      [sigmaE, "sigmaE", "common.sigmaE"],
+      [sigmaN, "sigmaN", "common.sigmaN"],
+      [sigmaH, "sigmaH", "common.sigmaH"],
     ] as const) {
-      const parsed = parseOptionalNumber(raw, key, parseErrors);
+      const parsed = parseOptionalNumber(raw, labelKey, parseErrors);
       if (parsed !== undefined && parsed !== null) {
         accuracy[key] = parsed;
       }
@@ -140,7 +149,7 @@ export default function EditPointForm({
       accuracy.fix = fix.trim();
     }
     if (parseErrors.length > 0) {
-      setError(parseErrors.join(" "));
+      setError(listMessage(parseErrors, " "));
       return;
     }
     if (
@@ -149,7 +158,7 @@ export default function EditPointForm({
       northingValue === undefined ||
       northingValue === null
     ) {
-      setError("Easting and Northing are required.");
+      setError(keyMessage("points.eastingNorthingRequired"));
       return;
     }
     const candidate: SurveyPoint = {
@@ -176,7 +185,7 @@ export default function EditPointForm({
         .map((sibling) => sibling.code),
     });
     if (!checked.ok) {
-      setError(checked.errors.join("; "));
+      setError(rawMessage(checked.errors.join("; ")));
       return;
     }
     setError(null);
@@ -196,7 +205,7 @@ export default function EditPointForm({
     });
     const storeError = useSurvemStore.getState().error;
     if (storeError !== null) {
-      setError(storeError);
+      setError(rawMessage(storeError));
       setSaving(false);
       return;
     }
@@ -211,10 +220,11 @@ export default function EditPointForm({
       }}
       className="rounded border border-neutral-800 bg-neutral-900 p-4"
     >
-      <h2 className="text-lg font-semibold">Edit point {point.code}</h2>
+      <h2 className="text-lg font-semibold">
+        {t("points.editTitle", { code: point.code })}
+      </h2>
       <p className="mt-1 text-sm text-neutral-400">
-        CRS and origin are not editable; status changes through
-        Archive/Unarchive in the table.
+        {t("points.editNote")}
       </p>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <div>
@@ -222,11 +232,12 @@ export default function EditPointForm({
             htmlFor="edit-point-code"
             className="mb-1 block text-sm font-medium"
           >
-            Code
+            {t("common.code")}
           </label>
           <input
             id="edit-point-code"
             type="text"
+            dir="ltr"
             value={code}
             disabled={disabled}
             onChange={(event) => setCode(event.target.value)}
@@ -238,11 +249,11 @@ export default function EditPointForm({
             htmlFor="edit-point-height-kind"
             className="mb-1 block text-sm font-medium"
           >
-            Height kind
+            {t("common.heightKind")}
           </label>
           <select
             id="edit-point-height-kind"
-            aria-label="Height kind"
+            aria-label={t("common.heightKind")}
             value={heightKind}
             disabled={disabled}
             onChange={(event) =>
@@ -252,7 +263,7 @@ export default function EditPointForm({
           >
             {HEIGHT_KINDS.map((kind) => (
               <option key={kind} value={kind}>
-                {HEIGHT_KIND_LABELS[kind]}
+                {t(HEIGHT_KIND_KEYS[kind])}
               </option>
             ))}
           </select>
@@ -262,11 +273,12 @@ export default function EditPointForm({
             htmlFor="edit-point-easting"
             className="mb-1 block text-sm font-medium"
           >
-            Easting
+            {t("common.easting")}
           </label>
           <input
             id="edit-point-easting"
             type="text"
+            dir="ltr"
             inputMode="decimal"
             value={easting}
             disabled={disabled}
@@ -279,11 +291,12 @@ export default function EditPointForm({
             htmlFor="edit-point-northing"
             className="mb-1 block text-sm font-medium"
           >
-            Northing
+            {t("common.northing")}
           </label>
           <input
             id="edit-point-northing"
             type="text"
+            dir="ltr"
             inputMode="decimal"
             value={northing}
             disabled={disabled}
@@ -296,11 +309,12 @@ export default function EditPointForm({
             htmlFor="edit-point-elevation"
             className="mb-1 block text-sm font-medium"
           >
-            Elevation (m)
+            {t("common.elevationM")}
           </label>
           <input
             id="edit-point-elevation"
             type="text"
+            dir="ltr"
             inputMode="decimal"
             value={elevation}
             disabled={disabled}
@@ -313,7 +327,7 @@ export default function EditPointForm({
             htmlFor="edit-point-description"
             className="mb-1 block text-sm font-medium"
           >
-            Description (optional)
+            {t("common.descriptionOptional")}
           </label>
           <input
             id="edit-point-description"
@@ -327,7 +341,7 @@ export default function EditPointForm({
       </div>
       <fieldset className="mt-3">
         <legend className="text-sm font-medium">
-          Accuracy as recorded (optional, metres)
+          {t("points.accuracyLegend")}
         </legend>
         <div className="mt-2 grid grid-cols-4 gap-3">
           <div>
@@ -335,11 +349,12 @@ export default function EditPointForm({
               htmlFor="edit-point-sigma-e"
               className="mb-1 block text-sm"
             >
-              σE
+              {t("common.sigmaE")}
             </label>
             <input
               id="edit-point-sigma-e"
               type="text"
+              dir="ltr"
               inputMode="decimal"
               value={sigmaE}
               disabled={disabled}
@@ -352,11 +367,12 @@ export default function EditPointForm({
               htmlFor="edit-point-sigma-n"
               className="mb-1 block text-sm"
             >
-              σN
+              {t("common.sigmaN")}
             </label>
             <input
               id="edit-point-sigma-n"
               type="text"
+              dir="ltr"
               inputMode="decimal"
               value={sigmaN}
               disabled={disabled}
@@ -369,11 +385,12 @@ export default function EditPointForm({
               htmlFor="edit-point-sigma-h"
               className="mb-1 block text-sm"
             >
-              σH
+              {t("common.sigmaH")}
             </label>
             <input
               id="edit-point-sigma-h"
               type="text"
+              dir="ltr"
               inputMode="decimal"
               value={sigmaH}
               disabled={disabled}
@@ -386,11 +403,12 @@ export default function EditPointForm({
               htmlFor="edit-point-fix"
               className="mb-1 block text-sm"
             >
-              Fix
+              {t("common.fix")}
             </label>
             <input
               id="edit-point-fix"
               type="text"
+              dir="ltr"
               value={fix}
               disabled={disabled}
               onChange={(event) => setFix(event.target.value)}
@@ -401,7 +419,7 @@ export default function EditPointForm({
       </fieldset>
       {error !== null && (
         <p role="alert" className="mt-3 text-sm text-red-400">
-          {error}
+          {renderStoredMessage(t, error)}
         </p>
       )}
       <div className="mt-4 flex gap-3">
@@ -410,14 +428,14 @@ export default function EditPointForm({
           disabled={saving || disabled}
           className="rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
         >
-          {saving ? "Saving…" : "Save changes"}
+          {saving ? t("common.saving") : t("common.saveChanges")}
         </button>
         <button
           type="button"
           onClick={onDone}
           className="rounded border border-neutral-700 px-4 py-2 text-sm"
         >
-          Cancel
+          {t("common.cancel")}
         </button>
       </div>
     </form>

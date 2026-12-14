@@ -1,26 +1,15 @@
 /**
  * Map canvas renderer — SURVEM-PS-08 P-04 (§5.2, §6.4, D-80).
- *
  * Executes the P-02 pure scene-command list on one `<canvas>`:
- * grid lines with axis values, batched points (active circles,
- * archived hollow squares — shape AND tone, D-81/D-90), code
- * labels, the selection ring, the scale bar and the fixed
- * north arrow. Colors live here (theme concern); the pure
- * layer stays tone-based. Drawing respects `devicePixelRatio`
- * (§5.2) and the canvas follows its container size, redrawing
- * from the held snapshot — no data re-read, no network, ever
- * (D-79).
- *
- * Gestures (§6.4, D-82): drag pans (the lens only — dragging
- * never edits a point), wheel and pinch zoom around the
- * pointer, and a short click/tap within the declared movement
- * threshold picks. Keyboard (D-90): arrows pan, +/- zoom,
- * F/0 fit, Escape clears the selection. Every visual action
- * also has a button/text alternative in the panel.
+ * grid, batched points (active circles, archived hollow squares),
+ * labels, selection ring, scale bar, north arrow. Drawing respects
+ * devicePixelRatio and container size, redrawing from the held
+ * snapshot — no data re-read, no network (D-79). Gestures: drag
+ * pans, wheel/pinch zoom, short click picks; keyboard arrows pan,
+ * +/- zoom, F/0 fit, Escape clears (D-82/D-90).
  */
 
 "use client";
-
 import { useEffect, useRef, useState } from "react";
 import {
   formatCoordinateReadout,
@@ -73,6 +62,15 @@ export interface MapCanvasProps {
   limits: MapScaleLimits;
   /** Accessible name describing what the canvas shows. */
   ariaLabel: string;
+  /** Announcements + context text (PS-11). Required: dictionary
+   * text always, no English fallback leak (P-07 m1/m5). */
+  announcements: {
+    centre: (coords: string) => string;
+    fitted: string;
+    cleared: string;
+    roleDescription: string;
+    contextUnavailable: string;
+  };
   /** Axis units for the keyboard centre announcement (m8). */
   units: MapUnits;
   onViewChange: (view: MapViewState) => void;
@@ -203,6 +201,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     size,
     limits,
     ariaLabel,
+    announcements,
     units,
     onViewChange,
     onPick,
@@ -213,8 +212,7 @@ export default function MapCanvas(props: MapCanvasProps) {
   } = props;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
-  // Latest props for the non-React listeners (wheel) and the
-  // gesture handlers, so they never act on a stale view.
+  // Latest props for non-React listeners/gesture handlers.
   const latest = useRef(props);
   latest.current = props;
   const pointers = useRef<Map<number, PointerTrack>>(new Map());
@@ -230,9 +228,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     center: ScreenPoint;
   } | null>(null);
 
-  // Follow the container size (§5.2); redraw is the scene
-  // effect's job. jsdom has no ResizeObserver — the panel's
-  // declared default size stands there.
+  // Follow container size (§5.2); jsdom has no ResizeObserver.
   useEffect(() => {
     const wrap = wrapRef.current;
     if (wrap === null || typeof ResizeObserver === "undefined") return;
@@ -257,7 +253,14 @@ export default function MapCanvas(props: MapCanvasProps) {
   // context is a declared error state (P-07 m8), retried on
   // every scene/size change — never cached silently forever.
   const [contextUnavailable, setContextUnavailable] = useState(false);
-  const [announcement, setAnnouncement] = useState("");
+  // Structured announcement (m2): re-rendered via the current
+  // announcements prop, so a locale switch re-translates it.
+  const [announcement, setAnnouncement] = useState<
+    | { kind: "centre"; coords: string }
+    | { kind: "fitted" }
+    | { kind: "cleared" }
+    | null
+  >(null);
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
@@ -283,8 +286,7 @@ export default function MapCanvas(props: MapCanvasProps) {
     drawScene(ctx, scene, size);
   }, [scene, size]);
 
-  // Wheel zoom around the cursor; non-passive so the page does
-  // not scroll away under the map.
+  // Wheel zoom around cursor; non-passive (no page scroll).
   useEffect(() => {
     const canvas = canvasRef.current;
     if (canvas === null) return;
@@ -407,9 +409,8 @@ export default function MapCanvas(props: MapCanvasProps) {
   }
 
   function announceView(next: MapViewState) {
-    setAnnouncement(
-      `Map centre ${formatCoordinateReadout(next.centerEasting, next.centerNorthing, units)}`,
-    );
+    const coords = formatCoordinateReadout(next.centerEasting, next.centerNorthing, units);
+    setAnnouncement({ kind: "centre", coords });
   }
 
   function onKeyDown(event: React.KeyboardEvent) {
@@ -449,12 +450,12 @@ export default function MapCanvas(props: MapCanvasProps) {
       case "F":
       case "0":
         event.preventDefault();
-        setAnnouncement("Map fitted to the displayed extent");
+        setAnnouncement({ kind: "fitted" });
         onFit();
         break;
       case "Escape":
         event.preventDefault();
-        setAnnouncement("Map selection cleared");
+        setAnnouncement({ kind: "cleared" });
         onClearSelection();
         break;
       default:
@@ -467,7 +468,7 @@ export default function MapCanvas(props: MapCanvasProps) {
       <canvas
         ref={canvasRef}
         role="application"
-        aria-roledescription="interactive map"
+        aria-roledescription={announcements.roleDescription}
         aria-label={ariaLabel}
         tabIndex={0}
         className="block w-full touch-none rounded border border-neutral-800 bg-neutral-950 focus:outline-none focus:ring-2 focus:ring-sky-600"
@@ -481,13 +482,17 @@ export default function MapCanvas(props: MapCanvasProps) {
       />
       {contextUnavailable && (
         <p className="mt-1 text-sm text-red-400">
-          Map drawing is unavailable: the browser did not provide a
-          2D canvas context. Search, layers and the inspector still
-          work; drawing retries when the view or panel size changes.
+          {announcements.contextUnavailable}
         </p>
       )}
       <p role="note" aria-live="polite" aria-atomic="true" className="sr-only">
-        {announcement}
+        {announcement === null
+          ? ""
+          : announcement.kind === "centre"
+            ? announcements.centre(announcement.coords)
+            : announcement.kind === "fitted"
+              ? announcements.fitted
+              : announcements.cleared}
       </p>
     </div>
   );

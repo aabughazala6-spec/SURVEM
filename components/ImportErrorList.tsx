@@ -10,6 +10,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import type { ImportRowError } from "../lib/import-types";
 
 export const IMPORT_ERROR_PAGE_SIZE = 25;
@@ -21,6 +23,7 @@ export default function ImportErrorList({
   errors: ImportRowError[];
   pageSize?: number;
 }) {
+  const { t } = useT();
   const [page, setPage] = useState(0);
 
   // A new error list starts on page 1.
@@ -29,7 +32,9 @@ export default function ImportErrorList({
   }, [errors]);
 
   if (errors.length === 0) {
-    return <p className="mt-2 text-sm text-neutral-400">No row errors.</p>;
+    return (
+      <p className="mt-2 text-sm text-neutral-400">{t("import.noRowErrors")}</p>
+    );
   }
   const pageCount = Math.max(1, Math.ceil(errors.length / pageSize));
   const safePage = Math.min(page, pageCount - 1);
@@ -42,7 +47,10 @@ export default function ImportErrorList({
       <ul className="list-inside list-disc text-sm text-neutral-300">
         {shown.map((error) => (
           <li key={`${error.rowNumber}-${error.reason}`}>
-            Row {error.rowNumber}: {error.reason}
+            {t("import.rowError", {
+              row: error.rowNumber,
+              reason: localizeMessage(t, error.reason),
+            })}
           </li>
         ))}
       </ul>
@@ -54,16 +62,20 @@ export default function ImportErrorList({
             disabled={safePage === 0}
             onClick={() => setPage(safePage - 1)}
           >
-            Previous
+            {t("common.previous")}
           </button>{" "}
-          Page {safePage + 1} of {pageCount} ({errors.length} errors){" "}
+          {t("import.pageOf", {
+            page: safePage + 1,
+            pages: pageCount,
+            count: errors.length,
+          })}{" "}
           <button
             type="button"
             className="text-sky-400 underline disabled:text-neutral-600 disabled:no-underline"
             disabled={safePage >= pageCount - 1}
             onClick={() => setPage(safePage + 1)}
           >
-            Next
+            {t("common.next")}
           </button>
         </p>
       )}

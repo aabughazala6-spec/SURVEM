@@ -23,16 +23,34 @@
 "use client";
 
 import { useEffect, useState, type ChangeEvent } from "react";
+import type { TranslateFn } from "../lib/i18n";
+import { localizeMessage } from "../lib/i18n/errors";
+import {
+  DATASET_STATUS_KEYS,
+  DATASET_TYPE_SHORT_KEYS,
+} from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import { listDatasets } from "../lib/datasets";
 import { useSurvemStore } from "../lib/store";
 import type { Dataset } from "../lib/types";
 
-function optionLabel(dataset: Dataset): string {
-  const base = `${dataset.name} — ${dataset.type} — ${dataset.status} — v${dataset.version}`;
-  return dataset.status === "archived" ? `${base} (archived)` : base;
+function optionLabel(dataset: Dataset, t: TranslateFn): string {
+  // The user-named dataset sits inside an <option>, which cannot
+  // hold an isolating element: wrap the name in Unicode FSI/PDI
+  // isolates so bidi controls in a name cannot reorder the label.
+  const base = t("switcher.option", {
+    name: `\u2068${dataset.name}\u2069`,
+    type: t(DATASET_TYPE_SHORT_KEYS[dataset.type]),
+    status: t(DATASET_STATUS_KEYS[dataset.status]),
+    version: dataset.version,
+  });
+  return dataset.status === "archived"
+    ? t("switcher.optionArchived", { base })
+    : base;
 }
 
 export default function DatasetSwitcher() {
+  const { t } = useT();
   const activeProjectId = useSurvemStore((s) => s.activeProjectId);
   const activeDatasetId = useSurvemStore((s) => s.activeDatasetId);
   const datasets = useSurvemStore((s) => s.datasets);
@@ -73,8 +91,7 @@ export default function DatasetSwitcher() {
   if (activeProjectId === null) {
     return (
       <p className="text-sm text-neutral-400">
-        Select a project first — the Dataset Switcher appears once a
-        project is active.
+        {t("switcher.selectProjectFirst")}
       </p>
     );
   }
@@ -92,37 +109,35 @@ export default function DatasetSwitcher() {
         htmlFor="dataset-switcher"
         className="mb-1 block text-sm font-medium"
       >
-        Dataset
+        {t("switcher.label")}
       </label>
       <select
         id="dataset-switcher"
-        aria-label="Dataset"
+        aria-label={t("switcher.label")}
         value={activeDatasetId ?? ""}
         onChange={handleChange}
         className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
       >
         <option value="" disabled>
-          Select a dataset
+          {t("switcher.select")}
         </option>
         {allDatasets.map((dataset) => (
           <option key={dataset.id} value={dataset.id}>
-            {optionLabel(dataset)}
+            {optionLabel(dataset, t)}
           </option>
         ))}
       </select>
       <p className="mt-1 text-xs text-neutral-400">
-        The switcher shows name, type, status and version for every
-        dataset (FR-06). Archived datasets can be opened for QA/QC
-        evaluation and reading; their writes stay frozen.
+        {t("switcher.help")}
       </p>
       {error !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {error}
+          {localizeMessage(t, error)}
         </p>
       )}
       {loadError !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {loadError}
+          {localizeMessage(t, loadError)}
         </p>
       )}
     </div>

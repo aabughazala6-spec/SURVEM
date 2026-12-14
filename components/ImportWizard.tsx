@@ -22,6 +22,10 @@
 "use client";
 
 import { useEffect } from "react";
+import { formatDate, type TranslateFn } from "../lib/i18n";
+import { localizeMessage } from "../lib/i18n/errors";
+import { IMPORT_STATUS_KEYS } from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import { CRS_CATALOG, crsLabel } from "../lib/crs";
 import { IMPORT_DELIMITERS, type ImportDelimiter } from "../lib/import-parse";
 import { canStartImport } from "../lib/import-store";
@@ -34,18 +38,18 @@ import ImportPreviewStep from "./ImportPreviewStep";
 import ImportReportView from "./ImportReportView";
 
 /** Display label for a delimiter (null = whitespace, XYZ/TXT). */
-function delimiterLabel(delimiter: string | null): string {
+function delimiterLabel(t: TranslateFn, delimiter: string | null): string {
   switch (delimiter) {
     case ",":
-      return "Comma (,)";
+      return t("import.delimiter.comma");
     case ";":
-      return "Semicolon (;)";
+      return t("import.delimiter.semicolon");
     case "\t":
-      return "Tab";
+      return t("import.delimiter.tab");
     case "|":
-      return "Pipe (|)";
+      return t("import.delimiter.pipe");
     default:
-      return "Whitespace";
+      return t("import.delimiter.whitespace");
   }
 }
 
@@ -55,6 +59,7 @@ export default function ImportWizard({
   /** F-03/F-08: writes are frozen while the project or dataset is archived. */
   disabled?: boolean;
 }) {
+  const { t, locale } = useT();
   const activeProjectId = useSurvemStore((s) => s.activeProjectId);
   const activeDatasetId = useSurvemStore((s) => s.activeDatasetId);
   const actingUserId = useSurvemStore((s) => s.actingUserId);
@@ -106,46 +111,43 @@ export default function ImportWizard({
     (step === "file" || importNeedsCrsAdoption);
 
   return (
-    <section aria-label="Import">
-      <h2 className="text-xl font-semibold">Import</h2>
+    <section aria-label={t("import.title")}>
+      <h2 className="text-xl font-semibold">{t("import.title")}</h2>
 
       {!importRoleLoaded && (
         <p className="mt-2 text-sm text-neutral-400">
-          Loading import access…
+          {t("import.loadingAccess")}
         </p>
       )}
 
       {importRoleLoaded && importRole === null && (
         <p className="mt-2 text-sm text-neutral-400">
-          You are not a member of this project.
+          {t("import.notMember")}
         </p>
       )}
 
       {importRoleLoaded && importRole === "field" && (
         <p className="mt-2 text-sm text-neutral-400">
-          You can view import reports. Importing points requires Admin
-          or Engineer.
+          {t("import.fieldNote")}
         </p>
       )}
 
       {importError !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {importError}
+          {localizeMessage(t, importError)}
         </p>
       )}
 
       {importWorking && importProgress !== null && (
         <p role="status" className="mt-2 text-sm text-neutral-300">
-          {importProgress.label}
+          {localizeMessage(t, importProgress.label)}
         </p>
       )}
 
       {showAdoptionPanel && importFile !== null && (
         <div className="mt-4 rounded border border-amber-600 p-3">
           <p className="text-sm">
-            This dataset has no declared CRS. Adopt the file CRS{" "}
-            {importFile.fileCrs} as a metadata edit before importing?
-            Adoption does not change the dataset version (§4.7).
+            {t("import.adoptNote", { crs: importFile.fileCrs })}
           </p>
           <div className="mt-2 flex gap-3">
             <button
@@ -154,7 +156,7 @@ export default function ImportWizard({
               disabled={importWorking || disabled}
               onClick={() => void adoptImportCrs()}
             >
-              Adopt {importFile.fileCrs}
+              {t("import.adopt", { crs: importFile.fileCrs })}
             </button>
             <button
               type="button"
@@ -162,7 +164,7 @@ export default function ImportWizard({
               disabled={importWorking}
               onClick={() => declineImportCrs()}
             >
-              Decline
+              {t("import.decline")}
             </button>
           </div>
         </div>
@@ -177,19 +179,18 @@ export default function ImportWizard({
               disabled={disabled}
               onClick={() => startImport()}
             >
-              Start import
+              {t("import.start")}
             </button>
           )}
           {disabled && mayImport && (
             <p className="mt-2 text-sm text-neutral-400">
-              Imports are frozen while the project or dataset is
-              archived.
+              {t("import.frozen")}
             </p>
           )}
-          <h3 className="mt-4 text-lg font-semibold">Past imports</h3>
+          <h3 className="mt-4 text-lg font-semibold">{t("import.past")}</h3>
           {importReports.length === 0 ? (
             <p className="mt-1 text-sm text-neutral-400">
-              No imports yet for this dataset.
+              {t("import.noneYet")}
             </p>
           ) : (
             <ul className="mt-2 space-y-2 text-sm">
@@ -199,18 +200,21 @@ export default function ImportWizard({
                   className="rounded border border-neutral-700 p-2"
                 >
                   <span>
-                    {session.fileName} — {session.status} —{" "}
-                    {session.acceptedRows} accepted /{" "}
-                    {session.rejectedRows} rejected of {session.totalRows}{" "}
-                    rows —{" "}
-                    {new Date(session.createdAt).toLocaleDateString()}
+                    {t("import.sessionMeta", {
+                      file: session.fileName,
+                      status: t(IMPORT_STATUS_KEYS[session.status]),
+                      accepted: session.acceptedRows,
+                      rejected: session.rejectedRows,
+                      total: session.totalRows,
+                      date: formatDate(locale, session.createdAt),
+                    })}
                   </span>{" "}
                   <button
                     type="button"
                     className="text-sky-400 underline"
                     onClick={() => void openImportReport(session.id)}
                   >
-                    View report
+                    {t("import.viewReport")}
                   </button>
                   {session.status === "preview" && mayImport && (
                     <>
@@ -220,7 +224,7 @@ export default function ImportWizard({
                         className="text-sky-400 underline"
                         onClick={() => void cancelImportSession(session.id)}
                       >
-                        Cancel
+                        {t("common.cancel")}
                       </button>
                     </>
                   )}
@@ -233,13 +237,12 @@ export default function ImportWizard({
 
       {step === "file" && (
         <div className="mt-4">
-          <h3 className="text-lg font-semibold">Step 1 of 4: File</h3>
+          <h3 className="text-lg font-semibold">{t("import.step1")}</h3>
           <p className="mt-1 text-sm text-neutral-400">
-            Pick a .csv, .txt or .xyz file (10 MB / 50,000 rows max)
-            and declare the CRS the file uses.
+            {t("import.step1Note")}
           </p>
           <label className="mt-3 block text-sm font-medium text-neutral-300">
-            File
+            {t("import.file")}
             <input
               type="file"
               accept=".csv,.txt,.xyz"
@@ -257,20 +260,24 @@ export default function ImportWizard({
           </label>
           {importFile !== null && (
             <p className="mt-1 text-sm text-neutral-400">
-              {importFile.fileName} — {importRowCount} data rows
+              {t("import.dataRows", {
+                file: importFile.fileName,
+                count: importRowCount,
+              })}
             </p>
           )}
           {importFile !== null && importFile.format !== "xyz" && (
             <>
               <p className="mt-1 text-sm text-neutral-400">
-                Detected delimiter:{" "}
-                {delimiterLabel(importDetectedDelimiter)}
+                {t("import.detectedDelimiter", {
+                  delimiter: delimiterLabel(t, importDetectedDelimiter),
+                })}
               </p>
               <label
                 className="mt-3 block text-sm font-medium text-neutral-300"
                 htmlFor="import-delimiter"
               >
-                Delimiter
+                {t("import.delimiter")}
               </label>
               <select
                 id="import-delimiter"
@@ -285,31 +292,28 @@ export default function ImportWizard({
                   )
                 }
               >
-                <option value="">Auto-detect</option>
+                <option value="">{t("import.autoDetect")}</option>
                 {IMPORT_DELIMITERS.map((delimiter) => (
                   <option key={delimiter} value={delimiter}>
-                    {delimiterLabel(delimiter)}
+                    {delimiterLabel(t, delimiter)}
                   </option>
                 ))}
               </select>
               <p className="mt-1 text-sm text-neutral-400">
-                Override the delimiter when the file was misdetected —
-                for example a semicolon file whose text fields contain
-                commas (§4.5). The file is re-read with the chosen
-                delimiter before the mapping step.
+                {t("import.delimiterNote")}
               </p>
             </>
           )}
           {importFile !== null && importFile.format === "xyz" && (
             <p className="mt-1 text-sm text-neutral-400">
-              XYZ files are whitespace-delimited (§4.5).
+              {t("import.xyzNote")}
             </p>
           )}
           <label
             className="mt-3 block text-sm font-medium text-neutral-300"
             htmlFor="import-file-crs"
           >
-            File CRS
+            {t("import.fileCrs")}
           </label>
           <select
             id="import-file-crs"
@@ -318,7 +322,7 @@ export default function ImportWizard({
             disabled={importWorking || importFile === null}
             onChange={(event) => setImportFileCrs(event.target.value)}
           >
-            <option value="">Choose the file CRS…</option>
+            <option value="">{t("import.chooseFileCrs")}</option>
             {CRS_CATALOG.map((descriptor) => (
               <option key={descriptor.id} value={descriptor.id}>
                 {crsLabel(descriptor)}
@@ -337,7 +341,7 @@ export default function ImportWizard({
               }
               onClick={() => goToImportMapping()}
             >
-              Continue to mapping
+              {t("import.continueMapping")}
             </button>
             <button
               type="button"
@@ -345,13 +349,12 @@ export default function ImportWizard({
               disabled={importWorking}
               onClick={() => closeImportWizard()}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
           {datasetHasNoCrs && importFile !== null && (
             <p className="mt-2 text-sm text-neutral-400">
-              Adopt the file CRS above, or declare a CRS on the dataset,
-              before continuing.
+              {t("import.adoptFirst")}
             </p>
           )}
         </div>

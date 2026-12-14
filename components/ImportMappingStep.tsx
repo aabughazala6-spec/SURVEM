@@ -23,7 +23,11 @@
 "use client";
 
 import { useState } from "react";
+import { localizeMessage } from "../lib/i18n/errors";
+import { isolateUser } from "../lib/i18n";
+import { useT } from "../lib/i18n/provider";
 import { validateMapping } from "../lib/import-mapping";
+import { Ltr } from "./Iso";
 import { useSurvemStore } from "../lib/store";
 import type {
   ImportColumnRef,
@@ -52,11 +56,20 @@ function refFromOption(value: string): ImportColumnRef {
   return { by: "index", index: Number(value.slice("index:".length)) };
 }
 
-function refLabel(ref: ImportColumnRef): string {
-  return ref.by === "header" ? `"${ref.name}"` : `Column ${ref.index + 1}`;
+function refLabel(
+  t: (key: "import.columnN", params?: { n: number }) => string,
+  ref: ImportColumnRef,
+  locale: string,
+): string {
+  if (ref.by !== "header") {
+    return t("import.columnN", { n: ref.index + 1 });
+  }
+  // Header name is user content: isolate it in Arabic (M4).
+  return locale === "ar" ? `"${isolateUser(ref.name)}"` : `"${ref.name}"`;
 }
 
 export default function ImportMappingStep() {
+  const { t, locale } = useT();
   const headers = useSurvemStore((s) => s.importHeaders);
   const fieldCount = useSurvemStore((s) => s.importFieldCount);
   const sampleRows = useSurvemStore((s) => s.importSampleRows);
@@ -71,7 +84,7 @@ export default function ImportMappingStep() {
   const [positionalConfirmed, setPositionalConfirmed] = useState(false);
 
   if (mapping === null) {
-    return <p className="mt-4 text-neutral-400">No mapping to edit.</p>;
+    return <p className="mt-4 text-neutral-400">{t("import.noMapping")}</p>;
   }
 
   // Column options: header names when the file has a header, else
@@ -80,11 +93,11 @@ export default function ImportMappingStep() {
     headers !== null
       ? headers.map((header) => ({
           value: `header:${header}`,
-          label: header,
+          label: locale === "ar" ? isolateUser(header) : header,
         }))
       : Array.from({ length: fieldCount }, (_, index) => ({
           value: `index:${index}`,
-          label: `Column ${index + 1}`,
+          label: t("import.columnN", { n: index + 1 }),
         }));
 
   // Const arrows (not hoisted `function` declarations), so the
@@ -204,14 +217,13 @@ export default function ImportMappingStep() {
 
   return (
     <div className="mt-4">
-      <h3 className="text-lg font-semibold">Step 2 of 4: Map columns</h3>
+      <h3 className="text-lg font-semibold">{t("import.step2")}</h3>
       <p className="mt-1 text-sm text-neutral-400">
-        Check the detected mapping and correct it. Easting and
-        northing are required; the rest are optional.
+        {t("import.mappingNote")}
       </p>
 
       <div className={fieldRow}>
-        <span className={labelClass}>Point code</span>
+        <span className={labelClass}>{t("import.pointCode")}</span>
         <div className="mt-1 flex flex-wrap gap-4 text-sm">
           <label>
             <input
@@ -220,7 +232,7 @@ export default function ImportMappingStep() {
               checked={codeMode === "column"}
               onChange={() => setCodeMode("column")}
             />{" "}
-            Code column
+            {t("import.codeColumn")}
           </label>
           <label>
             <input
@@ -229,7 +241,7 @@ export default function ImportMappingStep() {
               checked={codeMode === "generated"}
               onChange={() => setCodeMode("generated")}
             />{" "}
-            Generate codes
+            {t("import.generateCodes")}
           </label>
           <label>
             <input
@@ -238,12 +250,12 @@ export default function ImportMappingStep() {
               checked={codeMode === "reject"}
               onChange={() => setCodeMode("reject")}
             />{" "}
-            Reject rows without a code
+            {t("import.rejectNoCode")}
           </label>
         </div>
         {codeMode === "column" && (
           <select
-            aria-label="Code column"
+            aria-label={t("import.codeColumn")}
             className={selectClass}
             value={
               mapping.code.kind === "column"
@@ -260,7 +272,7 @@ export default function ImportMappingStep() {
               })
             }
           >
-            <option value="">Not mapped</option>
+            <option value="">{t("import.notMapped")}</option>
             {columns.map((column) => (
               <option key={column.value} value={column.value}>
                 {column.label}
@@ -270,9 +282,10 @@ export default function ImportMappingStep() {
         )}
         {codeMode === "generated" && (
           <label className="mt-2 block text-sm">
-            Prefix (codes become PREFIX-0001, PREFIX-0002, …)
+            {t("import.prefixLabel")}
             <input
-              aria-label="Code prefix"
+              aria-label={t("import.codePrefix")}
+              dir="ltr"
               className={selectClass}
               value={codePrefix}
               onChange={(event) =>
@@ -286,23 +299,23 @@ export default function ImportMappingStep() {
         )}
         {codeMode === "reject" && (
           <p className="mt-1 text-sm text-neutral-400">
-            Rows without a code will be rejected in the preview (§4.4).
+            {t("import.rejectNote")}
           </p>
         )}
       </div>
 
       {(
         [
-          ["easting", "Easting (X)", true],
-          ["northing", "Northing (Y)", true],
-          ["elevation", "Elevation (Z)", false],
-          ["description", "Description", false],
+          ["easting", t("import.eastingX"), true],
+          ["northing", t("import.northingY"), true],
+          ["elevation", t("import.elevationZ"), false],
+          ["description", t("common.description"), false],
         ] as const
       ).map(([field, label, required]) => (
         <div key={field} className={fieldRow}>
           <label className={labelClass} htmlFor={`mapping-${field}`}>
             {label}
-            {required ? " (required)" : ""}
+            {required ? t("import.requiredSuffix") : ""}
           </label>
           <select
             id={`mapping-${field}`}
@@ -319,7 +332,7 @@ export default function ImportMappingStep() {
               }
             }}
           >
-            <option value="">Not mapped</option>
+            <option value="">{t("import.notMapped")}</option>
             {columns.map((column) => (
               <option key={column.value} value={column.value}>
                 {column.label}
@@ -331,7 +344,7 @@ export default function ImportMappingStep() {
 
       <div className={fieldRow}>
         <label className={labelClass} htmlFor="mapping-heightKind">
-          Height kind
+          {t("common.heightKind")}
         </label>
         <select
           id="mapping-heightKind"
@@ -339,13 +352,13 @@ export default function ImportMappingStep() {
           value={heightKindValue}
           onChange={(event) => setHeightKind(event.target.value)}
         >
-          <option value="">Unknown (default)</option>
-          <option value="const:orthometric">Constant: orthometric</option>
-          <option value="const:ellipsoidal">Constant: ellipsoidal</option>
-          <option value="const:unknown">Constant: unknown</option>
+          <option value="">{t("import.unknownDefault")}</option>
+          <option value="const:orthometric">{t("import.constantOrthometric")}</option>
+          <option value="const:ellipsoidal">{t("import.constantEllipsoidal")}</option>
+          <option value="const:unknown">{t("import.constantUnknown")}</option>
           {columns.map((column) => (
             <option key={column.value} value={column.value}>
-              Column: {column.label}
+              {t("import.columnOption", { label: column.label })}
             </option>
           ))}
         </select>
@@ -353,10 +366,10 @@ export default function ImportMappingStep() {
 
       {(
         [
-          ["sigmaE", "Accuracy σE"],
-          ["sigmaN", "Accuracy σN"],
-          ["sigmaH", "Accuracy σH"],
-          ["fix", "Fix"],
+          ["sigmaE", t("import.accuracySigmaE")],
+          ["sigmaN", t("import.accuracySigmaN")],
+          ["sigmaH", t("import.accuracySigmaH")],
+          ["fix", t("common.fix")],
         ] as const
       ).map(([field, label]) => (
         <div key={field} className={fieldRow}>
@@ -371,7 +384,7 @@ export default function ImportMappingStep() {
               updateAccuracy({ [field]: refFromOption(event.target.value) })
             }
           >
-            <option value="">Not mapped</option>
+            <option value="">{t("import.notMapped")}</option>
             {columns.map((column) => (
               <option key={column.value} value={column.value}>
                 {column.label}
@@ -383,25 +396,24 @@ export default function ImportMappingStep() {
 
       {mapping.ignoredColumns.length > 0 && (
         <p className="mt-4 text-sm text-amber-300">
-          Ignored columns (reported as warnings, never blocking):{" "}
-          {mapping.ignoredColumns.map(refLabel).join(", ")}
+          {t("import.ignoredColumns", {
+            columns: mapping.ignoredColumns
+              .map((ref) => refLabel(t, ref, locale))
+              .join(", "),
+          })}
         </p>
       )}
 
       {headers === null && (
         <div className="mt-4 rounded border border-neutral-700 p-3">
           <p className="text-sm font-medium text-neutral-300">
-            No header row — the mapping is positional. Check the
-            sample rows below, then confirm the column order before
-            running the preview.
+            {t("import.positionalNote")}
           </p>
           <p className="mt-1 text-sm text-neutral-400">
-            A numeric code in the first column can look like an
-            easting: if the first column is a code, map it as the
-            code column (or reject rows without a code) and do not
-            leave it as easting.
+            {t("import.positionalWarn")}
           </p>
-          <table className="mt-2 w-full text-left text-sm">
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full text-start text-sm">
             <thead>
               <tr>
                 {Array.from({ length: fieldCount }, (_, index) => (
@@ -409,7 +421,7 @@ export default function ImportMappingStep() {
                     key={index}
                     className="px-2 py-1 font-medium text-neutral-300"
                   >
-                    Column {index + 1}
+                    {t("import.columnN", { n: index + 1 })}
                   </th>
                 ))}
               </tr>
@@ -422,13 +434,14 @@ export default function ImportMappingStep() {
                       key={cellIndex}
                       className="px-2 py-1 text-neutral-400"
                     >
-                      {row[cellIndex] ?? ""}
+                      <Ltr>{row[cellIndex] ?? ""}</Ltr>
                     </td>
                   ))}
                 </tr>
               ))}
             </tbody>
-          </table>
+            </table>
+          </div>
           <label className="mt-2 block text-sm">
             <input
               type="checkbox"
@@ -437,15 +450,14 @@ export default function ImportMappingStep() {
                 setPositionalConfirmed(event.target.checked)
               }
             />{" "}
-            I checked the sample rows — the columns are mapped
-            correctly
+            {t("import.positionalConfirm")}
           </label>
         </div>
       )}
 
       {localError !== null && (
         <p role="alert" className="mt-4 text-sm text-red-400">
-          {localError}
+          {localizeMessage(t, localError)}
         </p>
       )}
 
@@ -456,7 +468,7 @@ export default function ImportMappingStep() {
           disabled={working}
           onClick={() => setImportStep("file")}
         >
-          Back
+          {t("import.back")}
         </button>
         <button
           type="button"
@@ -464,7 +476,7 @@ export default function ImportMappingStep() {
           disabled={working || (headers === null && !positionalConfirmed)}
           onClick={runPreview}
         >
-          {working ? "Running preview…" : "Run preview"}
+          {working ? t("import.runningPreview") : t("import.runPreview")}
         </button>
       </div>
     </div>

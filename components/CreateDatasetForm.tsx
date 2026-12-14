@@ -26,17 +26,16 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { DATASET_TYPE_KEYS } from "../lib/i18n/enum-keys";
+import {
+  keyMessage, rawMessage, renderStoredMessage, type StoredMessage,
+} from "../lib/i18n/stored-message";
+import { useT } from "../lib/i18n/provider";
 import { CRS_CATALOG, crsLabel, findCrsById } from "../lib/crs";
 import { createDataset } from "../lib/datasets";
 import { useSurvemStore } from "../lib/store";
 import { DATASET_TYPES, type DatasetType } from "../lib/types";
 
-const TYPE_LABELS: Record<DatasetType, string> = {
-  field: "Field survey",
-  design: "Design",
-  "as-built": "As-built",
-  imported: "Imported (office)",
-};
 
 export default function CreateDatasetForm({
   projectId,
@@ -48,19 +47,20 @@ export default function CreateDatasetForm({
   /** F-03: dataset creation is frozen while the parent project is archived. */
   disabled?: boolean;
 }) {
+  const { t } = useT();
   const actingUserId = useSurvemStore((s) => s.actingUserId);
   const [name, setName] = useState("");
   const [type, setType] = useState<DatasetType>("field");
   const [owner, setOwner] = useState("");
   /** "" means "No CRS yet" — the dataset is created without a `crs`. */
   const [crsId, setCrsId] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<StoredMessage | null>(null);
   const [saving, setSaving] = useState(false);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (name.trim().length === 0) {
-      setError("Dataset name is required.");
+      setError(keyMessage("datasets.nameRequired"));
       return;
     }
     // The select only offers catalog ids, so an unknown id here
@@ -68,7 +68,7 @@ export default function CreateDatasetForm({
     // it instead of passing an undefined descriptor through.
     const selectedCrs = crsId === "" ? undefined : findCrsById(crsId);
     if (crsId !== "" && selectedCrs === undefined) {
-      setError("Unknown CRS selected.");
+      setError(keyMessage("datasets.unknownCrs"));
       return;
     }
     setError(null);
@@ -90,7 +90,7 @@ export default function CreateDatasetForm({
       actingUserId,
     );
     if (!result.ok) {
-      setError(result.errors.join("; "));
+      setError(rawMessage(result.errors.join("; ")));
       setSaving(false);
       return;
     }
@@ -110,10 +110,10 @@ export default function CreateDatasetForm({
       }}
       className="rounded border border-neutral-800 bg-neutral-900 p-4"
     >
-      <h2 className="text-lg font-semibold">New dataset</h2>
+      <h2 className="text-lg font-semibold">{t("datasets.new")}</h2>
       {disabled && (
         <p className="mt-2 text-sm text-neutral-400">
-          This project is archived — unarchive it to create datasets.
+          {t("datasets.createArchivedNote")}
         </p>
       )}
       <div className="mt-3">
@@ -121,7 +121,7 @@ export default function CreateDatasetForm({
           htmlFor="create-dataset-name"
           className="mb-1 block text-sm font-medium"
         >
-          Dataset name
+          {t("datasets.name")}
         </label>
         <input
           id="create-dataset-name"
@@ -137,11 +137,11 @@ export default function CreateDatasetForm({
           htmlFor="create-dataset-type"
           className="mb-1 block text-sm font-medium"
         >
-          Type
+          {t("common.type")}
         </label>
         <select
           id="create-dataset-type"
-          aria-label="Type"
+          aria-label={t("common.type")}
           value={type}
           disabled={disabled}
           onChange={(event) => setType(event.target.value as DatasetType)}
@@ -149,7 +149,7 @@ export default function CreateDatasetForm({
         >
           {DATASET_TYPES.map((datasetType) => (
             <option key={datasetType} value={datasetType}>
-              {TYPE_LABELS[datasetType]}
+              {t(DATASET_TYPE_KEYS[datasetType])}
             </option>
           ))}
         </select>
@@ -159,17 +159,17 @@ export default function CreateDatasetForm({
           htmlFor="create-dataset-crs"
           className="mb-1 block text-sm font-medium"
         >
-          CRS
+          {t("common.crs")}
         </label>
         <select
           id="create-dataset-crs"
-          aria-label="CRS"
+          aria-label={t("common.crs")}
           value={crsId}
           disabled={disabled}
           onChange={(event) => setCrsId(event.target.value)}
           className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
         >
-          <option value="">No CRS yet</option>
+          <option value="">{t("datasets.noCrsYet")}</option>
           {CRS_CATALOG.map((descriptor) => (
             <option key={descriptor.id} value={descriptor.id}>
               {crsLabel(descriptor)}
@@ -177,8 +177,7 @@ export default function CreateDatasetForm({
           ))}
         </select>
         <p className="mt-1 text-xs text-neutral-400">
-          Points can only be added once a CRS is declared (FR-09); a
-          dataset without one can gain it later from the registry.
+          {t("datasets.crsHelp")}
         </p>
       </div>
       <div className="mt-3">
@@ -186,7 +185,7 @@ export default function CreateDatasetForm({
           htmlFor="create-dataset-owner"
           className="mb-1 block text-sm font-medium"
         >
-          Owner (optional)
+          {t("common.ownerOptional")}
         </label>
         <input
           id="create-dataset-owner"
@@ -199,7 +198,7 @@ export default function CreateDatasetForm({
       </div>
       {error !== null && (
         <p role="alert" className="mt-3 text-sm text-red-400">
-          {error}
+          {renderStoredMessage(t, error)}
         </p>
       )}
       <button
@@ -207,7 +206,7 @@ export default function CreateDatasetForm({
         disabled={saving || disabled}
         className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
       >
-        {saving ? "Creating…" : "Create dataset"}
+        {saving ? t("common.creating") : t("datasets.create")}
       </button>
     </form>
   );

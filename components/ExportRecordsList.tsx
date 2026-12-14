@@ -15,9 +15,12 @@
 "use client";
 
 import {
+  exportParameters,
   exportRecordSummary,
-  formatExportParameters,
-} from "../lib/export-result";
+} from "../lib/i18n/display";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
+import { Ltr } from "./Iso";
 import type { ExportRecord } from "../lib/export-types";
 
 export default function ExportRecordsList({
@@ -37,22 +40,25 @@ export default function ExportRecordsList({
   working: boolean;
   onLoadMore: () => void;
 }) {
+  const { t } = useT();
   return (
     <>
-      <h3 className="mt-6 text-base font-semibold">Export records</h3>
+      <h3 className="mt-6 text-base font-semibold">{t("export.records")}</h3>
       {!loaded && (
         <p className="mt-2 text-sm text-neutral-400">
-          Loading export records…
+          {t("export.loadingRecords")}
         </p>
       )}
       {loaded && error !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          Could not load export records: {error}
+          {t("export.recordsError", {
+            error: localizeMessage(t, error),
+          })}
         </p>
       )}
       {loaded && error === null && records.length === 0 && (
         <p className="mt-2 text-sm text-neutral-400">
-          No export records yet.
+          {t("export.noRecords")}
         </p>
       )}
       {records.length > 0 && (
@@ -62,12 +68,12 @@ export default function ExportRecordsList({
               key={record.id}
               className="rounded border border-neutral-800 p-3 text-sm"
             >
-              <p className="font-medium">{record.fileName}</p>
+              <p className="font-medium"><Ltr>{record.fileName}</Ltr></p>
               <p className="mt-1 text-neutral-400">
-                {formatExportParameters(record.parameters)}
+                {exportParameters(t, record.parameters)}
               </p>
               <p className="mt-1 text-neutral-400">
-                {exportRecordSummary(record)}
+                {exportRecordSummary(t, record)}
               </p>
             </li>
           ))}
@@ -80,7 +86,7 @@ export default function ExportRecordsList({
           disabled={working}
           onClick={onLoadMore}
         >
-          Show older export records
+          {t("export.showOlderRecords")}
         </button>
       )}
     </>

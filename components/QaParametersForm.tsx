@@ -15,26 +15,37 @@ import type {
   QaFormInputs,
   QaNumericParameterField,
 } from "../lib/qa-request";
-import { QA_CHECK_LABELS } from "../lib/qa-result";
+import { QA_CHECK_KEYS } from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import { QA_CHECK_IDS, type QaCheckId } from "../lib/qa-types";
 
 const NUMERIC_FIELDS: {
   field: QaNumericParameterField;
-  label: string;
+  labelKey:
+    | "qa.param.proximityRadiusM"
+    | "qa.param.zOutlierThreshold"
+    | "qa.param.zOutlierMinSample"
+    | "qa.param.accuracyHorizontalLimitM"
+    | "qa.param.accuracyVerticalLimitM"
+    | "qa.param.closureAngular"
+    | "qa.param.closureLinearRatio";
 }[] = [
-  { field: "proximityRadiusM", label: "Proximity radius (m)" },
-  { field: "zOutlierThreshold", label: "Z-outlier threshold" },
-  { field: "zOutlierMinSample", label: "Z-outlier minimum sample" },
+  { field: "proximityRadiusM", labelKey: "qa.param.proximityRadiusM" },
+  { field: "zOutlierThreshold", labelKey: "qa.param.zOutlierThreshold" },
+  { field: "zOutlierMinSample", labelKey: "qa.param.zOutlierMinSample" },
   {
     field: "accuracyHorizontalLimitM",
-    label: "Horizontal accuracy limit (m)",
+    labelKey: "qa.param.accuracyHorizontalLimitM",
   },
-  { field: "accuracyVerticalLimitM", label: "Vertical accuracy limit (m)" },
+  {
+    field: "accuracyVerticalLimitM",
+    labelKey: "qa.param.accuracyVerticalLimitM",
+  },
   {
     field: "closureAngularArcsecPerSqrtN",
-    label: "Angular closure tolerance (″/√n)",
+    labelKey: "qa.param.closureAngular",
   },
-  { field: "closureLinearRatio", label: "Linear closure ratio (1:N)" },
+  { field: "closureLinearRatio", labelKey: "qa.param.closureLinearRatio" },
 ];
 
 export default function QaParametersForm({
@@ -50,9 +61,10 @@ export default function QaParametersForm({
   onParameter: (field: QaNumericParameterField, value: string) => void;
   onReset: () => void;
 }) {
+  const { t } = useT();
   return (
     <fieldset className="mt-4">
-      <legend className="text-base font-semibold">Check parameters</legend>
+      <legend className="text-base font-semibold">{t("qa.checkParameters")}</legend>
       <div className="mt-2 space-y-1">
         {QA_CHECK_IDS.map((checkId) => (
           <label
@@ -69,20 +81,22 @@ export default function QaParametersForm({
                 onCheckEnabled(checkId, event.target.checked)
               }
             />
-            {QA_CHECK_LABELS[checkId]}
+            {t(QA_CHECK_KEYS[checkId])}
           </label>
         ))}
       </div>
-      {NUMERIC_FIELDS.map(({ field, label }) => (
+      {NUMERIC_FIELDS.map(({ field, labelKey }) => (
         <div key={field}>
           <label
             htmlFor={`qa-param-${field}`}
             className="mb-1 mt-3 block text-sm font-medium text-neutral-300"
           >
-            {label}
+            {t(labelKey)}
           </label>
           <input
             id={`qa-param-${field}`}
+            dir="ltr"
+            inputMode="decimal"
             className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
             value={inputs[field]}
             disabled={disabled}
@@ -96,7 +110,7 @@ export default function QaParametersForm({
         disabled={disabled}
         onClick={onReset}
       >
-        Reset QA parameters
+        {t("qa.resetParameters")}
       </button>
     </fieldset>
   );

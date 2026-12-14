@@ -27,27 +27,30 @@ import {
   extractChainableCoordinate,
 } from "../lib/cogo-result";
 import { canSaveCogo } from "../lib/cogo-store";
+import type { TranslateFn } from "../lib/i18n";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import { selectActiveDataset, useSurvemStore } from "../lib/store";
 import CogoInputs from "./CogoInputs";
 import CogoResultView from "./CogoResultView";
 
 /** Display label for a COGO function. */
-function functionLabel(fn: CogoFunction): string {
+function functionLabel(t: TranslateFn, fn: CogoFunction): string {
   switch (fn) {
     case "inverse":
-      return "Inverse — distance and azimuth";
+      return t("cogo.fn.inverse");
     case "forward":
-      return "Forward — point from azimuth and distance";
+      return t("cogo.fn.forward");
     case "angle":
-      return "Angle — at a vertex";
+      return t("cogo.fn.angle");
     case "bearingBearing":
-      return "Bearing–bearing intersection";
+      return t("cogo.fn.bearingBearing");
     case "distanceDistance":
-      return "Distance–distance intersection";
+      return t("cogo.fn.distanceDistance");
     case "offset":
-      return "Offset — perpendicular";
+      return t("cogo.fn.offset");
     case "polygon":
-      return "Polygon — area, perimeter, centroid";
+      return t("cogo.fn.polygon");
   }
 }
 
@@ -57,6 +60,7 @@ export default function CogoPanel({
   /** F-03/F-08: saving is frozen while the project or dataset is archived. */
   disabled?: boolean;
 }) {
+  const { t } = useT();
   const activeProjectId = useSurvemStore((s) => s.activeProjectId);
   const activeDatasetId = useSurvemStore((s) => s.activeDatasetId);
   const actingUserId = useSurvemStore((s) => s.actingUserId);
@@ -120,51 +124,48 @@ export default function CogoPanel({
     .map((point) => point.code);
 
   return (
-    <section aria-label="COGO">
-      <h2 className="text-xl font-semibold">COGO</h2>
+    <section aria-label={t("cogo.title")}>
+      <h2 className="text-xl font-semibold">{t("cogo.title")}</h2>
 
       {!cogoRoleLoaded && (
         <p className="mt-2 text-sm text-neutral-400">
-          Loading COGO access…
+          {t("cogo.loadingAccess")}
         </p>
       )}
 
       {cogoRoleLoaded && cogoRole === null && (
         <p className="mt-2 text-sm text-neutral-400">
-          You are not a member of this project.
+          {t("import.notMember")}
         </p>
       )}
 
       {cogoRoleLoaded && cogoRole === "field" && (
         <p className="mt-2 text-sm text-neutral-400">
-          You can run COGO calculations. Saving a derived point
-          requires Admin or Engineer.
+          {t("cogo.fieldNote")}
         </p>
       )}
 
       {datasetHasNoCrs && (
         <p className="mt-2 text-sm text-neutral-400">
-          This dataset declares no CRS — COGO needs a projected CRS
-          (§4.5).
+          {t("cogo.noCrsNote")}
         </p>
       )}
 
       {datasetCrsGeographic && (
         <p className="mt-2 text-sm text-neutral-400">
-          This dataset uses a geographic CRS — COGO needs a projected
-          CRS (degrees are not metres, D-30).
+          {t("cogo.geographicNote")}
         </p>
       )}
 
       {cogoError !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {cogoError}
+          {localizeMessage(t, cogoError)}
         </p>
       )}
 
       {cogoWorking && (
         <p role="status" className="mt-2 text-sm text-neutral-300">
-          Running COGO…
+          {t("cogo.running")}
         </p>
       )}
 
@@ -172,7 +173,7 @@ export default function CogoPanel({
         htmlFor="cogo-function"
         className="mb-1 mt-4 block text-sm font-medium text-neutral-300"
       >
-        COGO function
+        {t("cogo.function")}
       </label>
       <select
         id="cogo-function"
@@ -185,7 +186,7 @@ export default function CogoPanel({
       >
         {COGO_FUNCTIONS.map((fn) => (
           <option key={fn} value={fn}>
-            {functionLabel(fn)}
+            {functionLabel(t, fn)}
           </option>
         ))}
       </select>
@@ -209,7 +210,7 @@ export default function CogoPanel({
         disabled={cogoWorking}
         onClick={() => void runCogoOperation()}
       >
-        Run COGO
+        {t("cogo.run")}
       </button>
 
       {cogoResult !== null && (

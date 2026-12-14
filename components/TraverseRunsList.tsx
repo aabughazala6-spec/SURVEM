@@ -15,7 +15,13 @@ import {
   formatAngularMisclosureArcsec,
   formatRelativePrecision,
 } from "../lib/traverse-result";
+import {
+  TRAVERSE_STATUS_KEYS,
+  TRAVERSE_TYPE_KEYS,
+} from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import type { TraverseRun } from "../lib/traverse-types";
+import { Ltr } from "./Iso";
 
 export default function TraverseRunsList({
   runs,
@@ -40,16 +46,17 @@ export default function TraverseRunsList({
   onApply: (run: TraverseRun) => void;
   onLoadMore: () => void;
 }) {
+  const { t } = useT();
   return (
     <>
-      <h3 className="mt-6 text-base font-semibold">Saved runs</h3>
+      <h3 className="mt-6 text-base font-semibold">{t("trav.savedRuns")}</h3>
       {!loaded && (
         <p className="mt-2 text-sm text-neutral-400">
-          Loading traverse runs…
+          {t("trav.loadingRuns")}
         </p>
       )}
       {loaded && runs.length === 0 && (
-        <p className="mt-2 text-sm text-neutral-400">No saved runs yet.</p>
+        <p className="mt-2 text-sm text-neutral-400">{t("trav.noRuns")}</p>
       )}
       {runs.length > 0 && (
         <ul className="mt-2 space-y-2">
@@ -63,18 +70,25 @@ export default function TraverseRunsList({
                 className="rounded border border-neutral-800 p-3 text-sm"
               >
                 <p className="font-medium">
-                  {run.name} — traverse ({run.type}) • {run.status}
+                  {t("trav.runMeta", {
+                    name: run.name,
+                    type: t(TRAVERSE_TYPE_KEYS[run.type]),
+                    status: t(TRAVERSE_STATUS_KEYS[run.status]),
+                  })}
                 </p>
                 <p className="mt-1 text-neutral-400">
-                  Linear misclosure: {run.linearMisclosure.toFixed(3)} m •
-                  Relative precision:{" "}
-                  {formatRelativePrecision(run.relativePrecision)}
+                  {t("trav.runSummary", {
+                    linear: run.linearMisclosure.toFixed(3),
+                    precision: formatRelativePrecision(
+                      run.relativePrecision,
+                    ),
+                  })}
                   {angularArcsec !== null
-                    ? ` • Angular misclosure: ${angularArcsec.toFixed(1)}″`
+                    ? t("trav.angularSuffix", {
+                        value: angularArcsec.toFixed(1),
+                      })
                     : ""}
-                  {run.exceedsTolerance
-                    ? " • Exceeds the default tolerances"
-                    : ""}
+                  {run.exceedsTolerance ? t("trav.exceedsSuffix") : ""}
                 </p>
                 <div className="mt-2 flex gap-2">
                   <button
@@ -82,7 +96,7 @@ export default function TraverseRunsList({
                     className="rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
                     onClick={() => onView(run)}
                   >
-                    View
+                    {t("trav.view")}
                   </button>
                   {run.status === "computed" && mayWrite && !frozen && (
                     <button
@@ -91,7 +105,7 @@ export default function TraverseRunsList({
                       disabled={working}
                       onClick={() => onApply(run)}
                     >
-                      Apply
+                      {t("trav.apply")}
                     </button>
                   )}
                 </div>
@@ -107,7 +121,7 @@ export default function TraverseRunsList({
           disabled={working}
           onClick={onLoadMore}
         >
-          Show older runs
+          {t("trav.showOlder")}
         </button>
       )}
     </>

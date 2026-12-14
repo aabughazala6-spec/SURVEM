@@ -21,7 +21,14 @@ import {
   formatTraverseDistance,
 } from "../lib/traverse-result";
 import type { ComputedTraverseRun } from "../lib/traverse-runs";
+import { formatDateTime } from "../lib/i18n";
+import {
+  TRAVERSE_STATUS_KEYS,
+  TRAVERSE_TYPE_KEYS,
+} from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import type { TraverseRun } from "../lib/traverse-types";
+import { Ltr } from "./Iso";
 
 /** A fresh evaluation or a saved run — both carry the same results. */
 export type TraverseResultDisplay = ComputedTraverseRun | TraverseRun;
@@ -66,57 +73,66 @@ export default function TraverseResultView({
   saving: boolean;
   savedRun: TraverseRun | null;
 }) {
+  const { t, locale } = useT();
   const isSavedRun = "name" in run;
   const angularArcsec = formatAngularMisclosureArcsec(run.angularMisclosure);
   return (
     <div className="mt-4 rounded border border-neutral-700 p-3">
       <h3 className="text-base font-semibold">
         {isSavedRun
-          ? `Run ${run.name} — traverse (${run.type}) • ${run.status}`
-          : `Result — traverse (${run.type})`}
+          ? t("trav.resultSaved", {
+              name: run.name,
+              type: t(TRAVERSE_TYPE_KEYS[run.type]),
+              status: t(TRAVERSE_STATUS_KEYS[run.status]),
+            })
+          : t("trav.resultFresh", {
+              type: t(TRAVERSE_TYPE_KEYS[run.type]),
+            })}
       </h3>
       <p className="mt-1 text-sm text-neutral-400">
-        CRS {run.crs} • dataset v{run.datasetVersion} • compass
-        adjustment • computed{" "}
-        {new Date(run.computedAt).toLocaleString()}
+        {t("trav.resultMeta", {
+          crs: run.crs,
+          version: run.datasetVersion,
+          time: formatDateTime(locale, run.computedAt),
+        })}
       </p>
 
       <p className="mt-2 text-sm">
-        Angular misclosure:{" "}
         {angularArcsec === null
-          ? "not measurable (no closing azimuth)"
-          : fullPrecision && run.angularMisclosure !== null
-            ? `${String(run.angularMisclosure)}°`
-            : `${angularArcsec.toFixed(1)}″`}
+          ? `${t("trav.angularMisclosure")} ${t("trav.notMeasurable")}`
+          : t("trav.angularValue", {
+              value:
+                fullPrecision && run.angularMisclosure !== null
+                  ? `${String(run.angularMisclosure)}°`
+                  : `${angularArcsec.toFixed(1)}″`,
+            })}
       </p>
       <p className="mt-1 text-sm">
-        Linear misclosure:{" "}
-        {displayNumber(run.linearMisclosure, fullPrecision, 3)} m (E{" "}
-        {displayNumber(run.linearMisclosureE, fullPrecision, 3)} m, N{" "}
-        {displayNumber(run.linearMisclosureN, fullPrecision, 3)} m)
+        {t("trav.linearMisclosure", {
+          value: displayNumber(run.linearMisclosure, fullPrecision, 3),
+          e: displayNumber(run.linearMisclosureE, fullPrecision, 3),
+          n: displayNumber(run.linearMisclosureN, fullPrecision, 3),
+        })}
       </p>
       <p className="mt-1 text-sm">
-        Relative precision: {formatRelativePrecision(run.relativePrecision)}
+        {t("trav.relativePrecision", {
+          value: formatRelativePrecision(run.relativePrecision),
+        })}
       </p>
       {run.exceedsTolerance ? (
         <p className="mt-1 text-sm text-amber-300">
-          Exceeds the default tolerances (angular 30″√n, linear
-          1:5,000) — the pass/fail verdict belongs to QA/QC, not this
-          panel (D-43).
+          {t("trav.exceedsNote")}
         </p>
       ) : run.angularMisclosure === null ? (
         // Never claim a check that did not run (P-07 review m3):
         // without a closing azimuth the angular tolerance was not
         // measurable, so only the linear half was checked.
         <p className="mt-1 text-sm text-neutral-400">
-          Linear misclosure within the default tolerance (1:5,000);
-          angular misclosure not measurable, so the angular
-          tolerance (30″√n) was not checked.
+          {t("trav.linearWithinNote")}
         </p>
       ) : (
         <p className="mt-1 text-sm text-neutral-400">
-          Within the default tolerances (angular 30″√n, linear
-          1:5,000).
+          {t("trav.withinNote")}
         </p>
       )}
 
@@ -125,20 +141,21 @@ export default function TraverseResultView({
         className="mt-2 rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
         onClick={onTogglePrecision}
       >
-        {fullPrecision ? "Show rounded values" : "Show full precision"}
+        {fullPrecision ? t("cogo.showRounded") : t("cogo.showFull")}
       </button>
 
-      <table className="mt-3 w-full text-left text-sm">
-        <caption className="mb-1 text-left text-sm font-medium text-neutral-300">
-          Corrections and adjusted coordinates
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-start text-sm">
+        <caption className="mb-1 text-start text-sm font-medium text-neutral-300">
+          {t("trav.correctionsCaption")}
         </caption>
         <thead>
           <tr className="text-neutral-400">
-            <th className="pr-2 font-medium">Station</th>
-            <th className="pr-2 font-medium">dE (m)</th>
-            <th className="pr-2 font-medium">dN (m)</th>
-            <th className="pr-2 font-medium">Adjusted E (m)</th>
-            <th className="font-medium">Adjusted N (m)</th>
+            <th className="pe-2 font-medium">{t("trav.station")}</th>
+            <th className="pe-2 font-medium">{t("trav.dE")}</th>
+            <th className="pe-2 font-medium">{t("trav.dN")}</th>
+            <th className="pe-2 font-medium">{t("trav.adjustedE")}</th>
+            <th className="font-medium">{t("trav.adjustedN")}</th>
           </tr>
         </thead>
         <tbody>
@@ -152,24 +169,29 @@ export default function TraverseResultView({
                 key={`${i}-${coordinate.stationCode}`}
                 className="border-t border-neutral-800"
               >
-                <td className="py-1 pr-2">{coordinate.stationCode}</td>
-                <td className="py-1 pr-2">
-                  {displayNumber(correction.dE, fullPrecision, 3)}
+                <td className="py-1 pe-2"><Ltr>{coordinate.stationCode}</Ltr></td>
+                <td className="py-1 pe-2">
+                  <Ltr>{displayNumber(correction.dE, fullPrecision, 3)}</Ltr>
                 </td>
-                <td className="py-1 pr-2">
-                  {displayNumber(correction.dN, fullPrecision, 3)}
+                <td className="py-1 pe-2">
+                  <Ltr>{displayNumber(correction.dN, fullPrecision, 3)}</Ltr>
                 </td>
-                <td className="py-1 pr-2">
-                  {displayNumber(coordinate.easting, fullPrecision, 3)}
+                <td className="py-1 pe-2">
+                  <Ltr>
+                    {displayNumber(coordinate.easting, fullPrecision, 3)}
+                  </Ltr>
                 </td>
                 <td className="py-1">
-                  {displayNumber(coordinate.northing, fullPrecision, 3)}
+                  <Ltr>
+                    {displayNumber(coordinate.northing, fullPrecision, 3)}
+                  </Ltr>
                 </td>
               </tr>
             );
           })}
         </tbody>
-      </table>
+        </table>
+      </div>
 
       {showSave && canSave && !saveFrozen && (
         <div className="mt-4">
@@ -177,14 +199,14 @@ export default function TraverseResultView({
             htmlFor="traverse-run-name"
             className="mb-1 block text-sm font-medium text-neutral-300"
           >
-            Run name
+            {t("trav.runName")}
           </label>
           <input
             id="traverse-run-name"
             className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
             value={saveName}
             disabled={saving}
-            placeholder="TR-01"
+            placeholder={t("trav.runNamePlaceholder")}
             onChange={(event) => onSaveNameChange(event.target.value)}
           />
           <button
@@ -193,11 +215,11 @@ export default function TraverseResultView({
             disabled={saving}
             onClick={onSave}
           >
-            Save run
+            {t("trav.saveRun")}
           </button>
           {savedRun !== null && (
             <p className="mt-2 text-sm text-green-400">
-              Saved as {savedRun.name}
+              {t("trav.savedAs", { name: savedRun.name })}
             </p>
           )}
         </div>
@@ -205,14 +227,13 @@ export default function TraverseResultView({
 
       {showSave && !canSave && (
         <p className="mt-4 text-sm text-neutral-400">
-          Only Admin or Engineer can save this run or apply adjusted
-          points.
+          {t("trav.saveRoleNote")}
         </p>
       )}
 
       {showSave && canSave && saveFrozen && (
         <p className="mt-4 text-sm text-neutral-400">
-          Saving is frozen while the project or dataset is archived.
+          {t("cogo.saveFrozenNote")}
         </p>
       )}
     </div>

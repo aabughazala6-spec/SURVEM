@@ -25,25 +25,32 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { formatDateTime } from "../lib/i18n";
+import { localizeMessage } from "../lib/i18n/errors";
+import {
+  keyMessage,
+  listMessage,
+  rawMessage,
+  renderStoredMessage,
+  type StoredMessage,
+} from "../lib/i18n/stored-message";
+import {
+  OBSERVATION_METHOD_KEYS,
+  POINT_STATUS_KEYS,
+} from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import { useSurvemStore } from "../lib/store";
+import { Bidi, Ltr } from "./Iso";
 import {
   OBSERVATION_METHODS,
   type ObservationMethod,
 } from "../lib/types";
 import { validateObservation } from "../lib/validation-points";
 
-const METHOD_LABELS: Record<ObservationMethod, string> = {
-  "total-station": "Total station",
-  gnss: "GNSS",
-  level: "Level",
-  manual: "Manual",
-  other: "Other",
-};
-
 /** "hzAngle=123.456, vAngle=89.123" -> { hzAngle: 123.456, ... } */
 function parseValues(
   raw: string,
-  errors: string[],
+  errors: StoredMessage[],
 ): Record<string, number> | null {
   const values: Record<string, number> = {};
   const pairs = raw
@@ -51,21 +58,19 @@ function parseValues(
     .map((pair) => pair.trim())
     .filter((pair) => pair.length > 0);
   if (pairs.length === 0) {
-    errors.push("Values are required (at least one name=value pair).");
+    errors.push(keyMessage("obs.valuesRequiredPair"));
     return null;
   }
   for (const pair of pairs) {
     const equals = pair.indexOf("=");
     if (equals <= 0) {
-      errors.push(
-        `Values must be name=value pairs separated by commas — "${pair}" has no "=".`,
-      );
+      errors.push(keyMessage("obs.valuesPairError", { pair }));
       return null;
     }
     const name = pair.slice(0, equals).trim();
     const value = Number(pair.slice(equals + 1).trim());
     if (!Number.isFinite(value)) {
-      errors.push(`Values.${name} must be a finite number.`);
+      errors.push(keyMessage("obs.valuesFinite", { name }));
       return null;
     }
     values[name] = value;
@@ -88,6 +93,7 @@ export default function ObservationsSection({
   /** F-03/F-08: writes are frozen while the project or dataset is archived. */
   disabled?: boolean;
 }) {
+  const { t, locale } = useT();
   const observations = useSurvemStore((s) => s.observations);
   const observationsPointId = useSurvemStore((s) => s.observationsPointId);
   const hasMoreObservations = useSurvemStore((s) => s.hasMoreObservations);
@@ -117,8 +123,8 @@ export default function ObservationsSection({
     toDateTimeLocal(Date.now()),
   );
   const [notes, setNotes] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [formError, setFormError] = useState<StoredMessage | null>(null);
+  const [notice, setNotice] = useState<StoredMessage | null>(null);
   const [saving, setSaving] = useState(false);
 
   // The list follows the selection: a point's observations when one
@@ -146,21 +152,21 @@ export default function ObservationsSection({
     event.preventDefault();
     const datasetId = useSurvemStore.getState().activeDatasetId;
     if (datasetId === null) {
-      setFormError("No active dataset.");
+      setFormError(keyMessage("obs.noActiveDataset"));
       return;
     }
-    const parseErrors: string[] = [];
+    const parseErrors: StoredMessage[] = [];
     const values = parseValues(valuesText, parseErrors);
     const measuredAtMs = Date.parse(measuredAt);
     if (!Number.isFinite(measuredAtMs)) {
-      parseErrors.push("Measured at must be a valid date and time.");
+      parseErrors.push(keyMessage("obs.measuredAtInvalid"));
     }
     if (parseErrors.length > 0) {
-      setFormError(parseErrors.join(" "));
+      setFormError(listMessage(parseErrors, " "));
       return;
     }
     if (values === null) {
-      setFormError("Values are required.");
+      setFormError(keyMessage("obs.valuesRequired"));
       return;
     }
     const pointId =
@@ -182,7 +188,7 @@ export default function ObservationsSection({
     };
     const checked = validateObservation(candidate);
     if (!checked.ok) {
-      setFormError(checked.errors.join("; "));
+      setFormError(rawMessage(checked.errors.join("; ")));
       return;
     }
     setFormError(null);
@@ -200,7 +206,7 @@ export default function ObservationsSection({
     });
     const storeError = useSurvemStore.getState().error;
     if (storeError !== null) {
-      setFormError(storeError);
+      setFormError(rawMessage(storeError));
       setSaving(false);
       return;
     }
@@ -210,7 +216,7 @@ export default function ObservationsSection({
     setValuesText("");
     setMeasuredAt(toDateTimeLocal(Date.now()));
     setNotes("");
-    setNotice(`Observation for ${candidate.targetCode} recorded.`);
+    setNotice(keyMessage("obs.recordedNotice", { code: candidate.targetCode }));
     setSaving(false);
   }
 
@@ -218,26 +224,24 @@ export default function ObservationsSection({
 
   return (
     <section
-      aria-label="Observations"
+      aria-label={t("obs.title")}
       className="rounded border border-neutral-800 bg-neutral-900 p-4"
     >
-      <h2 className="text-lg font-semibold">Observations</h2>
+      <h2 className="text-lg font-semibold">{t("obs.title")}</h2>
       <p className="mt-1 text-sm text-neutral-400">
-        Raw-measurement evidence (D-05): observations are never edited —
-        a correction is a new observation. Archive/Unarchive are the
-        only changes.
+        {t("obs.intro")}
       </p>
       <p className="mt-1 text-sm text-neutral-400">
         {scopedToPoint && selectedPoint !== null
-          ? `Showing observations for point ${selectedPoint.code}.`
-          : "Showing observations for this dataset."}{" "}
+          ? t("obs.showingForPoint", { code: selectedPoint.code })
+          : t("obs.showingForDataset")}{" "}
         {scopedToPoint && (
           <button
             type="button"
             onClick={() => setShowAll(true)}
             className="text-sky-400 underline"
           >
-            Show all dataset observations
+            {t("obs.showAll")}
           </button>
         )}
         {!scopedToPoint && selectedPoint !== null && (
@@ -246,19 +250,18 @@ export default function ObservationsSection({
             onClick={() => setShowAll(false)}
             className="text-sky-400 underline"
           >
-            Show only point {selectedPoint.code}
+            {t("obs.showOnlyPoint", { code: selectedPoint.code })}
           </button>
         )}
       </p>
       {disabled && (
         <p className="mt-2 text-sm text-neutral-400">
-          This project or dataset is archived — observation changes are
-          frozen until it is unarchived.
+          {t("obs.frozenNote")}
         </p>
       )}
       {observations.length === 0 ? (
         <p className="mt-3 text-sm text-neutral-400">
-          No observations yet in this scope.
+          {t("obs.empty")}
         </p>
       ) : (
         <ul className="mt-3 space-y-2">
@@ -268,44 +271,50 @@ export default function ObservationsSection({
               className="rounded border border-neutral-800 bg-neutral-950 p-3 text-sm"
             >
               <p>
-                <strong>{observation.targetCode}</strong> —{" "}
-                {METHOD_LABELS[observation.method]} —{" "}
-                {observation.instrument} —{" "}
-                {new Date(observation.measuredAt).toLocaleString()} —{" "}
-                {observation.status}
+                <strong>
+                  <Ltr>{observation.targetCode}</Ltr>
+                </strong>{" "}
+                — {t(OBSERVATION_METHOD_KEYS[observation.method])} —{" "}
+                <Bidi>{observation.instrument}</Bidi> —{" "}
+                {formatDateTime(locale, observation.measuredAt)} —{" "}
+                {t(POINT_STATUS_KEYS[observation.status])}
               </p>
               <p className="mt-1 text-neutral-300">
-                {Object.entries(observation.values)
-                  .map(([name, value]) => `${name}=${value}`)
-                  .join(", ")}
+                <Ltr>
+                  {Object.entries(observation.values)
+                    .map(([name, value]) => `${name}=${value}`)
+                    .join(", ")}
+                </Ltr>
               </p>
               {observation.notes !== undefined && (
-                <p className="mt-1 text-neutral-400">{observation.notes}</p>
+                <p className="mt-1 text-neutral-400">
+                  <Bidi>{observation.notes}</Bidi>
+                </p>
               )}
               <div className="mt-2 flex gap-2">
                 {observation.status === "archived" ? (
                   <button
                     type="button"
-                    aria-label={`Unarchive observation for ${observation.targetCode}`}
+                    aria-label={t("obs.unarchiveAria", { code: observation.targetCode })}
                     disabled={disabled}
                     onClick={() => {
                       void unarchiveObservation(observation.id);
                     }}
                     className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
                   >
-                    Unarchive
+                    {t("common.unarchive")}
                   </button>
                 ) : (
                   <button
                     type="button"
-                    aria-label={`Archive observation for ${observation.targetCode}`}
+                    aria-label={t("obs.archiveAria", { code: observation.targetCode })}
                     disabled={disabled}
                     onClick={() => {
                       void archiveObservation(observation.id);
                     }}
                     className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
                   >
-                    Archive
+                    {t("common.archive")}
                   </button>
                 )}
               </div>
@@ -315,12 +324,12 @@ export default function ObservationsSection({
       )}
       {hasMoreObservations && (
         <p className="mt-2 text-sm text-neutral-400">
-          Showing the first 100 observations in this scope.
+          {t("obs.first100")}
         </p>
       )}
       {error !== null && (
         <p role="alert" className="mt-3 text-sm text-red-400">
-          {error}
+          {localizeMessage(t, error)}
         </p>
       )}
 
@@ -330,11 +339,10 @@ export default function ObservationsSection({
         }}
         className="mt-4 rounded border border-neutral-800 bg-neutral-950 p-3"
       >
-        <h3 className="font-semibold">New observation</h3>
+        <h3 className="font-semibold">{t("obs.new")}</h3>
         {selectedPoint !== null && !showAll && (
           <p className="mt-1 text-sm text-neutral-400">
-            Linked to point {selectedPoint.code} (target code pre-filled
-            below — edit it if the field code differs).
+            {t("obs.linkedNote", { code: selectedPoint.code })}
           </p>
         )}
         <div className="mt-3 grid grid-cols-2 gap-3">
@@ -343,11 +351,12 @@ export default function ObservationsSection({
               htmlFor="create-observation-target-code"
               className="mb-1 block text-sm font-medium"
             >
-              Target code
+              {t("obs.targetCode")}
             </label>
             <input
               id="create-observation-target-code"
               type="text"
+              dir="ltr"
               value={targetCode}
               disabled={disabled}
               onChange={(event) => setTargetCode(event.target.value)}
@@ -359,7 +368,7 @@ export default function ObservationsSection({
               htmlFor="create-observation-instrument"
               className="mb-1 block text-sm font-medium"
             >
-              Instrument
+              {t("obs.instrument")}
             </label>
             <input
               id="create-observation-instrument"
@@ -375,11 +384,11 @@ export default function ObservationsSection({
               htmlFor="create-observation-method"
               className="mb-1 block text-sm font-medium"
             >
-              Method
+              {t("obs.method")}
             </label>
             <select
               id="create-observation-method"
-              aria-label="Method"
+              aria-label={t("obs.method")}
               value={method}
               disabled={disabled}
               onChange={(event) =>
@@ -389,7 +398,7 @@ export default function ObservationsSection({
             >
               {OBSERVATION_METHODS.map((observationMethod) => (
                 <option key={observationMethod} value={observationMethod}>
-                  {METHOD_LABELS[observationMethod]}
+                  {t(OBSERVATION_METHOD_KEYS[observationMethod])}
                 </option>
               ))}
             </select>
@@ -399,11 +408,12 @@ export default function ObservationsSection({
               htmlFor="create-observation-measured-at"
               className="mb-1 block text-sm font-medium"
             >
-              Measured at
+              {t("obs.measuredAt")}
             </label>
             <input
               id="create-observation-measured-at"
               type="datetime-local"
+              dir="ltr"
               value={measuredAt}
               disabled={disabled}
               onChange={(event) => setMeasuredAt(event.target.value)}
@@ -416,12 +426,13 @@ export default function ObservationsSection({
             htmlFor="create-observation-values"
             className="mb-1 block text-sm font-medium"
           >
-            Values (name=value pairs, comma-separated)
+            {t("obs.valuesLabel")}
           </label>
           <input
             id="create-observation-values"
             type="text"
-            placeholder="hzAngle=123.456, vAngle=89.123, slopeDist=45.67"
+            placeholder={t("obs.valuesPlaceholder")}
+            dir="ltr"
             value={valuesText}
             disabled={disabled}
             onChange={(event) => setValuesText(event.target.value)}
@@ -433,7 +444,7 @@ export default function ObservationsSection({
             htmlFor="create-observation-notes"
             className="mb-1 block text-sm font-medium"
           >
-            Notes (optional)
+            {t("obs.notesOptional")}
           </label>
           <input
             id="create-observation-notes"
@@ -446,12 +457,12 @@ export default function ObservationsSection({
         </div>
         {formError !== null && (
           <p role="alert" className="mt-3 text-sm text-red-400">
-            {formError}
+            {renderStoredMessage(t, formError)}
           </p>
         )}
         {notice !== null && (
           <p role="status" className="mt-3 text-sm text-green-400">
-            {notice}
+            {renderStoredMessage(t, notice)}
           </p>
         )}
         <button
@@ -459,7 +470,7 @@ export default function ObservationsSection({
           disabled={saving || disabled}
           className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
         >
-          {saving ? "Recording…" : "Add observation"}
+          {saving ? t("obs.recording") : t("obs.add")}
         </button>
       </form>
     </section>

@@ -24,29 +24,41 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import type { MessageKey } from "../lib/i18n";
+import {
+  keyMessage,
+  listMessage,
+  rawMessage,
+  renderStoredMessage,
+  type StoredMessage,
+} from "../lib/i18n/stored-message";
+import { HEIGHT_KIND_KEYS } from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import { useSurvemStore } from "../lib/store";
 import { HEIGHT_KINDS, type HeightKind } from "../lib/types";
 import { validatePoint } from "../lib/validation-points";
 
-const HEIGHT_KIND_LABELS: Record<HeightKind, string> = {
-  orthometric: "Orthometric",
-  ellipsoidal: "Ellipsoidal",
-  unknown: "Unknown",
-};
-
 /** Parse a required number field: empty or non-numeric is an error. */
 function parseNumber(
   raw: string,
-  field: string,
-  errors: string[],
+  fieldKey: MessageKey,
+  errors: StoredMessage[],
 ): number | null {
   if (raw.trim().length === 0) {
-    errors.push(`${field} is required.`);
+    errors.push(
+      keyMessage("points.fieldRequired", {
+        field: { messageKey: fieldKey },
+      }),
+    );
     return null;
   }
   const value = Number(raw);
   if (!Number.isFinite(value)) {
-    errors.push(`${field} must be a number.`);
+    errors.push(
+      keyMessage("points.fieldMustBeNumber", {
+        field: { messageKey: fieldKey },
+      }),
+    );
     return null;
   }
   return value;
@@ -58,6 +70,7 @@ export default function CreatePointForm({
   /** F-03/F-08: writes are frozen while the project or dataset is archived. */
   disabled?: boolean;
 }) {
+  const { t } = useT();
   const dataset = useSurvemStore((s) => {
     const activeDatasetId = s.activeDatasetId;
     return (
@@ -77,8 +90,8 @@ export default function CreatePointForm({
   const [sigmaN, setSigmaN] = useState("");
   const [sigmaH, setSigmaH] = useState("");
   const [fix, setFix] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [error, setError] = useState<StoredMessage | null>(null);
+  const [notice, setNotice] = useState<StoredMessage | null>(null);
   const [saving, setSaving] = useState(false);
 
   const noCrs = dataset?.crs === undefined;
@@ -87,17 +100,21 @@ export default function CreatePointForm({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (dataset === null || dataset.crs === undefined) {
-      setError("No active dataset with a declared CRS.");
+      setError(keyMessage("points.noActiveDatasetCrs"));
       return;
     }
-    const parseErrors: string[] = [];
-    const eastingValue = parseNumber(easting, "Easting", parseErrors);
-    const northingValue = parseNumber(northing, "Northing", parseErrors);
+    const parseErrors: StoredMessage[] = [];
+    const eastingValue = parseNumber(easting, "common.easting", parseErrors);
+    const northingValue = parseNumber(northing, "common.northing", parseErrors);
     let elevationValue: number | null = null;
     if (elevation.trim().length > 0) {
       const parsed = Number(elevation);
       if (!Number.isFinite(parsed)) {
-        parseErrors.push("Elevation must be a number.");
+        parseErrors.push(
+          keyMessage("points.fieldMustBeNumber", {
+            field: { messageKey: "common.elevation" },
+          }),
+        );
       } else {
         elevationValue = parsed;
       }
@@ -109,15 +126,19 @@ export default function CreatePointForm({
       sigmaH?: number;
       fix?: string;
     } = {};
-    for (const [raw, key] of [
-      [sigmaE, "sigmaE"],
-      [sigmaN, "sigmaN"],
-      [sigmaH, "sigmaH"],
+    for (const [raw, key, labelKey] of [
+      [sigmaE, "sigmaE", "common.sigmaE"],
+      [sigmaN, "sigmaN", "common.sigmaN"],
+      [sigmaH, "sigmaH", "common.sigmaH"],
     ] as const) {
       if (raw.trim().length > 0) {
         const parsed = Number(raw);
         if (!Number.isFinite(parsed)) {
-          parseErrors.push(`${key} must be a number.`);
+          parseErrors.push(
+            keyMessage("points.fieldMustBeNumber", {
+              field: { messageKey: labelKey },
+            }),
+          );
         } else {
           accuracy[key] = parsed;
         }
@@ -127,12 +148,12 @@ export default function CreatePointForm({
       accuracy.fix = fix.trim();
     }
     if (parseErrors.length > 0) {
-      setError(parseErrors.join(" "));
+      setError(listMessage(parseErrors, " "));
       return;
     }
     if (eastingValue === null || northingValue === null) {
       // parseNumber already recorded the error.
-      setError(parseErrors.join(" "));
+      setError(listMessage(parseErrors, " "));
       return;
     }
     // Client-side validation through the P-02 validator, against the
@@ -162,7 +183,7 @@ export default function CreatePointForm({
       siblingCodes: points.map((point) => point.code),
     });
     if (!checked.ok) {
-      setError(checked.errors.join("; "));
+      setError(rawMessage(checked.errors.join("; ")));
       return;
     }
     setError(null);
@@ -182,7 +203,7 @@ export default function CreatePointForm({
     });
     const storeError = useSurvemStore.getState().error;
     if (storeError !== null) {
-      setError(storeError);
+      setError(rawMessage(storeError));
       setSaving(false);
       return;
     }
@@ -196,7 +217,7 @@ export default function CreatePointForm({
     setSigmaN("");
     setSigmaH("");
     setFix("");
-    setNotice(`Point ${code.trim()} created.`);
+    setNotice(keyMessage("points.createdNotice", { code: code.trim() }));
     setSaving(false);
   }
 
@@ -207,22 +228,22 @@ export default function CreatePointForm({
       }}
       className="rounded border border-neutral-800 bg-neutral-900 p-4"
     >
-      <h2 className="text-lg font-semibold">New point</h2>
+      <h2 className="text-lg font-semibold">{t("points.new")}</h2>
       {dataset?.crs !== undefined ? (
         <p className="mt-1 text-sm text-neutral-400">
-          CRS: {dataset.crs.id} — {dataset.crs.name} (read-only; points
-          record the dataset&apos;s CRS, D-06)
+          {t("points.crsReadOnly", {
+            id: dataset.crs.id,
+            name: dataset.crs.name,
+          })}
         </p>
       ) : (
         <p className="mt-1 text-sm text-neutral-400">
-          This dataset has no declared CRS — declare it before adding
-          points (FR-09).
+          {t("points.noCrsNote")}
         </p>
       )}
       {disabled && (
         <p className="mt-1 text-sm text-neutral-400">
-          This project or dataset is archived — point changes are frozen
-          until it is unarchived.
+          {t("common.pointsFrozenNote")}
         </p>
       )}
       <div className="mt-3 grid grid-cols-2 gap-3">
@@ -231,11 +252,12 @@ export default function CreatePointForm({
             htmlFor="create-point-code"
             className="mb-1 block text-sm font-medium"
           >
-            Code
+            {t("common.code")}
           </label>
           <input
             id="create-point-code"
             type="text"
+            dir="ltr"
             value={code}
             disabled={frozen}
             onChange={(event) => setCode(event.target.value)}
@@ -247,11 +269,11 @@ export default function CreatePointForm({
             htmlFor="create-point-height-kind"
             className="mb-1 block text-sm font-medium"
           >
-            Height kind
+            {t("common.heightKind")}
           </label>
           <select
             id="create-point-height-kind"
-            aria-label="Height kind"
+            aria-label={t("common.heightKind")}
             value={heightKind}
             disabled={frozen}
             onChange={(event) =>
@@ -261,7 +283,7 @@ export default function CreatePointForm({
           >
             {HEIGHT_KINDS.map((kind) => (
               <option key={kind} value={kind}>
-                {HEIGHT_KIND_LABELS[kind]}
+                {t(HEIGHT_KIND_KEYS[kind])}
               </option>
             ))}
           </select>
@@ -271,11 +293,12 @@ export default function CreatePointForm({
             htmlFor="create-point-easting"
             className="mb-1 block text-sm font-medium"
           >
-            Easting
+            {t("common.easting")}
           </label>
           <input
             id="create-point-easting"
             type="text"
+            dir="ltr"
             inputMode="decimal"
             value={easting}
             disabled={frozen}
@@ -288,11 +311,12 @@ export default function CreatePointForm({
             htmlFor="create-point-northing"
             className="mb-1 block text-sm font-medium"
           >
-            Northing
+            {t("common.northing")}
           </label>
           <input
             id="create-point-northing"
             type="text"
+            dir="ltr"
             inputMode="decimal"
             value={northing}
             disabled={frozen}
@@ -305,11 +329,12 @@ export default function CreatePointForm({
             htmlFor="create-point-elevation"
             className="mb-1 block text-sm font-medium"
           >
-            Elevation (m, optional)
+            {t("points.elevationOptional")}
           </label>
           <input
             id="create-point-elevation"
             type="text"
+            dir="ltr"
             inputMode="decimal"
             value={elevation}
             disabled={frozen}
@@ -322,7 +347,7 @@ export default function CreatePointForm({
             htmlFor="create-point-description"
             className="mb-1 block text-sm font-medium"
           >
-            Description (optional)
+            {t("common.descriptionOptional")}
           </label>
           <input
             id="create-point-description"
@@ -336,7 +361,7 @@ export default function CreatePointForm({
       </div>
       <fieldset className="mt-3">
         <legend className="text-sm font-medium">
-          Accuracy as recorded (optional, metres)
+          {t("points.accuracyLegend")}
         </legend>
         <div className="mt-2 grid grid-cols-4 gap-3">
           <div>
@@ -344,11 +369,12 @@ export default function CreatePointForm({
               htmlFor="create-point-sigma-e"
               className="mb-1 block text-sm"
             >
-              σE
+              {t("common.sigmaE")}
             </label>
             <input
               id="create-point-sigma-e"
               type="text"
+            dir="ltr"
               inputMode="decimal"
               value={sigmaE}
               disabled={frozen}
@@ -361,11 +387,12 @@ export default function CreatePointForm({
               htmlFor="create-point-sigma-n"
               className="mb-1 block text-sm"
             >
-              σN
+              {t("common.sigmaN")}
             </label>
             <input
               id="create-point-sigma-n"
               type="text"
+            dir="ltr"
               inputMode="decimal"
               value={sigmaN}
               disabled={frozen}
@@ -378,11 +405,12 @@ export default function CreatePointForm({
               htmlFor="create-point-sigma-h"
               className="mb-1 block text-sm"
             >
-              σH
+              {t("common.sigmaH")}
             </label>
             <input
               id="create-point-sigma-h"
               type="text"
+            dir="ltr"
               inputMode="decimal"
               value={sigmaH}
               disabled={frozen}
@@ -395,11 +423,12 @@ export default function CreatePointForm({
               htmlFor="create-point-fix"
               className="mb-1 block text-sm"
             >
-              Fix
+              {t("common.fix")}
             </label>
             <input
               id="create-point-fix"
               type="text"
+            dir="ltr"
               value={fix}
               disabled={frozen}
               onChange={(event) => setFix(event.target.value)}
@@ -410,12 +439,12 @@ export default function CreatePointForm({
       </fieldset>
       {error !== null && (
         <p role="alert" className="mt-3 text-sm text-red-400">
-          {error}
+          {renderStoredMessage(t, error)}
         </p>
       )}
       {notice !== null && (
         <p role="status" className="mt-3 text-sm text-green-400">
-          {notice}
+          {renderStoredMessage(t, notice)}
         </p>
       )}
       <button
@@ -423,7 +452,7 @@ export default function CreatePointForm({
         disabled={saving || frozen}
         className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
       >
-        {saving ? "Adding…" : "Add point"}
+        {saving ? t("points.adding") : t("points.add")}
       </button>
     </form>
   );

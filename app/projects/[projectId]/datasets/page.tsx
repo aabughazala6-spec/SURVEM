@@ -19,6 +19,12 @@
 import Link from "next/link";
 import { use, useEffect, useState, type FormEvent } from "react";
 import CreateDatasetForm from "../../../../components/CreateDatasetForm";
+import { Bidi, Ltr } from "../../../../components/Iso";
+import { formatDate } from "../../../../lib/i18n";
+import { localizeMessage } from "../../../../lib/i18n/errors";
+import { keyMessage, rawMessage, renderStoredMessage, type StoredMessage } from "../../../../lib/i18n/stored-message";
+import { DATASET_STATUS_KEYS, DATASET_TYPE_KEYS, DATASET_TYPE_SHORT_KEYS } from "../../../../lib/i18n/enum-keys";
+import { useT } from "../../../../lib/i18n/provider";
 import DatasetSwitcher from "../../../../components/DatasetSwitcher";
 import {
   archiveDataset,
@@ -34,13 +40,6 @@ import {
 } from "../../../../lib/store";
 import { DATASET_TYPES, type Dataset, type DatasetType } from "../../../../lib/types";
 
-const TYPE_LABELS: Record<DatasetType, string> = {
-  field: "Field survey",
-  design: "Design",
-  "as-built": "As-built",
-  imported: "Imported (office)",
-};
-
 function DatasetRow({
   dataset,
   projectId,
@@ -53,6 +52,7 @@ function DatasetRow({
   projectArchived: boolean;
   onChanged: () => void;
 }) {
+  const { t, locale } = useT();
   const actingUserId = useSurvemStore((s) => s.actingUserId);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(dataset.name);
@@ -68,7 +68,7 @@ function DatasetRow({
    * the form surfaces that rejection inline.
    */
   const [hasPoints, setHasPoints] = useState<boolean | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<StoredMessage | null>(null);
   const [busy, setBusy] = useState(false);
   const archived = dataset.status === "archived";
 
@@ -91,14 +91,14 @@ function DatasetRow({
   async function handleSave(event: FormEvent) {
     event.preventDefault();
     if (name.trim().length === 0) {
-      setError("Dataset name is required.");
+      setError(keyMessage("datasets.nameRequired"));
       return;
     }
     // Same guard as the create form: the select only offers catalog
     // ids, but never pass an undefined descriptor through.
     const selectedCrs = crsId === "" ? undefined : findCrsById(crsId);
     if (crsId !== "" && selectedCrs === undefined) {
-      setError("Unknown CRS selected.");
+      setError(keyMessage("datasets.unknownCrs"));
       return;
     }
     // Frozen datasets (has points) never send a CRS change. A
@@ -125,7 +125,7 @@ function DatasetRow({
     );
     setBusy(false);
     if (!result.ok) {
-      setError(result.errors.join("; "));
+      setError(rawMessage(result.errors.join("; ")));
       return;
     }
     setEditing(false);
@@ -149,7 +149,7 @@ function DatasetRow({
             actingUserId,
           );
     if (!result.ok) {
-      setError(result.errors.join("; "));
+      setError(rawMessage(result.errors.join("; ")));
       return;
     }
     onChanged();
@@ -162,21 +162,28 @@ function DatasetRow({
           href={`/projects/${projectId}/datasets/${dataset.id}`}
           className="text-lg font-medium text-sky-400 underline"
         >
-          {dataset.name}
+          <Bidi>{dataset.name}</Bidi>
         </Link>
         <span className="text-sm text-neutral-400">
-          {dataset.type} — {dataset.status} — v{dataset.version}
+          {t("datasets.rowMeta", {
+            type: t(DATASET_TYPE_SHORT_KEYS[dataset.type]),
+            status: t(DATASET_STATUS_KEYS[dataset.status]),
+            version: dataset.version,
+          })}
         </span>
       </div>
       <p className="mt-1 text-sm text-neutral-400">
-        Owner: {dataset.ownerId} — created{" "}
-        {new Date(dataset.createdAt).toLocaleDateString()}
+        {t("common.ownerLabel")} <Ltr>{dataset.ownerId}</Ltr>{" "}
+        {t("datasets.createdOn", { date: formatDate(locale, dataset.createdAt) })}
       </p>
       <p className="mt-1 text-sm text-neutral-400">
-        CRS:{" "}
-        {dataset.crs !== undefined
-          ? crsLabel(dataset.crs)
-          : "not declared — points cannot be added yet (FR-09)"}
+        {dataset.crs !== undefined ? (
+          <Ltr>{t("datasets.crsLine", { crs: crsLabel(dataset.crs) })}</Ltr>
+        ) : (
+          <>
+            {t("common.crs")}: {t("datasets.crsNotDeclared")}
+          </>
+        )}
       </p>
       {editing ? (
         <form
@@ -190,7 +197,7 @@ function DatasetRow({
               htmlFor={`edit-dataset-name-${dataset.id}`}
               className="mb-1 block text-sm font-medium"
             >
-              Dataset name
+              {t("datasets.name")}
             </label>
             <input
               id={`edit-dataset-name-${dataset.id}`}
@@ -205,11 +212,11 @@ function DatasetRow({
               htmlFor={`edit-dataset-type-${dataset.id}`}
               className="mb-1 block text-sm font-medium"
             >
-              Type
+              {t("common.type")}
             </label>
             <select
               id={`edit-dataset-type-${dataset.id}`}
-              aria-label="Type"
+              aria-label={t("common.type")}
               value={type}
               onChange={(event) =>
                 setType(event.target.value as DatasetType)
@@ -218,7 +225,7 @@ function DatasetRow({
             >
               {DATASET_TYPES.map((datasetType) => (
                 <option key={datasetType} value={datasetType}>
-                  {TYPE_LABELS[datasetType]}
+                  {t(DATASET_TYPE_KEYS[datasetType])}
                 </option>
               ))}
             </select>
@@ -228,7 +235,7 @@ function DatasetRow({
               htmlFor={`edit-dataset-owner-${dataset.id}`}
               className="mb-1 block text-sm font-medium"
             >
-              Owner
+              {t("common.owner")}
             </label>
             <input
               id={`edit-dataset-owner-${dataset.id}`}
@@ -240,8 +247,7 @@ function DatasetRow({
           </div>
           {dataset.crs !== undefined && hasPoints === true ? (
             <p className="text-sm text-neutral-400">
-              CRS: {crsLabel(dataset.crs)} — frozen while this dataset
-              has points (D-06).
+              {t("datasets.crsFrozen", { crs: crsLabel(dataset.crs) })}
             </p>
           ) : (
             <div>
@@ -249,17 +255,17 @@ function DatasetRow({
                 htmlFor={`edit-dataset-crs-${dataset.id}`}
                 className="mb-1 block text-sm font-medium"
               >
-                CRS
+                {t("common.crs")}
               </label>
               <select
                 id={`edit-dataset-crs-${dataset.id}`}
-                aria-label="CRS"
+                aria-label={t("common.crs")}
                 value={crsId}
                 onChange={(event) => setCrsId(event.target.value)}
                 className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
               >
                 {dataset.crs === undefined && (
-                  <option value="">No CRS yet</option>
+                  <option value="">{t("datasets.noCrsYet")}</option>
                 )}
                 {CRS_CATALOG.map((descriptor) => (
                   <option key={descriptor.id} value={descriptor.id}>
@@ -271,7 +277,7 @@ function DatasetRow({
           )}
           {error !== null && (
             <p role="alert" className="text-sm text-red-400">
-              {error}
+              {renderStoredMessage(t, error)}
             </p>
           )}
           <div className="flex gap-2">
@@ -280,7 +286,7 @@ function DatasetRow({
               disabled={busy}
               className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium disabled:opacity-50"
             >
-              {busy ? "Saving…" : "Save"}
+              {busy ? t("common.saving") : t("common.save")}
             </button>
             <button
               type="button"
@@ -295,7 +301,7 @@ function DatasetRow({
               }}
               className="rounded border border-neutral-700 px-3 py-1.5 text-sm"
             >
-              Cancel
+              {t("common.cancel")}
             </button>
           </div>
         </form>
@@ -309,7 +315,7 @@ function DatasetRow({
             }}
             className="rounded border border-neutral-700 px-3 py-1.5 text-sm disabled:opacity-50"
           >
-            Edit
+            {t("common.edit")}
           </button>
           <button
             type="button"
@@ -319,25 +325,23 @@ function DatasetRow({
             }}
             className="rounded border border-neutral-700 px-3 py-1.5 text-sm disabled:opacity-50"
           >
-            {archived ? "Unarchive" : "Archive"}
+            {archived ? t("common.unarchive") : t("common.archive")}
           </button>
         </div>
       )}
       {projectArchived && (
         <p className="mt-2 text-sm text-neutral-400">
-          Project is archived — dataset changes are frozen until it is
-          unarchived.
+          {t("datasets.projectArchivedNote")}
         </p>
       )}
       {!editing && error !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {error}
+          {renderStoredMessage(t, error)}
         </p>
       )}
       {archived && (
         <p className="mt-2 text-sm text-neutral-400">
-          Archived — its data is kept, but it cannot be selected as the
-          active dataset.
+          {t("datasets.archivedNote")}
         </p>
       )}
     </li>
@@ -350,6 +354,7 @@ export default function DatasetRegistryPage({
   // Next 15: route params arrive as a Promise; unwrap with React use().
   params: Promise<{ projectId: string }>;
 }) {
+  const { t } = useT();
   const { projectId } = use(params);
   const project = useSurvemStore((s) => selectActiveProject(s));
   const error = useSurvemStore((s) => s.error);
@@ -400,13 +405,13 @@ export default function DatasetRegistryPage({
   if (error !== null && project === null) {
     return (
       <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">Datasets</h1>
+        <h1 className="text-2xl font-bold">{t("datasets.title")}</h1>
         <p role="alert" className="mt-6 text-red-400">
-          Could not open this project: {error}
+          {t("common.couldNotOpenProject", { error: localizeMessage(t, error) })}
         </p>
         <p className="mt-4">
           <Link href="/projects" className="text-sky-400 underline">
-            Back to Projects
+            {t("common.backToProjects")}
           </Link>
         </p>
       </main>
@@ -416,9 +421,11 @@ export default function DatasetRegistryPage({
   if (project === null) {
     return (
       <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">Datasets</h1>
+        <h1 className="text-2xl font-bold">{t("datasets.title")}</h1>
         <p className="mt-6 text-neutral-400">
-          {loading ? "Loading project…" : "No project selected."}
+          {loading
+            ? t("common.loadingProject")
+            : t("common.noProjectSelected")}
         </p>
       </main>
     );
@@ -428,19 +435,19 @@ export default function DatasetRegistryPage({
     <main className="mx-auto max-w-3xl px-6 py-16">
       <p className="text-sm text-neutral-400">
         <Link href="/projects" className="text-sky-400 underline">
-          Projects
+          {t("projects.title")}
         </Link>{" "}
         /{" "}
         <Link
           href={`/projects/${project.id}`}
           className="text-sky-400 underline"
         >
-          {project.name}
+          <Bidi>{project.name}</Bidi>
         </Link>{" "}
-        / Datasets
+        / {t("datasets.title")}
       </p>
       <h1 className="mt-2 text-2xl font-bold">
-        Datasets — {project.name}
+        {t("datasets.title")} — <Bidi>{project.name}</Bidi>
       </h1>
 
       <div className="mt-6">
@@ -459,16 +466,15 @@ export default function DatasetRegistryPage({
 
       {listError !== null && (
         <p role="alert" className="mt-6 text-sm text-red-400">
-          {listError}
+          {localizeMessage(t, listError)}
         </p>
       )}
 
       {allDatasets === null ? (
-        <p className="mt-6 text-neutral-400">Loading datasets…</p>
+        <p className="mt-6 text-neutral-400">{t("common.loadingDatasets")}</p>
       ) : allDatasets.length === 0 ? (
         <p className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4 text-neutral-300">
-          This project has no datasets yet — create the first one with
-          the form above.
+          {t("datasets.empty")}
         </p>
       ) : (
         <ul className="mt-6 space-y-3">

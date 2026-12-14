@@ -23,51 +23,73 @@ import {
   formatCrsValue,
 } from "../lib/crs-definitions";
 import type { CrsConversionContext, CrsCoordinate, CrsId } from "../lib/crs-types";
+import type { TranslateFn } from "../lib/i18n";
+import {
+  HEIGHT_KIND_RAW_KEYS,
+  VALIDATION_STATUS_KEYS,
+} from "../lib/i18n/enum-keys";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import { selectActiveDataset, useSurvemStore } from "../lib/store";
 
 function axisLines(
+  t: TranslateFn,
   coordinate: CrsCoordinate,
   units: "metres" | "degrees",
 ): string[] {
   return coordinate.kind === "geographic"
     ? [
-        `Longitude ${formatCrsValue(coordinate.longitude, units)}°`,
-        `Latitude ${formatCrsValue(coordinate.latitude, units)}°`,
+        t("crs.axisLongitude", {
+          value: formatCrsValue(coordinate.longitude, units),
+        }),
+        t("crs.axisLatitude", {
+          value: formatCrsValue(coordinate.latitude, units),
+        }),
       ]
     : [
-        `Easting ${formatCrsValue(coordinate.easting, units)} m`,
-        `Northing ${formatCrsValue(coordinate.northing, units)} m`,
+        t("crs.axisEasting", {
+          value: formatCrsValue(coordinate.easting, units),
+        }),
+        t("crs.axisNorthing", {
+          value: formatCrsValue(coordinate.northing, units),
+        }),
       ];
 }
 
 function ContextLine({ context }: { context: CrsConversionContext }) {
+  const { t } = useT();
   return (
     <p className="mt-1 text-xs text-neutral-400">
-      {context.sourceCrs} → {context.targetCrs} • parameters{" "}
-      {context.parameterSetVersion} • {context.validationStatus}
-      {context.identity
-        ? " • same system — no conversion, parameters not applied"
-        : ""}
-      {context.datasetVersion !== undefined
-        ? ` • dataset v${context.datasetVersion}`
-        : ""}
+      {t("crs.contextLine", {
+        source: context.sourceCrs,
+        target: context.targetCrs,
+        version: context.parameterSetVersion,
+        status: t(VALIDATION_STATUS_KEYS[context.validationStatus]),
+        identity: context.identity ? t("crs.contextIdentity") : "",
+        dataset:
+          context.datasetVersion !== undefined
+            ? t("crs.contextDataset", { version: context.datasetVersion })
+            : "",
+      })}
     </p>
   );
 }
 
 function WarningLine({ warning }: { warning: string | null }) {
+  const { t } = useT();
   if (warning === null) return null;
   return (
     <p
       role="note"
       className="mt-2 rounded border border-amber-900 bg-amber-950 px-2 py-1 text-amber-200"
     >
-      Warning: {warning}
+      {t("export.warning", { message: localizeMessage(t, warning) })}
     </p>
   );
 }
 
 export default function CrsPanel() {
+  const { t } = useT();
   const dataset = useSurvemStore((s) => selectActiveDataset(s));
   const selectedPointId = useSurvemStore((s) => s.selectedPointId);
   const crsTarget = useSurvemStore((s) => s.crsTarget);
@@ -105,14 +127,16 @@ export default function CrsPanel() {
         dataset.version > crsReadout.context.datasetVersion));
 
   return (
-    <section aria-label="CRS conversion">
-      <h2 className="text-xl font-semibold">CRS conversion</h2>
+    <section aria-label={t("crs.title")}>
+      <h2 className="text-xl font-semibold">{t("crs.title")}</h2>
       <p className="mt-1 text-sm text-neutral-400">
-        Dataset CRS:{" "}
-        {datasetCrs === null
-          ? "not declared — coordinates cannot be converted until the dataset CRS is declared"
-          : `${crsLabel(datasetCrs)}`}{" "}
-        • parameters {CRS_PARAMETER_SET_VERSION}
+        {t("crs.datasetLine", {
+          crs:
+            datasetCrs === null
+              ? t("crs.notDeclaredNote")
+              : crsLabel(datasetCrs),
+          version: CRS_PARAMETER_SET_VERSION,
+        })}
       </p>
       {touchesEgypt && (
         <WarningLine warning={EGYPT_1907_UNVALIDATED_WARNING} />
@@ -120,7 +144,7 @@ export default function CrsPanel() {
 
       <div className="mt-4">
         <label htmlFor="crs-target" className="block text-sm text-neutral-300">
-          Convert to CRS
+          {t("crs.convertTo")}
         </label>
         <select
           id="crs-target"
@@ -143,50 +167,69 @@ export default function CrsPanel() {
         disabled={crsWorking || datasetCrs === null}
         onClick={() => void convertSelectedPointAction()}
       >
-        Convert selected point
+        {t("crs.convertSelected")}
       </button>
       {selectedPointId === null && (
         <p className="mt-1 text-xs text-neutral-500">
-          Select a point in the table or map first.
+          {t("crs.selectFirst")}
         </p>
       )}
       {crsWorking && (
         <p role="status" className="mt-2 text-sm text-neutral-300">
-          Converting…
+          {t("crs.converting")}
         </p>
       )}
       {crsError !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {crsError}
+          {localizeMessage(t, crsError)}
         </p>
       )}
 
       {crsReadout !== null && (
         <div className="mt-4 rounded border border-neutral-800 p-3 text-sm">
           <p className="font-medium">
-            Point {crsReadout.code} — converted readout
-            {readoutStale ? " (stale)" : ""}
+            {t(
+              readoutStale ? "crs.readoutTitleStale" : "crs.readoutTitle",
+              { code: crsReadout.code },
+            )}
           </p>
           {readoutStale && (
             <p role="note" className="mt-1 text-amber-300">
-              Stale readout — the point, selection, or dataset
-              changed since this conversion; convert again for
-              current values.
+              {t("crs.staleNote")}
             </p>
           )}
           <p className="mt-1 text-neutral-400">
-            Original ({crsReadout.context.sourceCrs}):{" "}
-            {axisLines(crsReadout.original, crsReadout.context.sourceUnits).join(" • ")}
+            {t("crs.original", {
+              crs: crsReadout.context.sourceCrs,
+              values: axisLines(
+                t,
+                crsReadout.original,
+                crsReadout.context.sourceUnits,
+              ).join(" • "),
+            })}
           </p>
           <p className="mt-1 text-neutral-200">
-            Converted ({crsReadout.context.targetCrs}):{" "}
-            {axisLines(crsReadout.converted, crsReadout.context.targetUnits).join(" • ")}
+            {t("crs.converted", {
+              crs: crsReadout.context.targetCrs,
+              values: axisLines(
+                t,
+                crsReadout.converted,
+                crsReadout.context.targetUnits,
+              ).join(" • "),
+            })}
           </p>
           <p className="mt-1 text-neutral-400">
-            Elevation{" "}
-            {crsReadout.elevation === null
-              ? "not recorded"
-              : `${crsReadout.elevation} m (${crsReadout.heightKind}, as recorded — not converted)`}
+            {t("crs.elevationLine", {
+              value:
+                crsReadout.elevation === null
+                  ? t("crs.elevationNotRecorded")
+                  : t("crs.elevationValue", {
+                      value: crsReadout.elevation,
+                      heightKind: t(
+                        HEIGHT_KIND_RAW_KEYS[crsReadout.heightKind],
+                      ),
+                    }),
+            })}
           </p>
           <ContextLine context={crsReadout.context} />
           <WarningLine warning={crsReadout.warning} />
@@ -194,13 +237,13 @@ export default function CrsPanel() {
       )}
 
       <div className="mt-6">
-        <h3 className="font-medium">Manual coordinate conversion</h3>
+        <h3 className="font-medium">{t("crs.manualTitle")}</h3>
         <div className="mt-2">
           <label
             htmlFor="crs-manual-source"
             className="block text-sm text-neutral-300"
           >
-            Manual source CRS
+            {t("crs.manualSource")}
           </label>
           <select
             id="crs-manual-source"
@@ -223,11 +266,12 @@ export default function CrsPanel() {
               htmlFor="crs-manual-first"
               className="block text-sm text-neutral-300"
             >
-              {crsManualSource === "EPSG:4326" ? "Longitude" : "Easting"}
+              {crsManualSource === "EPSG:4326" ? t("crs.longitude") : t("common.easting")}
             </label>
             <input
               id="crs-manual-first"
               type="text"
+              dir="ltr"
               inputMode="decimal"
               className="mt-1 w-40 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
               value={crsManualFirst}
@@ -239,11 +283,12 @@ export default function CrsPanel() {
               htmlFor="crs-manual-second"
               className="block text-sm text-neutral-300"
             >
-              {crsManualSource === "EPSG:4326" ? "Latitude" : "Northing"}
+              {crsManualSource === "EPSG:4326" ? t("crs.latitude") : t("common.northing")}
             </label>
             <input
               id="crs-manual-second"
               type="text"
+              dir="ltr"
               inputMode="decimal"
               className="mt-1 w-40 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
               value={crsManualSecond}
@@ -259,23 +304,29 @@ export default function CrsPanel() {
           disabled={crsWorking}
           onClick={() => convertManualAction()}
         >
-          Convert manual coordinate
+          {t("crs.convertManual")}
         </button>
         {crsManualResult !== null && (
           <div className="mt-4 rounded border border-neutral-800 p-3 text-sm">
             <p className="text-neutral-400">
-              Original ({crsManualResult.context.sourceCrs}):{" "}
-              {axisLines(
-                crsManualResult.original,
-                crsManualResult.context.sourceUnits,
-              ).join(" • ")}
+              {t("crs.original", {
+                crs: crsManualResult.context.sourceCrs,
+                values: axisLines(
+                  t,
+                  crsManualResult.original,
+                  crsManualResult.context.sourceUnits,
+                ).join(" • "),
+              })}
             </p>
             <p className="mt-1 text-neutral-200">
-              Converted ({crsManualResult.context.targetCrs}):{" "}
-              {axisLines(
-                crsManualResult.converted,
-                crsManualResult.context.targetUnits,
-              ).join(" • ")}
+              {t("crs.converted", {
+                crs: crsManualResult.context.targetCrs,
+                values: axisLines(
+                  t,
+                  crsManualResult.converted,
+                  crsManualResult.context.targetUnits,
+                ).join(" • "),
+              })}
             </p>
             <ContextLine context={crsManualResult.context} />
             <WarningLine warning={crsManualResult.warning} />

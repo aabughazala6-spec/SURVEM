@@ -23,7 +23,15 @@
 
 "use client";
 
+import {
+  HEIGHT_KIND_RAW_KEYS,
+  POINT_ORIGIN_KEYS,
+  POINT_STATUS_KEYS,
+} from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
+import { localizeMessage } from "../lib/i18n/errors";
 import { useSurvemStore } from "../lib/store";
+import { Ltr } from "./Iso";
 import type { SurveyPoint } from "../lib/types";
 import { POINTS_PAGE_SIZE } from "../lib/points-store";
 
@@ -71,16 +79,17 @@ export default function PointsTable({
   const setShowArchivedPoints = useSurvemStore((s) =>
     s.setShowArchivedPoints,
   );
+  const { t } = useT();
   const archivePoint = useSurvemStore((s) => s.archivePoint);
   const unarchivePoint = useSurvemStore((s) => s.unarchivePoint);
 
   return (
     <section
-      aria-label="Points"
+      aria-label={t("points.title")}
       className="rounded border border-neutral-800 bg-neutral-900 p-4"
     >
       <div className="flex items-baseline justify-between gap-4">
-        <h2 className="text-lg font-semibold">Points</h2>
+        <h2 className="text-lg font-semibold">{t("points.title")}</h2>
         <label className="flex items-center gap-2 text-sm text-neutral-300">
           <input
             type="checkbox"
@@ -89,33 +98,32 @@ export default function PointsTable({
               void setShowArchivedPoints(event.target.checked);
             }}
           />
-          Show archived
+          {t("points.showArchived")}
         </label>
       </div>
       {disabled && (
         <p className="mt-2 text-sm text-neutral-400">
-          This project or dataset is archived — point changes are frozen
-          until it is unarchived.
+          {t("common.pointsFrozenNote")}
         </p>
       )}
       {points.length === 0 ? (
         <p className="mt-3 text-sm text-neutral-400">
-          {loading ? "Loading points…" : "No points yet in this dataset."}
+          {loading ? t("points.loading") : t("points.empty")}
         </p>
       ) : (
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full text-left text-sm">
+          <table className="w-full text-start text-sm">
             <thead>
               <tr className="text-neutral-400">
-                <th className="px-2 py-1">Code</th>
-                <th className="px-2 py-1">Easting</th>
-                <th className="px-2 py-1">Northing</th>
-                <th className="px-2 py-1">Elevation (m)</th>
-                <th className="px-2 py-1">Height kind</th>
-                <th className="px-2 py-1">Accuracy</th>
-                <th className="px-2 py-1">Origin</th>
-                <th className="px-2 py-1">Status</th>
-                <th className="px-2 py-1">Actions</th>
+                <th className="px-2 py-1">{t("common.code")}</th>
+                <th className="px-2 py-1">{t("common.easting")}</th>
+                <th className="px-2 py-1">{t("common.northing")}</th>
+                <th className="px-2 py-1">{t("common.elevationM")}</th>
+                <th className="px-2 py-1">{t("common.heightKind")}</th>
+                <th className="px-2 py-1">{t("common.accuracy")}</th>
+                <th className="px-2 py-1">{t("common.origin")}</th>
+                <th className="px-2 py-1">{t("common.status")}</th>
+                <th className="px-2 py-1">{t("common.actions")}</th>
               </tr>
             </thead>
             <tbody>
@@ -128,67 +136,81 @@ export default function PointsTable({
                     className={selected ? "bg-neutral-800" : undefined}
                   >
                     <td className="px-2 py-1 font-medium">
-                      {point.code}
+                      <Ltr>{point.code}</Ltr>
                       {selected && (
-                        <span className="ml-2 rounded bg-sky-700 px-1.5 py-0.5 text-xs">
-                          Selected
+                        <span className="ms-2 rounded bg-sky-700 px-1.5 py-0.5 text-xs">
+                          {t("points.selected")}
                         </span>
                       )}
                     </td>
-                    <td className="px-2 py-1">{point.easting}</td>
-                    <td className="px-2 py-1">{point.northing}</td>
                     <td className="px-2 py-1">
-                      {point.elevation === null ? "—" : point.elevation}
+                      <Ltr>{point.easting}</Ltr>
                     </td>
-                    <td className="px-2 py-1">{point.heightKind}</td>
-                    <td className="px-2 py-1">{accuracyLabel(point)}</td>
-                    <td className="px-2 py-1">{point.origin}</td>
-                    <td className="px-2 py-1">{point.status}</td>
+                    <td className="px-2 py-1">
+                      <Ltr>{point.northing}</Ltr>
+                    </td>
+                    <td className="px-2 py-1">
+                      <Ltr>
+                        {point.elevation === null ? "—" : point.elevation}
+                      </Ltr>
+                    </td>
+                    <td className="px-2 py-1">
+                      {t(HEIGHT_KIND_RAW_KEYS[point.heightKind])}
+                    </td>
+                    <td className="px-2 py-1">
+                      <Ltr>{accuracyLabel(point)}</Ltr>
+                    </td>
+                    <td className="px-2 py-1">
+                      {t(POINT_ORIGIN_KEYS[point.origin])}
+                    </td>
+                    <td className="px-2 py-1">
+                      {t(POINT_STATUS_KEYS[point.status])}
+                    </td>
                     <td className="px-2 py-1">
                       <span className="flex flex-wrap gap-2">
                         <button
                           type="button"
-                          aria-label={`Select point ${point.code}`}
+                          aria-label={t("points.selectAria", { code: point.code })}
                           disabled={disabled || archived || loading}
                           onClick={() => {
                             void selectPoint(point.id);
                           }}
                           className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
                         >
-                          Select
+                          {t("points.select")}
                         </button>
                         <button
                           type="button"
-                          aria-label={`Edit point ${point.code}`}
+                          aria-label={t("points.editAria", { code: point.code })}
                           disabled={disabled || archived || loading}
                           onClick={() => onEdit(point)}
                           className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
                         >
-                          Edit
+                          {t("common.edit")}
                         </button>
                         {archived ? (
                           <button
                             type="button"
-                            aria-label={`Unarchive point ${point.code}`}
+                            aria-label={t("points.unarchiveAria", { code: point.code })}
                             disabled={disabled || loading}
                             onClick={() => {
                               void unarchivePoint(point.id);
                             }}
                             className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
                           >
-                            Unarchive
+                            {t("common.unarchive")}
                           </button>
                         ) : (
                           <button
                             type="button"
-                            aria-label={`Archive point ${point.code}`}
+                            aria-label={t("points.archiveAria", { code: point.code })}
                             disabled={disabled || loading}
                             onClick={() => {
                               void archivePoint(point.id);
                             }}
                             className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
                           >
-                            Archive
+                            {t("common.archive")}
                           </button>
                         )}
                       </span>
@@ -209,10 +231,13 @@ export default function PointsTable({
           }}
           className="rounded border border-neutral-700 px-3 py-1.5 disabled:opacity-50"
         >
-          Previous
+          {t("points.previous")}
         </button>
         <span className="text-neutral-400">
-          Page {pointsPage + 1} — {POINTS_PAGE_SIZE} per page
+          {t("points.page", {
+            page: pointsPage + 1,
+            size: POINTS_PAGE_SIZE,
+          })}
         </span>
         <button
           type="button"
@@ -222,12 +247,12 @@ export default function PointsTable({
           }}
           className="rounded border border-neutral-700 px-3 py-1.5 disabled:opacity-50"
         >
-          Next
+          {t("points.next")}
         </button>
       </div>
       {error !== null && (
         <p role="alert" className="mt-3 text-sm text-red-400">
-          {error}
+          {localizeMessage(t, error)}
         </p>
       )}
     </section>

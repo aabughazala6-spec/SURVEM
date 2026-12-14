@@ -11,6 +11,7 @@
 
 "use client";
 
+import { useT } from "../lib/i18n/provider";
 import type { TraverseLegDraft } from "../lib/traverse-request";
 
 export default function TraverseLegForm({
@@ -40,19 +41,21 @@ export default function TraverseLegForm({
   onBlurRawReading: () => void;
   onRemove: () => void;
 }) {
+  const { t } = useT();
   return (
     <div className="mt-3 rounded border border-neutral-800 p-3">
       <p className="text-sm font-medium text-neutral-300">
-        Leg {index + 1}
+        {t("trav.legN", { n: index + 1 })}
       </p>
       <label
         htmlFor={`traverse-leg-${index}-from`}
         className="mb-1 mt-2 block text-sm font-medium text-neutral-300"
       >
-        Leg {index + 1} from point
+        {t("trav.legFrom", { n: index + 1 })}
       </label>
       <input
         id={`traverse-leg-${index}-from`}
+        dir="ltr"
         className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
         list="traverse-point-codes"
         value={leg.fromCode}
@@ -63,10 +66,11 @@ export default function TraverseLegForm({
         htmlFor={`traverse-leg-${index}-to`}
         className="mb-1 mt-2 block text-sm font-medium text-neutral-300"
       >
-        Leg {index + 1} to point
+        {t("trav.legTo", { n: index + 1 })}
       </label>
       <input
         id={`traverse-leg-${index}-to`}
+        dir="ltr"
         className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
         list="traverse-point-codes"
         value={leg.toCode}
@@ -77,10 +81,12 @@ export default function TraverseLegForm({
         htmlFor={`traverse-leg-${index}-angle`}
         className="mb-1 mt-2 block text-sm font-medium text-neutral-300"
       >
-        Leg {index + 1} interior angle (°)
+        {t("trav.legAngle", { n: index + 1 })}
       </label>
       <input
         id={`traverse-leg-${index}-angle`}
+        inputMode="decimal"
+        dir="ltr"
         className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
         value={leg.angleDeg}
         disabled={disabled}
@@ -90,10 +96,12 @@ export default function TraverseLegForm({
         htmlFor={`traverse-leg-${index}-distance`}
         className="mb-1 mt-2 block text-sm font-medium text-neutral-300"
       >
-        Leg {index + 1} horizontal distance (m)
+        {t("trav.legDistance", { n: index + 1 })}
       </label>
       <input
         id={`traverse-leg-${index}-distance`}
+        inputMode="decimal"
+        dir="ltr"
         className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
         value={leg.horizontalDistance}
         disabled={disabled}
@@ -105,10 +113,11 @@ export default function TraverseLegForm({
         htmlFor={`traverse-leg-${index}-observation`}
         className="mb-1 mt-2 block text-sm font-medium text-neutral-300"
       >
-        Leg {index + 1} observation (optional)
+        {t("trav.legObservation", { n: index + 1 })}
       </label>
       <input
         id={`traverse-leg-${index}-observation`}
+        dir="ltr"
         className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
         list="traverse-observation-ids"
         value={leg.observationId}
@@ -119,10 +128,12 @@ export default function TraverseLegForm({
         htmlFor={`traverse-leg-${index}-raw-reading`}
         className="mb-1 mt-2 block text-sm font-medium text-neutral-300"
       >
-        Leg {index + 1} raw circle reading (°) — optional
+        {t("trav.legRawReading", { n: index + 1 })}
       </label>
       <input
         id={`traverse-leg-${index}-raw-reading`}
+        inputMode="decimal"
+        dir="ltr"
         className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
         value={leg.rawReading}
         disabled={disabled}
@@ -136,7 +147,7 @@ export default function TraverseLegForm({
           disabled={disabled}
           onClick={onRemove}
         >
-          Remove leg {index + 1}
+          {t("trav.removeLeg", { n: index + 1 })}
         </button>
       )}
     </div>

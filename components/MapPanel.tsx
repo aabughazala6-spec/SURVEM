@@ -41,6 +41,8 @@ import type {
   MapViewState,
   ScreenPoint,
 } from "../lib/map-types";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import { selectActiveDataset, useSurvemStore } from "../lib/store";
 import MapCanvas from "./MapCanvas";
 import MapContextBar from "./MapContextBar";
@@ -58,6 +60,7 @@ const DEFAULT_MAP_SIZE: MapPanelSize = {
 };
 
 export default function MapPanel() {
+  const { t } = useT();
   const activeProjectId = useSurvemStore((s) => s.activeProjectId);
   const activeDatasetId = useSurvemStore((s) => s.activeDatasetId);
   const actingUserId = useSurvemStore((s) => s.actingUserId);
@@ -269,27 +272,26 @@ export default function MapPanel() {
   const counts = scene?.counts ?? null;
 
   return (
-    <section aria-label="Map">
-      <h2 className="text-xl font-semibold">Map</h2>
+    <section aria-label={t("map.title")}>
+      <h2 className="text-xl font-semibold">{t("map.title")}</h2>
       <p className="mt-1 text-sm text-neutral-400">
-        Points plotted in their stored coordinates — no basemap, no
-        CRS conversion.
+        {t("map.intro")}
       </p>
 
       {mapLoading && (
         <p role="status" className="mt-2 text-sm text-neutral-300">
-          Loading map snapshot…
+          {t("map.loadingSnapshot")}
         </p>
       )}
       {mapError !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {mapError}{" "}
+          {localizeMessage(t, mapError)}{" "}
           <button
             type="button"
             className="rounded bg-red-900 px-2 py-0.5 text-xs text-white"
             onClick={() => void loadMapSnapshotAction()}
           >
-            Retry loading map snapshot
+            {t("map.retrySnapshot")}
           </button>
         </p>
       )}
@@ -305,24 +307,26 @@ export default function MapPanel() {
       )}
       {sceneResult.error !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          Map cannot be drawn: {sceneResult.error}. Search, layers
-          and fit remain available.
+          {t("map.cannotDraw", {
+            error: localizeMessage(t, sceneResult.error),
+          })}
         </p>
       )}
 
       {mapStale !== null && (
         <p role="status" className="mt-2 text-sm text-amber-300">
-          The data changed since this snapshot (dataset v
-          {mapStale.snapshotVersion} → v{mapStale.currentVersion},{" "}
-          {mapStale.snapshotPointCount} → {mapStale.currentPointCount}{" "}
-          points). The drawing still shows the snapshot. A version
-          move can also come from observations, not only points.{" "}
+          {t("map.stale", {
+            snapshotVersion: mapStale.snapshotVersion,
+            currentVersion: mapStale.currentVersion,
+            snapshotCount: mapStale.snapshotPointCount,
+            currentCount: mapStale.currentPointCount,
+          })}{" "}
           <button
             type="button"
             className="rounded bg-amber-700 px-2 py-0.5 text-xs text-white"
             onClick={() => void loadMapSnapshotAction()}
           >
-            Reload map snapshot
+            {t("map.reloadSnapshot")}
           </button>
         </p>
       )}
@@ -336,9 +340,10 @@ export default function MapPanel() {
       >
         <label className="text-sm">
           <span className="mb-1 block text-neutral-400">
-            Search map by point code
+            {t("map.searchLabel")}
           </span>
           <input
+            dir="ltr"
             className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
@@ -349,12 +354,12 @@ export default function MapPanel() {
           className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
           disabled={!mapLoaded}
         >
-          Jump to point
+          {t("map.jumpToPoint")}
         </button>
       </form>
       {mapSearchMessage !== null && (
         <p role="status" className="mt-1 text-sm text-amber-300">
-          {mapSearchMessage}
+          {localizeMessage(t, mapSearchMessage)}
         </p>
       )}
 
@@ -367,7 +372,7 @@ export default function MapPanel() {
               setMapLayers({ showArchived: event.target.checked })
             }
           />
-          Show archived points on map
+          {t("map.showArchived")}
         </label>
         <label className="flex items-center gap-1">
           <input
@@ -377,7 +382,7 @@ export default function MapPanel() {
               setMapLayers({ showLabels: event.target.checked })
             }
           />
-          Show point labels on map
+          {t("map.showLabels")}
         </label>
         <label className="flex items-center gap-1">
           <input
@@ -387,7 +392,7 @@ export default function MapPanel() {
               setMapLayers({ showGrid: event.target.checked })
             }
           />
-          Show coordinate grid on map
+          {t("map.showGrid")}
         </label>
         <button
           type="button"
@@ -395,7 +400,7 @@ export default function MapPanel() {
           disabled={mapSnapshot === null}
           onClick={() => fitMapView(size)}
         >
-          Fit map to extent
+          {t("map.fit")}
         </button>
         <button
           type="button"
@@ -403,7 +408,7 @@ export default function MapPanel() {
           disabled={mapView === null}
           onClick={() => zoomBy(1.25)}
         >
-          Zoom map in
+          {t("map.zoomIn")}
         </button>
         <button
           type="button"
@@ -411,7 +416,7 @@ export default function MapPanel() {
           disabled={mapView === null}
           onClick={() => zoomBy(0.8)}
         >
-          Zoom map out
+          {t("map.zoomOut")}
         </button>
       </div>
 
@@ -422,11 +427,23 @@ export default function MapPanel() {
             view={mapView}
             size={size}
             limits={limits}
-            ariaLabel={`Map of ${counts?.inFrameActive ?? 0} active points in view (${counts?.displayedActive ?? 0} in layer)${
-              mapLayers.showArchived
-                ? ` and ${counts?.inFrameArchived ?? 0} archived points in view (${counts?.displayedArchived ?? 0} in layer)`
-                : ""
-            } in stored coordinates. Drag to pan, scroll or pinch to zoom, click a point to inspect it. Keyboard: arrow keys pan, plus and minus zoom, F fits, Escape clears the selection.`}
+            ariaLabel={t("map.ariaLabel", {
+              inFrameActive: counts?.inFrameActive ?? 0,
+              displayedActive: counts?.displayedActive ?? 0,
+              archived: mapLayers.showArchived
+                ? t("map.ariaArchived", {
+                    inFrameArchived: counts?.inFrameArchived ?? 0,
+                    displayedArchived: counts?.displayedArchived ?? 0,
+                  })
+                : "",
+            })}
+            announcements={{
+              centre: (coords) => t("map.announceCentre", { coords }),
+              fitted: t("map.announceFitted"),
+              cleared: t("map.announceCleared"),
+              roleDescription: t("map.roleDescription"),
+              contextUnavailable: t("map.contextUnavailable"),
+            }}
             units={scene.assessment.units}
             onViewChange={setMapView}
             onPick={onPick}
@@ -440,20 +457,26 @@ export default function MapPanel() {
         ) : (
           <p className="text-sm text-neutral-400">
             {sceneResult.error !== null
-              ? "Map drawing unavailable — see the error above."
+              ? t("map.drawingUnavailable")
               : size.width === 0
-                ? "Map panel has no width — drawing resumes when it is visible."
+                ? t("map.noWidth")
                 : mapLoaded
-                  ? "Preparing map view…"
-                  : "Map snapshot not loaded yet."}
+                  ? t("map.preparing")
+                  : t("map.notLoaded")}
           </p>
         )}
       </div>
 
       <p className="mt-1 text-sm text-neutral-400" aria-live="off">
         {cursor !== null && assessment !== null
-          ? `Cursor: ${formatCoordinateReadout(cursor.easting, cursor.northing, assessment.units)}`
-          : "Cursor: —"}
+          ? t("map.cursor", {
+              readout: formatCoordinateReadout(
+                cursor.easting,
+                cursor.northing,
+                assessment.units,
+              ),
+            })
+          : t("map.cursorNone")}
       </p>
 
       {mapInspectorPoint !== null && (

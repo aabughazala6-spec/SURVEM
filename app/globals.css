@@ -1,3 +1,15 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/*
+ * System font stack with Arabic coverage (PS-11 D-133): no webfont
+ * download, each platform renders Arabic in its native UI font
+ * (Segoe UI / Tahoma on Windows, system Arabic on Apple/Android,
+ * Noto Sans Arabic on Linux).
+ */
+body {
+  font-family:
+    system-ui, -apple-system, "Segoe UI", Tahoma, "Noto Sans Arabic",
+    "Helvetica Neue", Arial, sans-serif;
+}

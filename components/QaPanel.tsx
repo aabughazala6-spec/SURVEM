@@ -24,6 +24,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import { canWriteQa } from "../lib/qa-store";
 import { selectActiveDataset, useSurvemStore } from "../lib/store";
 import QaIssuesList from "./QaIssuesList";
@@ -37,6 +39,7 @@ export default function QaPanel({
   /** F-03/F-08: saving/resolving frozen while project/dataset archived. */
   disabled?: boolean;
 }) {
+  const { t } = useT();
   const activeProjectId = useSurvemStore((s) => s.activeProjectId);
   const activeDatasetId = useSurvemStore((s) => s.activeDatasetId);
   const actingUserId = useSurvemStore((s) => s.actingUserId);
@@ -108,37 +111,36 @@ export default function QaPanel({
   const currentDatasetVersion = dataset?.version ?? null;
 
   return (
-    <section aria-label="QA/QC">
-      <h2 className="text-xl font-semibold">QA/QC</h2>
+    <section aria-label={t("qa.title")}>
+      <h2 className="text-xl font-semibold">{t("qa.title")}</h2>
 
       {!qaRoleLoaded && (
         <p className="mt-2 text-sm text-neutral-400">
-          Loading QA/QC access…
+          {t("qa.loadingAccess")}
         </p>
       )}
 
       {qaRoleLoaded && qaRole === null && (
         <p className="mt-2 text-sm text-neutral-400">
-          You are not a member of this project.
+          {t("import.notMember")}
         </p>
       )}
 
       {qaRoleLoaded && qaRole === "field" && (
         <p className="mt-2 text-sm text-neutral-400">
-          You can evaluate QA/QC and read saved runs. Saving a run or
-          resolving an issue requires Admin or Engineer.
+          {t("qa.fieldNote")}
         </p>
       )}
 
       {qaError !== null && (
         <p role="alert" className="mt-2 text-sm text-red-400">
-          {qaError}
+          {localizeMessage(t, qaError)}
         </p>
       )}
 
       {qaWorking && (
         <p role="status" className="mt-2 text-sm text-neutral-300">
-          Working on QA/QC…
+          {t("qa.working")}
         </p>
       )}
 
@@ -156,7 +158,7 @@ export default function QaPanel({
         disabled={qaWorking}
         onClick={() => void evaluateQa()}
       >
-        Evaluate QA/QC
+        {t("qa.evaluate")}
       </button>
 
       {qaResult !== null && (

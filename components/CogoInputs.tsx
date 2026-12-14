@@ -16,10 +16,8 @@
 
 import type { CogoFunction, CogoPoint } from "../lib/cogo-types";
 import type { CogoInputField, CogoInputs } from "../lib/cogo-request";
+import { useT } from "../lib/i18n/provider";
 
-/** Azimuth hint shown under every azimuth field (§4.3, D-26). */
-const AZIMUTH_HINT =
-  "Decimal degrees (e.g. 45.1234) or DMS like 45°07'24.2\" — clockwise from grid north, 0–360°.";
 
 function PointCodeField({
   id,
@@ -45,6 +43,7 @@ function PointCodeField({
       <input
         id={id}
         type="text"
+        dir="ltr"
         list="cogo-point-codes"
         value={value}
         disabled={disabled}
@@ -70,14 +69,17 @@ function TransientFromField({
   disabled: boolean;
   onClear: () => void;
 }) {
+  const { t } = useT();
   return (
     <div>
       <p className="mb-1 block text-sm font-medium text-neutral-300">
-        From point — transient coordinate (§4.2)
+        {t("cogo.transientFrom")}
       </p>
       <p className="text-sm">
-        E {point.easting.toFixed(3)}, N {point.northing.toFixed(3)} m —
-        computed, not saved as a point
+        {t("cogo.transientValue", {
+          easting: point.easting.toFixed(3),
+          northing: point.northing.toFixed(3),
+        })}
       </p>
       <button
         type="button"
@@ -85,7 +87,7 @@ function TransientFromField({
         disabled={disabled}
         onClick={onClear}
       >
-        Clear — use a point code instead
+        {t("cogo.clearTransient")}
       </button>
     </div>
   );
@@ -104,6 +106,7 @@ function AzimuthField({
   disabled: boolean;
   onChange: (value: string) => void;
 }) {
+  const { t } = useT();
   return (
     <div>
       <label
@@ -115,13 +118,14 @@ function AzimuthField({
       <input
         id={id}
         type="text"
+        dir="ltr"
         value={value}
         disabled={disabled}
         autoComplete="off"
         onChange={(event) => onChange(event.target.value)}
         className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
       />
-      <p className="mt-1 text-sm text-neutral-400">{AZIMUTH_HINT}</p>
+      <p className="mt-1 text-sm text-neutral-400">{t("cogo.azimuthHint")}</p>
     </div>
   );
 }
@@ -152,6 +156,7 @@ function NumberField({
       <input
         id={id}
         type="text"
+        dir="ltr"
         inputMode="decimal"
         value={value}
         disabled={disabled}
@@ -190,6 +195,7 @@ export default function CogoInputs({
   onAddVertex: () => void;
   onRemoveVertex: (index: number) => void;
 }) {
+  const { t } = useT();
   // The From slot is either a point code or a transient coordinate
   // (§4.2) — never both. Polygon has no From slot, so the transient
   // never renders there.
@@ -203,7 +209,7 @@ export default function CogoInputs({
     ) : (
       <PointCodeField
         id="cogo-from"
-        label="From point"
+        label={t("cogo.fromPoint")}
         value={inputs.from}
         disabled={disabled}
         onChange={(value) => onInput("from", value)}
@@ -229,7 +235,7 @@ export default function CogoInputs({
         <>
           <PointCodeField
             id="cogo-at"
-            label="Vertex point"
+            label={t("cogo.vertexPoint")}
             value={inputs.at}
             disabled={disabled}
             onChange={(value) => onInput("at", value)}
@@ -241,7 +247,7 @@ export default function CogoInputs({
       {(fn === "inverse" || fn === "angle") && (
         <PointCodeField
           id="cogo-to"
-          label="To point"
+          label={t("cogo.toPoint")}
           value={inputs.to}
           disabled={disabled}
           onChange={(value) => onInput("to", value)}
@@ -252,18 +258,18 @@ export default function CogoInputs({
         <>
           <AzimuthField
             id="cogo-azimuth"
-            label="Azimuth (°)"
+            label={t("cogo.azimuthDeg")}
             value={inputs.azimuth}
             disabled={disabled}
             onChange={(value) => onInput("azimuth", value)}
           />
           <NumberField
             id="cogo-distance"
-            label="Distance (m)"
+            label={t("cogo.distanceM")}
             hint={
               fn === "offset"
-                ? "Signed metres: positive is right of the azimuth, negative is left (D-25). Zero is rejected."
-                : "Horizontal metres. Zero or negative is rejected."
+                ? t("cogo.offsetHint")
+                : t("cogo.distanceHint")
             }
             value={inputs.distance}
             disabled={disabled}
@@ -276,21 +282,21 @@ export default function CogoInputs({
         <>
           <AzimuthField
             id="cogo-azimuth1"
-            label="Azimuth 1 (°)"
+            label={t("cogo.azimuth1Deg")}
             value={inputs.azimuth1}
             disabled={disabled}
             onChange={(value) => onInput("azimuth1", value)}
           />
           <PointCodeField
             id="cogo-to"
-            label="To point"
+            label={t("cogo.toPoint")}
             value={inputs.to}
             disabled={disabled}
             onChange={(value) => onInput("to", value)}
           />
           <AzimuthField
             id="cogo-azimuth2"
-            label="Azimuth 2 (°)"
+            label={t("cogo.azimuth2Deg")}
             value={inputs.azimuth2}
             disabled={disabled}
             onChange={(value) => onInput("azimuth2", value)}
@@ -302,23 +308,23 @@ export default function CogoInputs({
         <>
           <NumberField
             id="cogo-radius1"
-            label="Radius 1 (m)"
-            hint="Radius of the circle around the From point. Zero or negative is rejected."
+            label={t("cogo.radius1M")}
+            hint={t("cogo.radius1Hint")}
             value={inputs.radius1}
             disabled={disabled}
             onChange={(value) => onInput("radius1", value)}
           />
           <PointCodeField
             id="cogo-to"
-            label="To point"
+            label={t("cogo.toPoint")}
             value={inputs.to}
             disabled={disabled}
             onChange={(value) => onInput("to", value)}
           />
           <NumberField
             id="cogo-radius2"
-            label="Radius 2 (m)"
-            hint="Radius of the circle around the To point. Zero or negative is rejected."
+            label={t("cogo.radius2M")}
+            hint={t("cogo.radius2Hint")}
             value={inputs.radius2}
             disabled={disabled}
             onChange={(value) => onInput("radius2", value)}
@@ -329,17 +335,14 @@ export default function CogoInputs({
       {fn === "polygon" && (
         <>
           <p className="text-sm text-neutral-400">
-            Polygon vertices in order (at least 3 distinct points). The
-            ring closes automatically; area is always positive and the
-            centroid is the same for clockwise and counter-clockwise
-            order (D-34).
+            {t("cogo.polygonNote")}
           </p>
           {inputs.vertices.map((code, index) => (
             <div key={index} className="flex items-end gap-2">
               <div className="flex-1">
                 <PointCodeField
                   id={`cogo-vertex-${index}`}
-                  label={`Vertex ${index + 1}`}
+                  label={t("cogo.vertexN", { n: index + 1 })}
                   value={code}
                   disabled={disabled}
                   onChange={(value) => onVertex(index, value)}
@@ -351,9 +354,9 @@ export default function CogoInputs({
                   className="rounded border border-neutral-600 px-2 py-1 text-sm disabled:opacity-50"
                   disabled={disabled}
                   onClick={() => onRemoveVertex(index)}
-                  aria-label={`Remove vertex ${index + 1}`}
+                  aria-label={t("cogo.removeVertex", { n: index + 1 })}
                 >
-                  Remove
+                  {t("cogo.remove")}
                 </button>
               )}
             </div>
@@ -364,7 +367,7 @@ export default function CogoInputs({
             disabled={disabled}
             onClick={onAddVertex}
           >
-            Add vertex
+            {t("cogo.addVertex")}
           </button>
         </>
       )}

@@ -1,0 +1,23 @@
+/**
+ * Arabic message dictionary — SURVEM-PS-11 (D-124, D-129, D-134).
+ *
+ * Aggregates the per-surface Arabic dictionaries; typed as
+ * `Messages` (the English reference key set), so a missing or
+ * extra key fails `tsc` (FR-04). Glossary and digit rules live in
+ * ./ar-core.ts.
+ */
+
+import { arCore } from "./ar-core";
+import { arPanelsA } from "./ar-panels-a";
+import { arPanelsB } from "./ar-panels-b";
+import { arErrors } from "./ar-errors";
+import { arErrorsB } from "./ar-errors-b";
+import type { Messages } from "./en";
+
+export const ar: Messages = {
+  ...arCore,
+  ...arPanelsA,
+  ...arPanelsB,
+  ...arErrors,
+  ...arErrorsB,
+};

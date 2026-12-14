@@ -18,9 +18,12 @@ import { CRS_CATALOG, crsLabel } from "../lib/crs";
 import { exportFormatBlockReason } from "../lib/export-request";
 import type { ExportFormInputs } from "../lib/export-request";
 import {
-  EXPORT_FORMAT_LABELS,
-  EXPORT_KIND_LABELS,
-} from "../lib/export-result";
+  EXPORT_FORMAT_KEYS,
+  EXPORT_KIND_KEYS,
+} from "../lib/i18n/enum-keys";
+import { localizeMessage } from "../lib/i18n/errors";
+import { isolateUser } from "../lib/i18n";
+import { useT } from "../lib/i18n/provider";
 import type { ExportSourceRunOption } from "../lib/export-state";
 import {
   EXPORT_FORMATS,
@@ -71,6 +74,7 @@ export default function ExportForm({
   onLabelHeight: (value: string) => void;
   onTargetCrs: (targetCrs: string) => void;
 }) {
+  const { t, locale } = useT();
   const sourceRuns =
     inputs.kind === "traverse-runs" ? traverseRuns : qaRuns;
   const blocked = EXPORT_FORMATS.map((format) => ({
@@ -85,7 +89,7 @@ export default function ExportForm({
           htmlFor="export-kind"
           className="block text-sm text-neutral-300"
         >
-          Export content
+          {t("export.content")}
         </label>
         <select
           id="export-kind"
@@ -98,7 +102,7 @@ export default function ExportForm({
         >
           {EXPORT_KINDS.map((kind) => (
             <option key={kind} value={kind}>
-              {EXPORT_KIND_LABELS[kind]}
+              {t(EXPORT_KIND_KEYS[kind])}
             </option>
           ))}
         </select>
@@ -109,7 +113,7 @@ export default function ExportForm({
           htmlFor="export-format"
           className="block text-sm text-neutral-300"
         >
-          Export format
+          {t("export.format")}
         </label>
         <select
           id="export-format"
@@ -133,7 +137,7 @@ export default function ExportForm({
                 ) !== null
               }
             >
-              {EXPORT_FORMAT_LABELS[format]}
+              {t(EXPORT_FORMAT_KEYS[format])}
             </option>
           ))}
         </select>
@@ -142,8 +146,10 @@ export default function ExportForm({
             key={entry.format}
             className="mt-1 text-xs text-neutral-500"
           >
-            {EXPORT_FORMAT_LABELS[entry.format]} unavailable:{" "}
-            {entry.reason}
+            {t("export.unavailable", {
+              format: t(EXPORT_FORMAT_KEYS[entry.format]),
+              reason: localizeMessage(t, entry.reason ?? ""),
+            })}
           </p>
         ))}
       </div>
@@ -154,7 +160,7 @@ export default function ExportForm({
             htmlFor="export-target-crs"
             className="block text-sm text-neutral-300"
           >
-            Export target CRS
+            {t("export.targetCrs")}
           </label>
           <select
             id="export-target-crs"
@@ -164,19 +170,21 @@ export default function ExportForm({
             onChange={(event) => onTargetCrs(event.target.value)}
           >
             <option value="">
-              Dataset CRS{crs === null ? " (not declared)" : ` (${crs.id})`} — no
-              conversion
+              {t("export.datasetCrsNoConversion", {
+                suffix:
+                  crs === null
+                    ? t("export.datasetCrsNotDeclaredSuffix")
+                    : ` (${crs.id})`,
+              })}
             </option>
             {CRS_CATALOG.map((descriptor) => (
               <option key={descriptor.id} value={descriptor.id}>
-                Convert to {crsLabel(descriptor)}
+                {t("export.convertTo", { crs: crsLabel(descriptor) })}
               </option>
             ))}
           </select>
           <p className="mt-1 text-xs text-neutral-500">
-            Converted export is explicit and recorded with its
-            parameters. Egypt 1907 conversion is blocked until
-            ground-truth validation is approved (D-99).
+            {t("export.convertedNote")}
           </p>
         </div>
       )}
@@ -191,7 +199,7 @@ export default function ExportForm({
               onIncludeArchived(event.target.checked)
             }
           />
-          Include archived records in export
+          {t("export.includeArchived")}
         </label>
       )}
 
@@ -201,7 +209,7 @@ export default function ExportForm({
             htmlFor="export-source-run"
             className="block text-sm text-neutral-300"
           >
-            Export source run
+            {t("export.sourceRun")}
           </label>
           <select
             id="export-source-run"
@@ -210,16 +218,16 @@ export default function ExportForm({
             disabled={disabled}
             onChange={(event) => onRunId(event.target.value)}
           >
-            <option value="">All runs in this dataset</option>
+            <option value="">{t("export.allRuns")}</option>
             {sourceRuns.map((run) => (
               <option key={run.id} value={run.id}>
-                {run.name}
+                {locale === "ar" ? isolateUser(run.name) : run.name}
               </option>
             ))}
           </select>
           {!sourceRunsLoaded && (
             <p className="mt-1 text-xs text-neutral-500">
-              Loading source runs…
+              {t("export.loadingSourceRuns")}
             </p>
           )}
           {sourceRunsHasMore && (
@@ -229,7 +237,7 @@ export default function ExportForm({
               disabled={disabled}
               onClick={onLoadMoreSourceRuns}
             >
-              Show older source runs
+              {t("export.showOlderSourceRuns")}
             </button>
           )}
         </div>
@@ -246,7 +254,7 @@ export default function ExportForm({
                 onIncludeLabels(event.target.checked)
               }
             />
-            Include DXF code labels
+            {t("export.includeDxfLabels")}
           </label>
           {inputs.includeLabels && (
             <div>
@@ -254,11 +262,12 @@ export default function ExportForm({
                 htmlFor="export-label-height"
                 className="block text-sm text-neutral-300"
               >
-                DXF label height (m)
+                {t("export.dxfLabelHeight")}
               </label>
               <input
                 id="export-label-height"
                 type="text"
+                dir="ltr"
                 inputMode="decimal"
                 className="mt-1 w-32 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
                 value={inputs.labelHeightM}

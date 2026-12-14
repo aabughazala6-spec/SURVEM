@@ -13,9 +13,10 @@
 "use client";
 
 import {
-  QA_ISSUE_STATUS_LABELS,
-  QA_SEVERITY_LABELS,
-} from "../lib/qa-result";
+  QA_ISSUE_STATUS_KEYS,
+  QA_SEVERITY_KEYS,
+} from "../lib/i18n/enum-keys";
+import { useT } from "../lib/i18n/provider";
 import type {
   QaSeverityFilter,
   QaStatusFilter,
@@ -73,14 +74,15 @@ export default function QaIssuesList({
   onResolveNote: (note: string) => void;
   onResolve: () => void;
 }) {
+  const { t } = useT();
   return (
     <>
-      <h4 className="mt-4 text-sm font-semibold">Stored issues</h4>
+      <h4 className="mt-4 text-sm font-semibold">{t("qa.storedIssues")}</h4>
       <label
         htmlFor="qa-issue-severity-filter"
         className="mb-1 mt-3 block text-sm font-medium text-neutral-300"
       >
-        Issue severity filter
+        {t("qa.severityFilter")}
       </label>
       <select
         id="qa-issue-severity-filter"
@@ -91,10 +93,10 @@ export default function QaIssuesList({
           onSeverityFilter(event.target.value as QaSeverityFilter)
         }
       >
-        <option value="all">All severities</option>
+        <option value="all">{t("qa.allSeverities")}</option>
         {QA_SEVERITIES.map((severity) => (
           <option key={severity} value={severity}>
-            {QA_SEVERITY_LABELS[severity]}
+            {t(QA_SEVERITY_KEYS[severity])}
           </option>
         ))}
       </select>
@@ -102,7 +104,7 @@ export default function QaIssuesList({
         htmlFor="qa-issue-status-filter"
         className="mb-1 mt-3 block text-sm font-medium text-neutral-300"
       >
-        Issue status filter
+        {t("qa.statusFilter")}
       </label>
       <select
         id="qa-issue-status-filter"
@@ -113,20 +115,20 @@ export default function QaIssuesList({
           onStatusFilter(event.target.value as QaStatusFilter)
         }
       >
-        <option value="all">All statuses</option>
+        <option value="all">{t("qa.allStatuses")}</option>
         {QA_ISSUE_STATUSES.map((status) => (
           <option key={status} value={status}>
-            {QA_ISSUE_STATUS_LABELS[status]}
+            {t(QA_ISSUE_STATUS_KEYS[status])}
           </option>
         ))}
       </select>
 
       {!loaded && (
-        <p className="mt-2 text-sm text-neutral-400">Loading QA issues…</p>
+        <p className="mt-2 text-sm text-neutral-400">{t("qa.loadingIssues")}</p>
       )}
       {loaded && issues.length === 0 && (
         <p className="mt-2 text-sm text-neutral-400">
-          No stored issues match.
+          {t("qa.noIssuesMatch")}
         </p>
       )}
       {issues.length > 0 && (
@@ -151,13 +153,12 @@ export default function QaIssuesList({
                   disabled={working}
                   onClick={() => onOpenResolve(issue)}
                 >
-                  Resolve issue
+                  {t("qa.resolveIssue")}
                 </button>
               )}
               {mayWrite && frozen && (
                 <p className="mt-2 text-sm text-neutral-400">
-                  Resolving is frozen while the project or dataset is
-                  archived.
+                  {t("qa.resolveFrozen")}
                 </p>
               )}
               {resolveIssueId === issue.id && (
@@ -166,7 +167,7 @@ export default function QaIssuesList({
                     htmlFor={`qa-resolve-status-${issue.id}`}
                     className="mb-1 block text-sm font-medium text-neutral-300"
                   >
-                    New issue status
+                    {t("qa.newStatus")}
                   </label>
                   <select
                     id={`qa-resolve-status-${issue.id}`}
@@ -183,7 +184,7 @@ export default function QaIssuesList({
                       (status) => status !== issue.status,
                     ).map((status) => (
                       <option key={status} value={status}>
-                        {QA_ISSUE_STATUS_LABELS[status]}
+                        {t(QA_ISSUE_STATUS_KEYS[status])}
                       </option>
                     ))}
                   </select>
@@ -191,7 +192,7 @@ export default function QaIssuesList({
                     htmlFor={`qa-resolve-note-${issue.id}`}
                     className="mb-1 mt-3 block text-sm font-medium text-neutral-300"
                   >
-                    Resolution note
+                    {t("qa.resolutionNote")}
                   </label>
                   <input
                     id={`qa-resolve-note-${issue.id}`}
@@ -209,7 +210,7 @@ export default function QaIssuesList({
                       disabled={working}
                       onClick={onResolve}
                     >
-                      Confirm resolution
+                      {t("qa.confirmResolution")}
                     </button>
                     <button
                       type="button"
@@ -217,7 +218,7 @@ export default function QaIssuesList({
                       disabled={working}
                       onClick={onCloseResolve}
                     >
-                      Cancel resolution
+                      {t("qa.cancelResolution")}
                     </button>
                   </div>
                 </div>
@@ -233,7 +234,7 @@ export default function QaIssuesList({
           disabled={working}
           onClick={onLoadMore}
         >
-          Show more QA issues
+          {t("qa.showMoreIssues")}
         </button>
       )}
     </>

@@ -17,9 +17,15 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import AdoptionPanel from "../../components/AdoptionPanel";
 import CreateProjectForm from "../../components/CreateProjectForm";
+import { Bidi } from "../../components/Iso";
+import { formatDate } from "../../lib/i18n";
+import { localizeMessage } from "../../lib/i18n/errors";
+import { PROJECT_STATUS_KEYS } from "../../lib/i18n/enum-keys";
+import { useT } from "../../lib/i18n/provider";
 import { useSurvemStore } from "../../lib/store";
 
 export default function ProjectsPage() {
+  const { t, locale } = useT();
   const projects = useSurvemStore((s) => s.projects);
   const loading = useSurvemStore((s) => s.loading);
   const error = useSurvemStore((s) => s.error);
@@ -32,7 +38,7 @@ export default function ProjectsPage() {
 
   return (
     <main className="mx-auto max-w-3xl px-6 py-16">
-      <h1 className="text-2xl font-bold">Projects</h1>
+      <h1 className="text-2xl font-bold">{t("projects.title")}</h1>
 
       <AdoptionPanel />
 
@@ -44,16 +50,14 @@ export default function ProjectsPage() {
 
       {error !== null && (
         <p role="alert" className="mt-6 text-sm text-red-400">
-          {error}
+          {localizeMessage(t, error)}
         </p>
       )}
 
       {loading && projects.length === 0 ? (
-        <p className="mt-6 text-neutral-400">Loading projects…</p>
+        <p className="mt-6 text-neutral-400">{t("projects.loading")}</p>
       ) : projects.length === 0 ? (
-        <p className="mt-6 text-neutral-400">
-          No projects yet — create the first one above.
-        </p>
+        <p className="mt-6 text-neutral-400">{t("projects.empty")}</p>
       ) : (
         <ul className="mt-6 space-y-3">
           {projects.map((project) => (
@@ -65,15 +69,17 @@ export default function ProjectsPage() {
                 href={`/projects/${project.id}`}
                 className="text-lg font-medium text-sky-400 underline"
               >
-                {project.name}
+                <Bidi>{project.name}</Bidi>
               </Link>
               <p className="mt-1 text-sm text-neutral-400">
-                Status: {project.status} — created{" "}
-                {new Date(project.createdAt).toLocaleDateString()}
+                {t("projects.meta", {
+                  status: t(PROJECT_STATUS_KEYS[project.status]),
+                  date: formatDate(locale, project.createdAt),
+                })}
               </p>
               {project.description !== undefined && (
                 <p className="mt-1 text-sm text-neutral-300">
-                  {project.description}
+                  <Bidi>{project.description}</Bidi>
                 </p>
               )}
             </li>

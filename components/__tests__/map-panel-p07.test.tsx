@@ -11,6 +11,7 @@ import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { Suspense } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
+import { translatorFor } from "../../lib/i18n";
 import { worldToScreen } from "../../lib/map-geometry";
 import { buildMapScene } from "../../lib/map-scene";
 import { DEFAULT_MAP_LAYERS } from "../../lib/map-types";
@@ -26,6 +27,16 @@ import DatasetWorkspacePage from "../../app/projects/[projectId]/datasets/[datas
 import MapCanvas, {
   normalizeWheelDeltaPx,
 } from "../../components/MapCanvas";
+
+// PS-11 P-07 m1/m5: announcements are required dictionary text.
+const enT = translatorFor("en");
+const ANNOUNCEMENTS = {
+  centre: (coords: string) => enT("map.announceCentre", { coords }),
+  fitted: enT("map.announceFitted"),
+  cleared: enT("map.announceCleared"),
+  roleDescription: enT("map.roleDescription"),
+  contextUnavailable: enT("map.contextUnavailable"),
+};
 
 vi.mock("next/link", () => ({
   default: ({
@@ -203,6 +214,7 @@ describe("Map panel — P-07 fixes (M3/m3/m4/m8)", () => {
         size={{ width: 800, height: 420 }}
         limits={{ minScale: 0.01, maxScale: 1000 }}
         ariaLabel="Map of 1 active points in view"
+        announcements={ANNOUNCEMENTS}
         units="metres"
         onViewChange={onViewChange}
         onPick={onPick}
@@ -265,6 +277,7 @@ describe("Map panel — P-07 fixes (M3/m3/m4/m8)", () => {
       size: { width: 800, height: 420 },
       limits: { minScale: 0.01, maxScale: 1000 },
       ariaLabel: "Map of 0 active points in view",
+      announcements: ANNOUNCEMENTS,
       units: "metres" as const,
       onViewChange: vi.fn(),
       onPick: vi.fn(),

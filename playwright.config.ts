@@ -14,6 +14,17 @@ export default defineConfig({
   use: {
     baseURL: "http://localhost:3000",
     trace: "retain-on-failure",
+    // PS-11 D-135: E2E is pinned to English (the app default is
+    // Arabic, D-123) by seeding the stored locale choice.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: "http://localhost:3000",
+          localStorage: [{ name: "survem.locale", value: "en" }],
+        },
+      ],
+    },
   },
   webServer: {
     command: "npm run dev",

@@ -20,13 +20,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { formatDateTime } from "../lib/i18n";
+import { qaParameters, qaStaleness } from "../lib/i18n/display";
 import {
-  QA_CHECK_LABELS,
-  QA_CHECK_STATUS_LABELS,
-  QA_VERDICT_LABELS,
-  formatQaParameters,
-  qaStalenessText,
-} from "../lib/qa-result";
+  QA_CHECK_KEYS,
+  QA_CHECK_STATUS_KEYS,
+  QA_VERDICT_KEYS,
+} from "../lib/i18n/enum-keys";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
 import type { ComputedQaRun } from "../lib/qa-runs";
 import { QA_CHECK_IDS, type QaRun } from "../lib/qa-types";
 import QaIssueCard from "./QaIssueCard";
@@ -66,6 +68,7 @@ export default function QaResultView({
   saving: boolean;
   savedRun: QaRun | null;
 }) {
+  const { t, locale } = useT();
   const isSavedRun = "name" in run;
   const skipped = run.checkResults.filter(
     (result) => result.status === "skipped",
@@ -87,61 +90,74 @@ export default function QaResultView({
     <div className="mt-4 rounded border border-neutral-700 p-3">
       <h3 className="text-base font-semibold">
         {isSavedRun
-          ? `QA run ${run.name} — verdict: ${QA_VERDICT_LABELS[run.verdict]}`
-          : `QA result — verdict: ${QA_VERDICT_LABELS[run.verdict]}`}
+          ? t("qa.runTitle", {
+              name: run.name,
+              verdict: t(QA_VERDICT_KEYS[run.verdict]),
+            })
+          : t("qa.resultTitle", {
+              verdict: t(QA_VERDICT_KEYS[run.verdict]),
+            })}
       </h3>
       <p className="mt-1 text-sm text-neutral-400">
-        CRS {run.crs ?? "not declared"} •{" "}
-        {qaStalenessText(run.datasetVersion, currentDatasetVersion)} •
-        computed {new Date(run.computedAt).toLocaleString()}
+        {t("qa.resultMeta", {
+          crs: run.crs ?? t("qa.notDeclared"),
+          staleness: qaStaleness(t, run.datasetVersion, currentDatasetVersion),
+          time: formatDateTime(locale, run.computedAt),
+        })}
       </p>
       <p className="mt-1 text-sm text-neutral-400">
-        Examined: {run.examined.points} points,{" "}
-        {run.examined.observations} observations,{" "}
-        {run.examined.traverseRuns} traverse runs (
-        {run.examined.archivedPoints} archived points,{" "}
-        {run.examined.archivedObservations} archived observations not
-        judged)
+        {t("qa.examined", {
+          points: run.examined.points,
+          observations: run.examined.observations,
+          runs: run.examined.traverseRuns,
+          archivedPoints: run.examined.archivedPoints,
+          archivedObservations: run.examined.archivedObservations,
+        })}
       </p>
       <p className="mt-1 text-sm text-neutral-400">
-        Parameters: {formatQaParameters(run.parameters)}
+        {t("qa.parametersLine", {
+          parameters: qaParameters(t, run.parameters),
+        })}
       </p>
       <p className="mt-1 text-sm">
-        Issues: {run.issueCounts.error} error, {run.issueCounts.warning}{" "}
-        warning, {run.issueCounts.info} info
+        {t("qa.issueCounts", {
+          error: run.issueCounts.error,
+          warning: run.issueCounts.warning,
+          info: run.issueCounts.info,
+        })}
       </p>
       {skipped.length > 0 && (
         <p className="mt-1 text-sm text-amber-300">
-          {skipped.length} check(s) skipped — skipped checks were not
-          counted as passed.
+          {t("qa.skippedNote", { count: skipped.length })}
         </p>
       )}
 
-      <table className="mt-3 w-full text-left text-sm">
-        <caption className="mb-1 text-left text-sm font-medium text-neutral-300">
-          Check results
+      <div className="mt-3 overflow-x-auto">
+        <table className="w-full text-start text-sm">
+        <caption className="mb-1 text-start text-sm font-medium text-neutral-300">
+          {t("qa.checkResults")}
         </caption>
         <thead>
           <tr className="text-neutral-400">
-            <th className="pr-2 font-medium">Check</th>
-            <th className="pr-2 font-medium">Status</th>
-            <th className="font-medium">Issues</th>
+            <th className="pe-2 font-medium">{t("qa.check")}</th>
+            <th className="pe-2 font-medium">{t("common.status")}</th>
+            <th className="font-medium">{t("qa.issues")}</th>
           </tr>
         </thead>
         <tbody>
           {run.checkResults.map((result) => (
             <tr key={result.checkId} className="border-t border-neutral-800">
-              <td className="py-1 pr-2">{QA_CHECK_LABELS[result.checkId]}</td>
-              <td className="py-1 pr-2">
-                {QA_CHECK_STATUS_LABELS[result.status]}
+              <td className="py-1 pe-2">{t(QA_CHECK_KEYS[result.checkId])}</td>
+              <td className="py-1 pe-2">
+                {t(QA_CHECK_STATUS_KEYS[result.status])}
                 {result.status === "skipped" &&
                 result.skipReason !== undefined
-                  ? ` — ${result.skipReason}`
+                  ? ` — ${localizeMessage(t, result.skipReason)}`
                   : ""}
                 {result.notes !== undefined &&
                   result.notes.map((note) => (
                     <span key={note} className="block text-neutral-400">
-                      {note}
+                      {localizeMessage(t, note)}
                     </span>
                   ))}
               </td>
@@ -149,15 +165,16 @@ export default function QaResultView({
             </tr>
           ))}
         </tbody>
-      </table>
+        </table>
+      </div>
 
       {capped.map((result) => (
         <p key={result.checkId} className="mt-2 text-sm text-amber-300">
-          {QA_CHECK_LABELS[result.checkId]}:{" "}
-          {result.storedIssueCount.toLocaleString("en-US")} issues{" "}
-          {isSavedRun ? "stored" : "will be stored"} of{" "}
-          {result.issueCount.toLocaleString("en-US")} total — the total
-          count is exact.
+          {t(isSavedRun ? "qa.cappedStored" : "qa.cappedWillStore", {
+            check: t(QA_CHECK_KEYS[result.checkId]),
+            stored: result.storedIssueCount.toLocaleString("en-US"),
+            total: result.issueCount.toLocaleString("en-US"),
+          })}
         </p>
       ))}
 
@@ -166,7 +183,7 @@ export default function QaResultView({
         className="mt-2 rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
         onClick={onTogglePrecision}
       >
-        {fullPrecision ? "Show rounded values" : "Show full precision"}
+        {fullPrecision ? t("cogo.showRounded") : t("cogo.showFull")}
       </button>
 
       {!isSavedRun &&
@@ -182,7 +199,10 @@ export default function QaResultView({
             return (
               <div key={checkId}>
                 <h4 className="mt-4 text-sm font-semibold">
-                  {QA_CHECK_LABELS[checkId]} issues ({issues.length})
+                  {t("qa.checkIssues", {
+                    check: t(QA_CHECK_KEYS[checkId]),
+                    count: issues.length,
+                  })}
                 </h4>
                 <ul className="mt-2 space-y-2">
                   {shown.map((issue, i) => (
@@ -204,10 +224,10 @@ export default function QaResultView({
       {!isSavedRun && freshTotal > freshVisible && (
         <>
           <p className="mt-3 text-sm text-amber-300">
-            Showing {freshVisible.toLocaleString("en-US")} of{" "}
-            {freshTotal.toLocaleString("en-US")} fresh issues —
-            rendering is paged so the panel stays responsive; the
-            counts above are exact.
+            {t("qa.showingFresh", {
+              shown: freshVisible.toLocaleString("en-US"),
+              total: freshTotal.toLocaleString("en-US"),
+            })}
           </p>
           <button
             type="button"
@@ -216,15 +236,14 @@ export default function QaResultView({
               setFreshVisible((count) => count + QA_FRESH_ISSUES_PAGE_SIZE)
             }
           >
-            Show more fresh QA issues
+            {t("qa.showMoreFresh")}
           </button>
         </>
       )}
 
       {showSave && canSave && !saveFrozen && savedRun !== null && (
         <p className="mt-4 text-sm text-green-400">
-          Saved as {savedRun.name} — evaluate again to save another
-          run.
+          {t("qa.savedEvaluateAgain", { name: savedRun.name })}
         </p>
       )}
 
@@ -234,14 +253,14 @@ export default function QaResultView({
             htmlFor="qa-run-name"
             className="mb-1 block text-sm font-medium text-neutral-300"
           >
-            QA run name
+            {t("qa.runName")}
           </label>
           <input
             id="qa-run-name"
             className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
             value={saveName}
             disabled={saving}
-            placeholder="QA-01"
+            placeholder={t("qa.runNamePlaceholder")}
             onChange={(event) => onSaveNameChange(event.target.value)}
           />
           <button
@@ -250,20 +269,20 @@ export default function QaResultView({
             disabled={saving}
             onClick={onSave}
           >
-            Save QA run
+            {t("qa.saveRun")}
           </button>
         </div>
       )}
 
       {showSave && !canSave && (
         <p className="mt-4 text-sm text-neutral-400">
-          Only Admin or Engineer can save this QA run.
+          {t("qa.saveRoleNote")}
         </p>
       )}
 
       {showSave && canSave && saveFrozen && (
         <p className="mt-4 text-sm text-neutral-400">
-          Saving is frozen while the project or dataset is archived.
+          {t("cogo.saveFrozenNote")}
         </p>
       )}
     </div>

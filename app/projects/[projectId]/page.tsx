@@ -21,6 +21,18 @@ import Link from "next/link";
 import { use, useEffect, useState, type FormEvent } from "react";
 import AuditPanel from "../../../components/AuditPanel";
 import DatasetSwitcher from "../../../components/DatasetSwitcher";
+import { Bidi } from "../../../components/Iso";
+import { formatDate } from "../../../lib/i18n";
+import { localizeMessage } from "../../../lib/i18n/errors";
+import {
+  keyMessage, rawMessage, renderStoredMessage, type StoredMessage,
+} from "../../../lib/i18n/stored-message";
+import {
+  DATASET_STATUS_KEYS,
+  DATASET_TYPE_SHORT_KEYS,
+  PROJECT_STATUS_KEYS,
+} from "../../../lib/i18n/enum-keys";
+import { useT } from "../../../lib/i18n/provider";
 import SyncPanel from "../../../components/SyncPanel";
 import { listDatasets } from "../../../lib/datasets";
 import {
@@ -42,17 +54,18 @@ function ProjectEditForm({
   project: Project;
   onSaved: () => void;
 }) {
+  const { t } = useT();
   const actingUserId = useSurvemStore((s) => s.actingUserId);
   const [name, setName] = useState(project.name);
   const [description, setDescription] = useState(project.description ?? "");
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<StoredMessage | null>(null);
   const [saving, setSaving] = useState(false);
   const archived = project.status === "archived";
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (name.trim().length === 0) {
-      setError("Project name is required.");
+      setError(keyMessage("projects.nameRequired"));
       return;
     }
     setError(null);
@@ -68,7 +81,7 @@ function ProjectEditForm({
       actingUserId,
     );
     if (!result.ok) {
-      setError(result.errors.join("; "));
+      setError(rawMessage(result.errors.join("; ")));
       setSaving(false);
       return;
     }
@@ -83,10 +96,10 @@ function ProjectEditForm({
       }}
       className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4"
     >
-      <h2 className="text-lg font-semibold">Edit project</h2>
+      <h2 className="text-lg font-semibold">{t("overview.editProject")}</h2>
       {archived && (
         <p className="mt-2 text-sm text-neutral-400">
-          This project is archived — unarchive it before editing (FR-03).
+          {t("overview.archivedNote")}
         </p>
       )}
       <div className="mt-3">
@@ -94,7 +107,7 @@ function ProjectEditForm({
           htmlFor="edit-project-name"
           className="mb-1 block text-sm font-medium"
         >
-          Project name
+          {t("projects.name")}
         </label>
         <input
           id="edit-project-name"
@@ -110,7 +123,7 @@ function ProjectEditForm({
           htmlFor="edit-project-description"
           className="mb-1 block text-sm font-medium"
         >
-          Description
+          {t("common.description")}
         </label>
         <input
           id="edit-project-description"
@@ -123,7 +136,7 @@ function ProjectEditForm({
       </div>
       {error !== null && (
         <p role="alert" className="mt-3 text-sm text-red-400">
-          {error}
+          {renderStoredMessage(t, error)}
         </p>
       )}
       <button
@@ -131,7 +144,7 @@ function ProjectEditForm({
         disabled={archived || saving}
         className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
       >
-        {saving ? "Saving…" : "Save changes"}
+        {saving ? t("common.saving") : t("common.saveChanges")}
       </button>
     </form>
   );
@@ -143,6 +156,7 @@ export default function ProjectOverviewPage({
   // Next 15: route params arrive as a Promise; unwrap with React use().
   params: Promise<{ projectId: string }>;
 }) {
+  const { t, locale } = useT();
   const { projectId } = use(params);
   const project = useSurvemStore((s) => selectActiveProject(s));
   const loading = useSurvemStore((s) => s.loading);
@@ -219,13 +233,13 @@ export default function ProjectOverviewPage({
   if (error !== null && project === null) {
     return (
       <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">Project Overview</h1>
+        <h1 className="text-2xl font-bold">{t("overview.title")}</h1>
         <p role="alert" className="mt-6 text-red-400">
-          Could not open this project: {error}
+          {t("common.couldNotOpenProject", { error: localizeMessage(t, error) })}
         </p>
         <p className="mt-4">
           <Link href="/projects" className="text-sky-400 underline">
-            Back to Projects
+            {t("common.backToProjects")}
           </Link>
         </p>
       </main>
@@ -235,9 +249,11 @@ export default function ProjectOverviewPage({
   if (project === null) {
     return (
       <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">Project Overview</h1>
+        <h1 className="text-2xl font-bold">{t("overview.title")}</h1>
         <p className="mt-6 text-neutral-400">
-          {loading ? "Loading project…" : "No project selected."}
+          {loading
+            ? t("common.loadingProject")
+            : t("common.noProjectSelected")}
         </p>
       </main>
     );
@@ -255,18 +271,24 @@ export default function ProjectOverviewPage({
     <main className="mx-auto max-w-3xl px-6 py-16">
       <p className="text-sm text-neutral-400">
         <Link href="/projects" className="text-sky-400 underline">
-          Projects
+          {t("projects.title")}
         </Link>{" "}
-        / {project.name}
+        / <Bidi>{project.name}</Bidi>
       </p>
-      <h1 className="mt-2 text-2xl font-bold">{project.name}</h1>
+      <h1 className="mt-2 text-2xl font-bold">
+        <Bidi>{project.name}</Bidi>
+      </h1>
       {project.description !== undefined && (
-        <p className="mt-2 text-neutral-300">{project.description}</p>
+        <p className="mt-2 text-neutral-300">
+          <Bidi>{project.description}</Bidi>
+        </p>
       )}
       <p className="mt-2 text-sm text-neutral-400">
-        Status: {project.status} — created{" "}
-        {new Date(project.createdAt).toLocaleDateString()} — last updated{" "}
-        {new Date(project.updatedAt).toLocaleDateString()}
+        {t("overview.meta", {
+          status: t(PROJECT_STATUS_KEYS[project.status]),
+          created: formatDate(locale, project.createdAt),
+          updated: formatDate(locale, project.updatedAt),
+        })}
       </p>
       <button
         type="button"
@@ -276,8 +298,8 @@ export default function ProjectOverviewPage({
         className="mt-4 rounded border border-neutral-700 px-4 py-2 text-sm"
       >
         {project.status === "archived"
-          ? "Unarchive project"
-          : "Archive project"}
+          ? t("overview.unarchiveProject")
+          : t("overview.archiveProject")}
       </button>
 
       <div className="mt-6">
@@ -285,30 +307,29 @@ export default function ProjectOverviewPage({
       </div>
 
       <section className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4">
-        <h2 className="text-lg font-semibold">Datasets</h2>
+        <h2 className="text-lg font-semibold">{t("overview.datasets")}</h2>
         {listError !== null && (
           <p role="alert" className="mt-2 text-sm text-red-400">
-            {listError}
+            {localizeMessage(t, listError)}
           </p>
         )}
         {allDatasets === null ? (
-          <p className="mt-2 text-neutral-400">Loading datasets…</p>
+          <p className="mt-2 text-neutral-400">{t("common.loadingDatasets")}</p>
         ) : allDatasets.length === 0 ? (
           <p className="mt-2 text-neutral-400">
-            This project has no datasets yet.{" "}
+            {t("overview.noDatasetsPrefix")}
             <Link
               href={`/projects/${project.id}/datasets`}
               className="text-sky-400 underline"
             >
-              Create the first dataset
+              {t("overview.createFirstDataset")}
             </Link>
-            .
+            {t("overview.noDatasetsSuffix")}
           </p>
         ) : (
           <>
             <p className="mt-2 text-sm text-neutral-400">
-              {counts.total} dataset(s): {counts.draft} draft,{" "}
-              {counts.active} active, {counts.archived} archived.
+              {t("overview.counts", counts)}
             </p>
             <ul className="mt-3 space-y-2">
               {allDatasets.map((dataset) => (
@@ -317,9 +338,13 @@ export default function ProjectOverviewPage({
                     href={`/projects/${project.id}/datasets/${dataset.id}`}
                     className="text-sky-400 underline"
                   >
-                    {dataset.name}
+                    <Bidi>{dataset.name}</Bidi>
                   </Link>{" "}
-                  — {dataset.type} — {dataset.status} — v{dataset.version}
+                  {t("overview.datasetMeta", {
+                    type: t(DATASET_TYPE_SHORT_KEYS[dataset.type]),
+                    status: t(DATASET_STATUS_KEYS[dataset.status]),
+                    version: dataset.version,
+                  })}
                 </li>
               ))}
             </ul>
@@ -330,7 +355,7 @@ export default function ProjectOverviewPage({
             href={`/projects/${project.id}/datasets`}
             className="text-sky-400 underline"
           >
-            Open the Dataset Registry
+            {t("overview.openRegistry")}
           </Link>
         </p>
       </section>

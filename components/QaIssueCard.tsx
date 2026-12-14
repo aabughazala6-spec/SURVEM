@@ -10,13 +10,15 @@
 
 "use client";
 
+import { formatDateTime } from "../lib/i18n";
 import {
-  formatQaAffected,
-  formatQaMeasured,
-  QA_CHECK_LABELS,
-  QA_ISSUE_STATUS_LABELS,
-  QA_SEVERITY_LABELS,
-} from "../lib/qa-result";
+  QA_CHECK_KEYS,
+  QA_ISSUE_STATUS_KEYS,
+  QA_SEVERITY_KEYS,
+} from "../lib/i18n/enum-keys";
+import { localizeMessage } from "../lib/i18n/errors";
+import { useT } from "../lib/i18n/provider";
+import { formatQaAffected, formatQaMeasured } from "../lib/qa-result";
 import type {
   QaAffectedRecord,
   QaCheckId,
@@ -50,29 +52,51 @@ export default function QaIssueCard({
   /** Resolve controls (stored issues, writers only). */
   children?: React.ReactNode;
 }) {
+  const { t, locale } = useT();
   return (
     <li className="rounded border border-neutral-800 p-3 text-sm">
       <p className="font-medium">
-        {QA_CHECK_LABELS[checkId]} — {QA_SEVERITY_LABELS[severity]}
         {status !== undefined
-          ? ` • ${QA_ISSUE_STATUS_LABELS[status]}`
-          : ""}
+          ? t("qa.issueTitleStatus", {
+              check: t(QA_CHECK_KEYS[checkId]),
+              severity: t(QA_SEVERITY_KEYS[severity]),
+              status: t(QA_ISSUE_STATUS_KEYS[status]),
+            })
+          : t("qa.issueTitle", {
+              check: t(QA_CHECK_KEYS[checkId]),
+              severity: t(QA_SEVERITY_KEYS[severity]),
+            })}
       </p>
       <p className="mt-1 text-neutral-400">
-        Affected: {affected.map(formatQaAffected).join(", ")}
+        {t("qa.affected", {
+          affected: affected
+            .map((record) => localizeMessage(t, formatQaAffected(record)))
+            .join(", "),
+        })}
       </p>
       <p className="mt-1 text-neutral-400">
-        {formatQaMeasured(measured, fullPrecision)}
+        {localizeMessage(t, formatQaMeasured(measured, fullPrecision))}
       </p>
       {status !== undefined && resolvedBy !== undefined && (
         <p className="mt-1 text-neutral-400">
-          {QA_ISSUE_STATUS_LABELS[status]} by {resolvedBy}
-          {resolvedAt !== undefined
-            ? ` — ${new Date(resolvedAt).toLocaleString()}`
-            : ""}
-          {resolutionNote !== undefined && resolutionNote.length > 0
-            ? `: ${resolutionNote}`
-            : ""}
+          {t(
+            resolvedAt !== undefined
+              ? resolutionNote !== undefined && resolutionNote.length > 0
+                ? "qa.resolvedByAtNote"
+                : "qa.resolvedByAt"
+              : resolutionNote !== undefined && resolutionNote.length > 0
+                ? "qa.resolvedByNote"
+                : "qa.resolvedBy",
+            {
+              status: t(QA_ISSUE_STATUS_KEYS[status]),
+              by: resolvedBy,
+              time:
+                resolvedAt !== undefined
+                  ? formatDateTime(locale, resolvedAt)
+                  : "",
+              note: resolutionNote ?? "",
+            },
+          )}
         </p>
       )}
       {children}
