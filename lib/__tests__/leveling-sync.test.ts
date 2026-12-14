@@ -37,6 +37,33 @@ describe("leveling converter", () => {
     expect(levelingRunFromCloud(cloud)).toEqual(run);
   });
 
+  it("accepts Postgres 15-significant-digit scalar truncation (live P-08)", async () => {
+    const { project, dataset } = await seedLeveling(db);
+    const run = await savedLinkRun(db, project.id, dataset.id);
+    const cloud = levelingRunToCloud(run);
+    // Postgres prints double columns at 15 significant digits;
+    // the live round-trip returns e.g. misclosure
+    // 0.00800000000000978 for 0.008000000000009777.
+    const truncated = {
+      ...cloud,
+      misclosure_m: Number((cloud.misclosure_m as number).toPrecision(15)),
+      tolerance_m: Number((cloud.tolerance_m as number).toPrecision(15)),
+      start_elevation_m: Number(
+        (cloud.start_elevation_m as number).toPrecision(15),
+      ),
+      closing_elevation_m: Number(
+        (cloud.closing_elevation_m as number).toPrecision(15),
+      ),
+    };
+    expect(() => levelingRunFromCloud(truncated)).not.toThrow();
+    // …while a fabricated 0.5 mm shift still refuses.
+    const fabricated = {
+      ...cloud,
+      misclosure_m: (cloud.misclosure_m as number) + 0.0005,
+    };
+    expect(() => levelingRunFromCloud(fabricated)).toThrow(SyncError);
+  });
+
   it("refuses corrupt payloads by name, never passes them through", async () => {
     const { project, dataset } = await seedLeveling(db);
     const run = await savedLinkRun(db, project.id, dataset.id);

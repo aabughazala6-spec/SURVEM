@@ -174,13 +174,22 @@ describe("M1: saveLevelingRun does not trust the computed object", () => {
     expect(honest.ok).toBe(true);
   });
 
-  it("validator: bit-identical means Object.is, not approximate", async () => {
+  it("validator: transport precision passes, fabrication refuses (live P-08)", async () => {
     const { project, dataset } = await seedLeveling(db);
     const run = await computedRun(project.id, dataset.id);
     expect(validateComputedLevelingRun(run)).toEqual([]);
+    // Postgres 15-significant-digit double output differs by
+    // nanometres on the cloud round-trip — that must pass.
+    const truncated = {
+      ...run,
+      misclosureM: Number(run.misclosureM.toPrecision(15)),
+      toleranceM: Number(run.toleranceM.toPrecision(15)),
+    };
+    expect(validateComputedLevelingRun(truncated)).toEqual([]);
+    // A fabricated 0.5 mm shift is far above transport noise.
     const nudged = {
       ...run,
-      misclosureM: run.misclosureM + Number.EPSILON,
+      misclosureM: run.misclosureM + 0.0005,
     };
     expect(validateComputedLevelingRun(nudged)).toHaveLength(1);
   });

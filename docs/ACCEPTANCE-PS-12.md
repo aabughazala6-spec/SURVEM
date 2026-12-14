@@ -1,19 +1,22 @@
-# Acceptance evidence — SURVEM-PS-12 Leveling (P-04…P-06)
+# Acceptance evidence — SURVEM-PS-12 Leveling (P-04…P-07)
 
 Date: **2026-12-14**. Scope of this document: steps P-04
-(store + UI + i18n), P-05 (QA check + export kind) and P-06
-(bench, E2E, this document), on top of P-02/P-03 (pure
+(store + UI + i18n), P-05 (QA check + export kind), P-06
+(bench, E2E, this document) and P-07 (independent review +
+fix round, §"P-07" below), on top of P-02/P-03 (pure
 engine, data layer, Dexie v10, sync entity, migration 0005
 draft). Spec: `docs/specs/SURVEM-PS-12-leveling.md`,
 decisions D-137–D-150 approved as a package.
 
-**Status: NOT closed.** P-07 (independent review + fix round)
-and P-08 (owner-present: apply migration 0005 live, extended
-live RLS test, live sync proof) remain. The Security Gate
-stays conditional exactly as the spec defines: **AC-08's live
-part is pending migration 0005** — no live Supabase call was
-made in P-04…P-06 and nothing live is claimed from local
-evidence. Egypt 1907 ground truth (PS-09, D-99) is untouched.
+**Status: NOT closed.** P-07 is complete (review
+0 BLOCKER / 3 MAJOR / 9 MINOR, every finding fixed with a
+regression test). P-08 remains (owner-present: apply
+migration 0005 live, extended live RLS test, live sync
+proof). The Security Gate stays conditional exactly as the
+spec defines: **AC-08's live part is pending migration
+0005** — no live Supabase call was made in P-04…P-07 and
+nothing live is claimed from local evidence. Egypt 1907
+ground truth (PS-09, D-99) is untouched.
 
 ## What was built
 
@@ -138,3 +141,93 @@ the mathematics (pure 1.95 ms); margin to the bar is ~3.3×.
    changed to satisfy them.
 6. No new dependencies; `lib/cogo.ts` untouched; every
    changed file ≤500 lines.
+
+## P-07 independent review + fix round (2026-12-14)
+
+Review verdict: **0 BLOCKER / 3 MAJOR / 9 MINOR**. All 12
+findings fixed; each fix carries a regression test
+reproducing the review case (`lib/__tests__/leveling-p07-fixes.test.ts`,
+`lib/__tests__/leveling-p07-store.test.ts` — **16 new tests**).
+Full decision record: spec §10.4 (3 copies byte-identical,
+md5 `7522d1580743b9a36e1e048c1da514a2`).
+
+- **M1 save trusted the computed object** — new
+  `lib/leveling-validate.ts` (`validateComputedLevelingRun`):
+  recompute from setups/benchmarks, bit-identical results
+  (`Object.is`), warnings exactly as height kind + adjusted
+  elevations imply, `datasetVersion` positive integer and
+  not ahead of the dataset's current version, judged inside
+  the save transaction with linked observations re-matched.
+  A fabricated run refuses by name, zero writes.
+- **M2 sync + migration accepted inconsistent runs** — the
+  converter recomputes and compares in BOTH directions with
+  the same validator; top-level unknown keys refused;
+  name 1–64, non-blank codes, positive-integer
+  `datasetVersion`; lengths/chaining/duplicates/closed tie/
+  distribution-vs-totalDistance/misclosure-tolerance-exceeds
+  all judged. Migration 0005 (still a draft, not applied)
+  gained an immutable jsonb payload validator (shapes, keys,
+  codes, bounds, station lengths tied to setups) plus named
+  finite CHECKs (Infinity **and NaN** — Postgres `> 0` alone
+  admits NaN), distribution/total-distance, exceeds, and
+  closed-loop CHECKs, before any live application.
+- **M3 overflow** — declared input bounds (elevations/
+  readings/distance ≤1,000,000 m, tolerance coefficient
+  ≤1000 mm) as named `invalid-input`, plus a finite-output
+  assertion in the pure engine: no silent Infinity/NaN.
+- **m1** typed benchmark vs same-code point kind: declared
+  disagreement refuses as mixing; undeclared adopts the
+  point's kind (one pre-existing test expectation updated to
+  the new semantics, with the disagreement case added).
+- **m2** QA corrupt runs (non-finite/negative/method-
+  disagreeing total distance, NaN misclosure, no setups) are
+  `leveling-run-data-invalid` errors, never NaN-comparison
+  passes; limit form follows `distributionMethod`.
+- **m3** export representability: `datasetVersion` NaN/
+  non-positive-integer, empty station list, blank code,
+  `isTurningPoint` mismatch across arrays refuse by name.
+- **m4** total-stations cap 10,000; station-code bound 64.
+- **m5** apply-range warning declared at compute/save for
+  non-benchmark adjusted elevations outside -500..9000 m.
+- **m6** observation link exact match (no 1 mm tolerance);
+  NaN observation values refuse.
+- **m7** store async actions re-check the active dataset
+  after awaiting; a `__proto__` station keeps its apply code.
+- **m8** description suggestion localized by the panel;
+  finite/bound error field labels and all new refusal/
+  warning messages localized EN/AR (English byte-identical).
+- **m9** spec §5.1/AC-02 corrected to correction
+  **increments** summing to −e; §10.4 review decisions +
+  glossary recorded, status updated, gates marked except
+  Security/live (P-08); conflict-copy header names leveling
+  runs and a setup `observationId` outside the copy set is
+  dropped, never left pointing at the original dataset.
+
+### P-07 verification (2026-12-14, this VM)
+
+- Vitest full sequential run alone
+  (`npx vitest run --no-file-parallelism`): **1,467/1,467
+  tests, 162 files, all passed** (1,451 + 16 new; no flake
+  in the sequential run).
+- `npx tsc --noEmit`: clean, zero errors, no new `any`.
+- `npm run build`: passes.
+- Playwright `e2e/leveling-smoke.spec.ts`: **1 passed**
+  against a warm dev server (the known cold-compile
+  5 s-expect timeouts on first route compiles preceded it,
+  as recorded in P-06; green once routes were compiled).
+- Every changed file ≤500 lines; no new dependencies;
+  `lib/cogo.ts` untouched.
+
+### Live readiness (P-08, owner-present)
+
+Migration 0005 is split for the dashboard SQL editor into
+statement-boundary chunks of at most 7 KB in
+`~/workspace/survem-tools/ps12-live/` (`0005-chunk-01.sql`
+… `0005-chunk-04.sql`) with `LEDGER.md` (sizes + sha256 per
+chunk and for the source file, 21,444 bytes, sha256
+`c668bccebd5526e5253745a10984f5880f8d6b8b6eb2838a8f378f93dc052955`);
+concatenating the chunks in order reproduces
+`supabase/migrations/0005_leveling.sql` byte-for-byte
+(verified). **PS-12 is not closed**: closure waits for the
+owner-present live application, the extended live RLS
+matrix, and a live sync proof.

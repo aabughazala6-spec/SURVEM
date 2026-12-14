@@ -220,6 +220,11 @@ describe("adoption (D-112/D-114)", () => {
     const adopted = await adoptProject(db, cloud, project.id, ADMIN, true);
     expect(adopted.ok).toBe(true);
     if (!adopted.ok) return;
+    // PS-12 live P-08: adoption sync must finish clean — the
+    // replaced local membership's intent is superseded by the
+    // cloud row, never held pending forever.
+    expect(adopted.value.sync.status).toBe("completed");
+    expect(adopted.value.sync.pendingAfter).toBe(0);
     expect(cloud.rows("projects")).toHaveLength(1);
     expect(cloud.rows("points")).toHaveLength(1);
     expect(cloud.rows("points")[0]?.created_by).toBe(ADMIN);

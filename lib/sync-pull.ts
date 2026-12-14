@@ -184,6 +184,18 @@ export async function applyPull(
     }
     if (localMember !== undefined && localMember.id !== cloudMember.id) {
       removeMembershipIds.push(localMember.id);
+      // PS-12 live P-08: the cloud row supersedes the local
+      // row (same user, same role — e.g. adoption, where the
+      // RPC mints the membership id server-side). Pending
+      // intents naming the replaced local id can never push
+      // (record gone) and would hold pending forever; clear
+      // them as superseded, exactly like the M1 conflict path.
+      if (pendingIntents.length > 0) {
+        await clearIntents(
+          dbInstance,
+          pendingIntents.map((entry) => entry.id),
+        );
+      }
     }
     membershipsToApply.push(cloudMember);
   }

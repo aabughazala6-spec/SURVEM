@@ -14,8 +14,11 @@
  * the pure engine and requires every recorded result —
  * misclosure, total distance, distribution method, tolerance,
  * exceeds flag, corrections and both elevation lists, codes
- * and turning-point flags included — to be bit-identical
- * (`Object.is`) to the recomputation. The declared warnings
+ * and turning-point flags included — to match the
+ * recomputation within transport precision (see sameNumber:
+ * Postgres prints double columns at 15 significant digits, so
+ * a cloud round-trip legitimately differs by nanometres;
+ * PS-12 live P-08 found bit-identity refusing its own run). The declared warnings
  * must equal exactly what the height kind and adjusted
  * elevations imply (FR-06 unknown-kind + apply-range, P-07
  * m5), and `datasetVersion` must be a positive integer not
@@ -80,6 +83,17 @@ export interface ValidateComputedLevelingRunOptions {
   currentDatasetVersion?: number;
 }
 
+/**
+ * Transport-precision equality: |a-b| <= 1e-12 * max(1,|a|,|b|)
+ * — sub-micron even at the ±1,000,000 m input bound, so a
+ * fabricated result at any surveying significance (0.1 mm+)
+ * still refuses, while Postgres' 15-significant-digit double
+ * output on the cloud round-trip passes.
+ */
+function sameNumber(a: number, b: number): boolean {
+  return Math.abs(a - b) <= 1e-12 * Math.max(1, Math.abs(a), Math.abs(b));
+}
+
 function sameStations(
   recorded: readonly LevelingStationElevation[],
   recomputed: readonly LevelingStationElevation[],
@@ -89,7 +103,7 @@ function sameStations(
     recorded.every(
       (station, i) =>
         station.code === recomputed[i].code &&
-        Object.is(station.elevationM, recomputed[i].elevationM) &&
+        sameNumber(station.elevationM, recomputed[i].elevationM) &&
         station.isTurningPoint === recomputed[i].isTurningPoint,
     )
   );
@@ -104,7 +118,7 @@ function sameCorrections(
     recorded.every(
       (entry, i) =>
         entry.code === recomputed[i].code &&
-        Object.is(entry.correctionM, recomputed[i].correctionM) &&
+        sameNumber(entry.correctionM, recomputed[i].correctionM) &&
         entry.isTurningPoint === recomputed[i].isTurningPoint,
     )
   );
@@ -180,19 +194,19 @@ export function validateComputedLevelingRun(
     throw caught;
   }
 
-  // Bit-identical results (M1/M2): lengths, codes, flags and
-  // every number under Object.is — a fabricated elevation, a
+  // Matching results (M1/M2): lengths, codes, flags and every
+  // number within transport precision — a fabricated elevation, a
   // distribution method that disagrees with the distances, a
   // misclosure/tolerance/exceeds trio that disagrees with
   // itself, all land here.
   const resultsMatch =
-    Object.is(run.misclosureM, output.misclosureM) &&
+    sameNumber(run.misclosureM, output.misclosureM) &&
     ((run.totalDistanceM === null && output.totalDistanceM === null) ||
       (run.totalDistanceM !== null &&
         output.totalDistanceM !== null &&
-        Object.is(run.totalDistanceM, output.totalDistanceM))) &&
+        sameNumber(run.totalDistanceM, output.totalDistanceM))) &&
     run.distributionMethod === output.distributionMethod &&
-    Object.is(run.toleranceM, output.toleranceM) &&
+    sameNumber(run.toleranceM, output.toleranceM) &&
     run.exceedsTolerance === output.exceedsTolerance &&
     sameCorrections(run.corrections, output.corrections) &&
     sameStations(run.adjustedElevations, output.adjustedElevations) &&

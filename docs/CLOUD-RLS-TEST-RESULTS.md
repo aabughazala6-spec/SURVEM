@@ -1060,3 +1060,60 @@ concurrent last-admin race remain open by name, as declared.
 | 8.4 GET audit_log engineer | [] | 200 rows=0 | PASS |
 | 8.4 GET audit_log field | [] | 200 rows=0 | PASS |
 | 8.4 GET audit_log outsider | [] | 200 rows=0 | PASS |
+
+## Run 5 — PS-12 Leveling live P-08 (2026-12-15)
+
+Migration 0005 applied live via dashboard SQL editor in 4 chunks
+(all Success; `leveling_runs` RLS enabled, 3 policies). Email
+confirmation temporarily disabled with owner approval for the
+test window (re-enable + verify by owner/parent after this run).
+Test users `*-ps12r5-test@example.invalid` (admin/engineer/field/
+outsider), project `6a1b00f6-d46a-4904-9825-359b31e5bc08`, dataset
+`337d04e2-f67e-4905-a12b-93e7cb4bd712` — remain live, documented;
+cleanup is a dashboard decision. Prior runs' data untouched.
+
+### Mini RLS matrix leveling_runs (40/40 PASS)
+
+- Signups 4/4; project/dataset/membership setup 4/4.
+- INSERT: admin 201, engineer 201, field 403, outsider 403,
+  anon 401, forged created_by 403.
+- Payload CHECK: fabricated stations mismatch 400 (23514
+  leveling_runs_payloads_check); exceeds-flag inconsistency 400.
+- SELECT: admin/engineer/field 1 row, outsider [], anon 401.
+- UPDATE: status computed→applied admin 200, engineer 200;
+  applied→computed trigger 400 "already applied"; content edit
+  trigger 400 "computed content is immutable"; field/outsider
+  0 rows changed; anon 401.
+- DELETE: admin/engineer/field/outsider 0 rows deleted, row
+  survives (no DELETE policy); anon 204 no-op.
+- Archived freeze: insert into archived dataset 403, update
+  0 rows; unarchive restores.
+- Kinds: qa_issues `leveling-closure` insert 201; exports
+  `leveling-runs` insert 201.
+
+### App-engine sync proof (live, temporary test deleted after)
+
+Admin adopted a local-user project containing a saved leveling
+run (LV-LIVE, misclosure +0.008) and pushed: status completed,
+pendingAfter 0, levelingRuns pushed 1, cloud row present.
+Re-sync completed pending 0. Engineer (added as member) pulled
+into a fresh empty database: completed, 1 leveling run, same id
+and name. Sync proof project
+`f89c3288-b21f-4315-95c5-d07c76df5017` remains live documented.
+
+### Live-found defects, fixed + regression-tested before close
+
+1. Postgres prints double columns at 15 significant digits, so
+   cloud round-trip scalars differ by nanometres; the P-07
+   bit-identical (`Object.is`) recomputation gate refused its
+   own run on re-sync/pull. Fix: transport-precision equality
+   |a-b| <= 1e-12 * max(1,|a|,|b|) (sub-micron; a fabricated
+   0.5 mm shift still refuses) in `lib/leveling-validate.ts`,
+   regression tests in leveling-sync + leveling-p07-fixes.
+2. Adoption left a stale membership outbox intent: pull
+   replaces the local membership row with the server-minted
+   cloud row, and the intent naming the replaced local id held
+   pending forever (sync partial, pendingAfter 1). Fix: pull
+   clears superseded intents when replacing a membership id
+   (`lib/sync-pull.ts`), adoption test now asserts completed /
+   pendingAfter 0.
