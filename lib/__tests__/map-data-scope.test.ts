@@ -4,9 +4,8 @@
  * non-member exact not-found (AC-07), archived dataset/project
  * still readable (invariant 4), membership revocation between
  * loads, and D-91 staleness detection. Snapshot correctness
- * lives in `map-data.test.ts`. The named `viewMap` row and its
- * matrix proof land in P-05; P-03 gates on the reused
- * `viewPoint` row with the identical role set.
+ * lives in `map-data.test.ts`; the named `viewMap` row and its
+ * full matrix proof live in `map-permissions.test.ts` (P-05).
  */
 import "fake-indexeddb/auto";
 

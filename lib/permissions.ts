@@ -4,7 +4,8 @@
  * SURVEM-PS-03 §6.5 (P-06) with the import rows, SURVEM-PS-04
  * §6.5 (P-05) with the COGO rows, SURVEM-PS-05 §6.5 (P-05)
  * with the traverse rows, and SURVEM-PS-06 §6.5 (P-05) with
- * the QA/QC rows, and SURVEM-PS-07 (P-05) with the export rows.
+ * the QA/QC rows, SURVEM-PS-07 (P-05) with the export rows, and
+ * SURVEM-PS-08 §6.5 (P-05) with the map row.
  *
  * This module is PURE: it knows the approved §6.3 matrix and the
  * §6.5 extension, the acting-user placeholder and the safe error
@@ -58,7 +59,8 @@ export type PermissionOperation =
   | "resolveQaIssue"
   | "viewQaRun"
   | "exportDataset"
-  | "viewExport";
+  | "viewExport"
+  | "viewMap";
 
 /**
  * The approved §6.3 matrix (decision D-04, 2026-12-03), as data,
@@ -139,6 +141,14 @@ export const PERMISSION_MATRIX: Record<
   // `viewExport` (record reads).
   exportDataset: ["admin", "engineer"],
   viewExport: ["admin", "engineer", "field"],
+  // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map is
+  // a read surface over data every member already sees in the
+  // table, and nothing leaves the system from it (no file, no
+  // network — D-79), so it follows the read rule (D-60/D-31),
+  // not the export rule (D-72): any assigned member, Field
+  // included. The row name is the §6.5 operation name itself:
+  // `viewMap` (snapshot load + freshness check).
+  viewMap: ["admin", "engineer", "field"],
 };
 
 /**

@@ -1,6 +1,7 @@
 /**
  * Map application layer — SURVEM-PS-08 P-03 (§6.3, decisions
- * D-79–D-92 approved 2026-12-14).
+ * D-79–D-92 approved 2026-12-14), gated on the named `viewMap`
+ * row since P-05 (§6.5).
  *
  * `loadMapSnapshot` reads ONE dataset's points (active and
  * archived together, §4.2 — the archived layer toggles without a
@@ -18,10 +19,9 @@
  * Field included, may load a snapshot; a non-member gets exactly
  * the dataset not-found error (AC-07). An archived dataset or
  * project still loads — the freeze gates writes, not reads
- * (invariant 4, PS-06 m7 pattern). Until P-05 lands the named
- * `viewMap` matrix row (§6.5), the gate reuses the existing
- * `viewPoint` row, which carries the identical role set
- * (admin/engineer/field) — the PS-06/PS-07 P-03 pattern.
+ * (invariant 4, PS-06 m7 pattern). Both entry points gate on
+ * the named `viewMap` matrix row (§6.5, D-85:
+ * admin/engineer/field) — the PS-06/PS-07 P-05 pattern.
  *
  * There is no write function in PS-08 (§6.3): loading and the
  * freshness check write nothing and never move the dataset
@@ -147,15 +147,14 @@ async function loadMapSnapshotImpl(
     dbInstance.memberships,
     dbInstance.points,
     async (): Promise<ValidationResult<LoadedMapSnapshot>> => {
-      // Read surface: any assigned member (D-85). The named
-      // `viewMap` row lands in P-05; `viewPoint` is the existing
-      // row with the identical role set. Archived dataset/project
+      // Read surface: any assigned member (D-85), gated on the
+      // named `viewMap` row (§6.5). Archived dataset/project
       // is not refused — invariant 4.
       const scope = await requireDatasetRole(
         projectId,
         datasetId,
         actor,
-        "viewPoint",
+        "viewMap",
         dbInstance,
       );
       if (!scope.ok) return scope;
@@ -227,7 +226,7 @@ async function checkMapSnapshotFreshnessImpl(
         projectId,
         datasetId,
         actor,
-        "viewPoint",
+        "viewMap",
         dbInstance,
       );
       if (!scope.ok) return scope;
