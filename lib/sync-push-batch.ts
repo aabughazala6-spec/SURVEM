@@ -63,6 +63,29 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set(["exports", "auditLog"]);
 
+/**
+ * Audit rows go by plain INSERT, never upsert: live P-08 proof
+ * (2026-12-14) — ON CONFLICT arbitration needs the SELECT
+ * policy, audit read is admin-only (D-115), so an engineer's
+ * audit upsert is refused 42501 while a plain insert succeeds.
+ * A batch that hits an already-present id (23505, resume after
+ * a partial confirm) falls back to per-row inserts, treating
+ * each duplicate as confirmed (append-only, D-109 idempotency).
+ */
+export async function insertAuditRows(
+  client: SyncCloudClient,
+  rows: readonly CloudRow[],
+): Promise<{ ok: true } | { ok: false; error: { message: string; code?: string } }> {
+  const batch = await client.insertRows(SYNC_CLOUD_TABLES.auditLog, rows);
+  if (batch.ok) return { ok: true };
+  if (batch.error.code !== "23505") return batch;
+  for (const row of rows) {
+    const single = await client.insertRows(SYNC_CLOUD_TABLES.auditLog, [row]);
+    if (!single.ok && single.error.code !== "23505") return single;
+  }
+  return { ok: true };
+}
+
 interface DeferredArchive {
   entity: "projects" | "datasets";
   item: PushPlanItem;
@@ -330,11 +353,11 @@ export async function pushGenericBatch(
 
   if (inserts.length > 0) {
     if (helpers.cancelled()) return { stopped: true };
-    const result = await ctx.client.upsertRows(
-      table,
-      inserts.map((entry) => entry.row),
-      entity === "auditLog" ? { ignoreDuplicates: true } : undefined,
-    );
+    const insertRows = inserts.map((entry) => entry.row);
+    const result =
+      entity === "auditLog"
+        ? await insertAuditRows(ctx.client, insertRows)
+        : await ctx.client.upsertRows(table, insertRows);
     if (!result.ok) {
       return helpers.failBatch(
         entity,
@@ -468,10 +491,9 @@ export async function flushOwnAuditRows(
       row.localOnly !== true,
   );
   if (own.length === 0) return;
-  const result = await client.upsertRows(
-    SYNC_CLOUD_TABLES.auditLog,
+  const result = await insertAuditRows(
+    client,
     own.map((row) => toCloudRecord("auditLog", row)),
-    { ignoreDuplicates: true },
   );
   if (!result.ok) {
     report.errors.push(

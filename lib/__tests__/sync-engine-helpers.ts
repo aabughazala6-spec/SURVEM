@@ -151,6 +151,17 @@ export class MockCloud implements SyncCloudClient {
     const failure = this.maybeFail<null>(table);
     if (failure !== null) return failure;
     this.log.push(`upsert ${table} x${rows.length}`);
+    // Live P-08 (2026-12-14): ON CONFLICT arbitration needs the
+    // SELECT policy; audit read is admin-only, so a non-admin
+    // audit upsert is refused 42501 even ignore-duplicates.
+    if (
+      table === "audit_log" &&
+      rows.some((row) => this.actorRole(row.project_id) !== "admin")
+    ) {
+      return this.refusal(
+        "new row violates row-level security policy for table \"audit_log\"",
+      );
+    }
     const noUpdatePolicy = ["qa_runs", "exports", "audit_log"];
     const creatorGated = [
       "points", "observations", "imports", "traverses",
@@ -202,6 +213,37 @@ export class MockCloud implements SyncCloudClient {
         if (triggerRefusal !== null) return this.refusal(triggerRefusal, "P0001");
       }
       this.table(table).set(id, { ...existing, ...row });
+    }
+    return { ok: true, value: null };
+  }
+
+  /** Plain INSERT (audit path): duplicate id -> 23505; audit
+   * insert policy = admin/engineer member, actor = caller. */
+  async insertRows(
+    table: string,
+    rows: readonly CloudRow[],
+  ): Promise<CloudResult<null>> {
+    const failure = this.maybeFail<null>(table);
+    if (failure !== null) return failure;
+    this.log.push(`insert ${table} x${rows.length}`);
+    for (const rawRow of rows) {
+      const row = this.postgrestRow(rawRow);
+      const id = String(row.id);
+      if (this.table(table).has(id)) {
+        return this.refusal("duplicate key value violates unique constraint", "23505");
+      }
+      if (table === "audit_log") {
+        if (String(row.actor) !== this.actorId) {
+          return this.refusal("actor must equal auth.uid()");
+        }
+        const role = this.actorRole(row.project_id);
+        if (role !== "admin" && role !== "engineer") {
+          return this.refusal(
+            "new row violates row-level security policy for table \"audit_log\"",
+          );
+        }
+      }
+      this.table(table).set(id, { ...row });
     }
     return { ok: true, value: null };
   }

@@ -61,6 +61,19 @@ export interface SyncCloudClient {
     options?: { ignoreDuplicates?: boolean },
   ): Promise<CloudResult<null>>;
   /**
+   * Plain INSERT (no ON CONFLICT). Required for audit_log: live
+   * P-08 proof (2026-12-14) showed an upsert — even
+   * ignore-duplicates — is refused 42501 for a non-admin, because
+   * ON CONFLICT arbitration needs the SELECT policy and audit
+   * read is admin-only (D-115). A plain insert by an
+   * admin/engineer member succeeds; an already-present id
+   * answers 23505, which the caller treats as confirmed.
+   */
+  insertRows(
+    table: string,
+    rows: readonly CloudRow[],
+  ): Promise<CloudResult<null>>;
+  /**
    * Returns the number of rows actually updated (0 = RLS
    * refusal OR a failed `expected` condition — M6 conditional
    * write: the row must still carry the snapshot values the
@@ -146,6 +159,12 @@ export function createSupabaseSyncClient(
           onConflict: "id",
           ignoreDuplicates: options?.ignoreDuplicates === true,
         });
+        return fromPostgrest(null, error);
+      }),
+    insertRows: (table, rows) =>
+      guard(async () => {
+        if (rows.length === 0) return { ok: true, value: null };
+        const { error } = await client.from(table).insert([...rows]);
         return fromPostgrest(null, error);
       }),
     updateRow: (table, id, row, options) =>

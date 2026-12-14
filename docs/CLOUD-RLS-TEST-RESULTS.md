@@ -649,3 +649,414 @@ Both denials are silent no-ops (`200 []`), proven by state verification afterwar
 **§6 is closed: yes.** All six plan checks (§6.1–§6.6) have now been executed live and pass — select visibility by role, insert own-actor vs forged-actor, append-only (no update/delete even for an admin), and the NULL-project fail-closed row.
 
 **RLS review ready: yes, on the evidence executed.** Run 3 (§0–§5: 131/131) plus run 3b (§6: 10/10) means the whole test plan has now run green. What remains open is not test evidence but owner decisions and future app work: F-07 (archived point codes block reuse — still unanswered), O-3 (audit_log SELECT admins-only — the tested behaviour; confirmation only), O-4 (the app writes no audit rows yet — future app work), and the §5.9 concurrent-removal race (known TOCTOU, same class as the local layer, not tested live).
+
+---
+
+# Run 4 (partial) 2026-12-14 — migration 0004 applied; §8 blocked on email confirmation
+
+**Precondition:** migration `0004_sync_tables_adoption.sql` applied live
+2026-12-14 via dashboard SQL editor in 7 chunks, all "Success. No rows
+returned". Shape verified in dashboard: 11 tables, RLS true on all,
+policy counts audit_log 2, datasets 3, exports 2, imports 3,
+memberships 4, observations 3, points 3, projects 3, qa_issues 3,
+qa_runs 2, traverses 3 (31 total — matches plan §8.0).
+
+**Anon checks executed (apikey header only):**
+- GET imports/traverses/qa_runs/qa_issues/exports/projects/audit_log
+  → 401 `42501 permission denied for function is_dataset_member`
+  (resp. is_project_member / has_project_role). Anon reads are now
+  denied at the helper-execute level (§8.4b.5), not `200 []`.
+- POST to each new table → 401 `42501 permission denied for function
+  has_dataset_role`.
+- RPC `is_admin_anywhere` → 401 `42501 permission denied`;
+  RPC `adopt_project` → 401 `42501 permission denied` (anon cannot adopt).
+- RPC `is_project_member` probe used a wrong parameter name → 404
+  PGRST202; inconclusive, retest with correct signature in the full run.
+
+**Blocker — §8.1–§8.4b matrix and two-account sync NOT executed.**
+Email confirmation is ON (re-enabled 2026-12-04). Test-user sign-up:
+`admin-rls4-test@survem.invalid` → 400 `email_address_invalid`
+(GoTrue validation has tightened since run 3; `.invalid` under a
+non-example domain is now rejected); `admin-ps10-test@example.invalid`
+passes validation → 429 `over_email_send_rate_limit` (confirmation
+mail cannot be sent/received for fake addresses, and the send rate
+limit is already tripped). No session can be obtained for fresh test
+users, and run-3 users' passwords were per-process and are lost.
+Toggling email confirmation OFF for the test window, then back ON,
+is an owner decision in the moment (same pattern as run 3) — not done
+here. PS-10 §5.7 evidence therefore remains incomplete: 0004 applied
+and shape-verified, anon surface verified; role matrix, adoption,
+audit-trust and two-account round-trip still outstanding.
+No test users/projects created or deleted in this run; nothing to clean up.
+
+---
+
+# Run 4 (full) 2026-12-14 — §8 matrix + two-account live sync: FULL PASS
+
+**Precondition:** migration `0004_sync_tables_adoption.sql` applied live
+2026-12-14 (dashboard, 7 chunks, all Success; shape 11 tables RLS-on,
+31 policies exact per plan §8.0). Email confirmation temporarily
+DISABLED by the owner's explicit approval for this test window only
+(run-3 pattern); **re-enabling after the run is the owner's/parent's
+step and was still pending when this section was written.**
+Test users: fresh `@example.invalid` addresses (suffix `ps10r4`):
+admin, engineer, field, outsider, adopter, racer, engx. No
+service_role; anon key + user JWTs only. No keys/JWTs/passwords in
+this file (password in `/tmp` scratch only).
+
+**Result: 227/227 REST checks PASS** (§8.1 23-row matrix x roles,
+§8.2 freeze/immutability/uniqueness, §8.3 adoption, §8.4 audit,
+§8.4b audit-trust/cross-project/anon-helper-revocation/adoption
+mismatch+race), plus the app-engine two-account proof below.
+Anon reads of the new tables answer 401 `42501 permission denied
+for function ...` (helper execute revoked, §8.4b.5) rather than the
+`[]` the §8.1 table originally printed — recorded as the declared
+behaviour, not a failure. Denied PATCH/DELETE with no matching
+policy answer silent `200 []`; every such denial was proven by
+state verification (row still exists / unchanged).
+
+## Two-account sync proof (app engine, live Supabase)
+
+Run through the real sync engine (`executeSyncProject` /
+`pullCloudProject` / `resolveConflictPull` over
+`createSupabaseSyncClient` + supabase-js, two real accounts,
+separate local Dexie databases; temporary live test, deleted after
+the run, never pushed):
+
+- Admin push: `completed`, pendingAfter 0; pushed projects 1,
+  datasets 1, memberships 2, points 1 (origin `adjusted`),
+  observations 1, imports 1, traverses 1, qaRuns 1, qaIssues 1,
+  exports 1, auditLog 6. Project created via `create_project` RPC
+  at the local id (D-111).
+- Engineer fresh-device pull: `completed`, pendingAfter 0; all
+  entities present identically (point origin `adjusted`), audit
+  not pulled (admin-only, D-115, declared note), engineer's own
+  `sync.pull` audit row pushed.
+- Admin fresh-device pull: audit rows present with correct actors
+  (project.create/membership.add/dataset.create/point.create/
+  observation.create/sync.push by admin; sync.pull by engineer).
+- Conflict: both sides moved (local v4, cloud v4, last synced v3)
+  -> status `conflict`, 1 named conflict, push refused before any
+  dataset write (FR-05). `resolveConflictPull`: conflict copy
+  saved as archived local-only dataset with all record kinds,
+  cloud point present locally, audit transport intent preserved.
+- Membership revocation: admin removed engineer and synced
+  (`completed`); engineer's subsequent sync was refused by name
+  and nothing was pushed (the message says the project "does not
+  exist in the cloud" because RLS hides it from a non-member —
+  named refusal, pending kept; wording noted, not a data leak).
+- Archived cloud project: archive pushed last after children
+  (FR-11 sequencing, `completed`); a pending child write against
+  the archived cloud project was held by name (FR-11), status
+  `partial`, pending kept.
+- Adoption: proven in §8.3/§8.4b.6 above (idempotent retry,
+  collision refusal, O-1 denial, archived adoption, bogus status
+  denial, name/status mismatch refusal, concurrent race exactly
+  one winner).
+
+## Finding found and fixed by this run (live-only bug)
+
+**Engineer audit push was broken live.** Audit rows were pushed by
+upsert with ignore-duplicates; Postgres ON CONFLICT arbitration
+needs the SELECT policy, audit read is admin-only (D-115), so a
+non-admin member's audit upsert is refused 42501 while a plain
+INSERT succeeds (both proven live by direct REST calls). The mock
+cloud hid this. Fix: audit rows now go by plain INSERT
+(`insertRows` on the sync client; batch 23505 falls back to
+per-row inserts treating duplicates as confirmed), and the mock
+now refuses non-admin audit upserts to mirror live. Re-run of the
+live proof after the fix: engineer pull `completed`,
+pendingAfter 0, `sync.pull` audit row pushed. Sync unit suites
+39/39 and `tsc --noEmit` clean after the fix.
+
+## Cleanup / leftovers
+
+Nothing deleted (no-delete discipline; prior run-3/3b data
+untouched). Left live from this run, all clearly test-named:
+7 test users (`*-ps10r4-test@example.invalid`); projects
+P1 `73aa0e74-e52e-43dc-8465-f71bfa541270`,
+PA `1d0f9777-bd43-4031-b277-1a73bbec8d78`,
+PB `b22459c5-c237-44b7-b978-a01ca2ab56c0`,
+PC `c622beaf-7506-42c3-b71c-aea9b03f29ef` (archived),
+race project `ef1c22c0-da8b-43a2-ad4b-6f24ecc59967`,
+live-sync projects `634d89ee-8e08-4e3e-a152-ab99bfa2ecee`
+(first attempt, stopped at a test assertion) and
+`f68ce54f-10a7-42c7-b15f-4dcf0859dc4f` (archived at end of proof).
+Cleanup is an owner dashboard decision.
+
+## Judgment — PS-10 §5.7 evidence
+
+(1) 0004 applied live with owner present: YES. (2) Extended live
+RLS matrix documented here: YES, 227/227. (3) Two-account
+round-trip E2E against the real project (push, pull on another
+account/device, conflict refused + human resolution, adoption):
+YES. (4) Audit written by the app, visible cloud-side with
+correct actor, admin-only read: YES. The PS-01..PS-09 Security
+conditions (cloud sync + O-4) are closable on this evidence;
+Egypt 1907 ground-truth (PS-09/D-99), F-07 and the §5.9
+concurrent last-admin race remain open by name, as declared.
+
+## Per-check record (227 checks)
+
+
+### 1 (7/7)
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 1 signup+signin admin | 200 + jwt | signup=200 signin=200 uid=be243ee4-5d8a-442e-b9da-417ae25b6b6f | PASS |
+| 1 signup+signin engineer | 200 + jwt | signup=200 signin=200 uid=b9453e7a-1e71-4d41-a88c-cfd55fd20b0e | PASS |
+| 1 signup+signin field | 200 + jwt | signup=200 signin=200 uid=ba8e3214-41a0-44c3-afc7-16ed8da55798 | PASS |
+| 1 signup+signin outsider | 200 + jwt | signup=200 signin=200 uid=3ca24cc2-014f-43b5-9156-173e3504f7a2 | PASS |
+| 1 signup+signin adopter | 200 + jwt | signup=200 signin=200 uid=eb6fffa4-546a-4736-8427-18c3feed4577 | PASS |
+| 1 signup+signin racer | 200 + jwt | signup=200 signin=200 uid=88f3ca5d-1417-4209-9d86-11381e2a1dff | PASS |
+| 1 signup+signin engx | 200 + jwt | signup=200 signin=200 uid=86c8f649-5cfa-4bfa-8ef0-bbdba0f36fdc | PASS |
+
+### setup (13/13)
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| setup create P1 via RPC | 200 | 200 {"id":"73aa0e74-e52e-43dc-8465-f71bfa541270","name":"PS10 Run4 P1","description":null,"status":"active","created_by":"be | PASS |
+| setup add engineer | 201 | 201 | PASS |
+| setup add field | 201 | 201 | PASS |
+| setup create D1 | 201 | 201 [{"id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","project_id":"73aa0e74-e52e-43dc-8465-f71bfa541270","name":"D1","type":"fi | PASS |
+| setup PT-1 | 201 | 201 | PASS |
+| setup OB-1 | 201 | 201 | PASS |
+| setup IMP-1 | 201 | 201 [{"id":"8945ec63-cf45-4c67-9ce9-2bff1fbb2b95","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","file_name":"f.csv","f | PASS |
+| setup IMP-M | 201 | 201 [{"id":"3dd0f3c7-2ea4-4245-8445-3c6841a5325c","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","file_name":"m.csv","f | PASS |
+| setup TR-1 | 201 | 201 [{"id":"8cc6ec19-49bb-4811-adcb-ffe33743bcd3","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","name":"TR-1","type":" | PASS |
+| setup QR-1 | 201 | 201 [{"id":"c9dc9033-7ecc-45ca-b70e-d253c784fe5f","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","name":"QR-1","dataset | PASS |
+| setup QI-1 | 201 | 201 [{"id":"320b6519-ce8f-4db4-8cf1-7d4ae02f215b","run_id":"c9dc9033-7ecc-45ca-b70e-d253c784fe5f","dataset_id":"67d53af0-a9d | PASS |
+| setup EX-1 | 201 | 201 [{"id":"3faaa217-a568-4601-8b4f-e84168853fbd","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","format":"csv","kind": | PASS |
+| setup PT-ADJ adjusted | 201 | 201 [{"id":"ef0b77cb-0164-42b6-8621-6195452847cf","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","code":"P-ADJ","eastin | PASS |
+
+### 8.1 (130/130)
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 8.1.1 GET imports admin | rows | 200 rows=2 | PASS |
+| 8.1.1 GET imports engineer | rows | 200 rows=2 | PASS |
+| 8.1.1 GET imports field | rows | 200 rows=2 | PASS |
+| 8.1.1 GET imports outsider | [] | 200 rows=0 | PASS |
+| 8.1.1 GET imports anon | denied (8.4b.5 helper revoke) | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_dataset_member"} | PASS |
+| 8.1.2 POST imports admin | 201 | 201 [{"id":"d563f6a2-9719-48ff-b1bd-c2c11c8f8023","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","file_name":"97a0a7.cs | PASS |
+| 8.1.2 POST imports engineer | 201 | 201 [{"id":"24d5a261-d87a-4fe6-b086-af1f699c885b","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","file_name":"18b31e.cs | PASS |
+| 8.1.2 POST imports field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"imports\""} | PASS |
+| 8.1.2 POST imports outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"imports\""} | PASS |
+| 8.1.2 POST imports anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.3 PATCH imports admin | 200 | 200 [{"id":"3dd0f3c7-2ea4-4245-8445-3c6841a5325c","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","file_name":"m.csv","f | PASS |
+| 8.1.3 PATCH imports engineer | 200 | 200 [{"id":"3dd0f3c7-2ea4-4245-8445-3c6841a5325c","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","file_name":"m.csv","f | PASS |
+| 8.1.3 PATCH imports field | denied | 200 [] | PASS |
+| 8.1.3 PATCH imports outsider | denied | 200 [] | PASS |
+| 8.1.3 PATCH imports anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.4 DELETE imports admin | denied | 200 [] | PASS |
+| 8.1.4 DELETE imports engineer | denied | 200 [] | PASS |
+| 8.1.4 DELETE imports field | denied | 200 [] | PASS |
+| 8.1.4 DELETE imports outsider | denied | 200 [] | PASS |
+| 8.1.4 DELETE imports anon | denied | 200 [] | PASS |
+| 8.1.5 GET traverses admin | rows | 200 rows=1 | PASS |
+| 8.1.5 GET traverses engineer | rows | 200 rows=1 | PASS |
+| 8.1.5 GET traverses field | rows | 200 rows=1 | PASS |
+| 8.1.5 GET traverses outsider | [] | 200 rows=0 | PASS |
+| 8.1.5 GET traverses anon | denied (8.4b.5 helper revoke) | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_dataset_member"} | PASS |
+| 8.1.6 POST traverses admin | 201 | 201 [{"id":"e232d69f-63b5-41a5-973a-e44ef07cbcd8","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","name":"TR-9ca960","ty | PASS |
+| 8.1.6 POST traverses engineer | 201 | 201 [{"id":"74f768fb-96d2-4f5a-8310-5824c6fa9193","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","name":"TR-d031c5","ty | PASS |
+| 8.1.6 POST traverses field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"traverses\""} | PASS |
+| 8.1.6 POST traverses outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"traverses\""} | PASS |
+| 8.1.6 POST traverses anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.7 PATCH traverses admin | 200 | 200 [{"id":"8cc6ec19-49bb-4811-adcb-ffe33743bcd3","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","name":"TR-1","type":" | PASS |
+| 8.1.7 PATCH traverses engineer | 200 | 200 [{"id":"8cc6ec19-49bb-4811-adcb-ffe33743bcd3","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","name":"TR-1","type":" | PASS |
+| 8.1.7 PATCH traverses field | denied | 200 [] | PASS |
+| 8.1.7 PATCH traverses outsider | denied | 200 [] | PASS |
+| 8.1.7 PATCH traverses anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.8 DELETE traverses admin | denied | 200 [] | PASS |
+| 8.1.8 DELETE traverses engineer | denied | 200 [] | PASS |
+| 8.1.8 DELETE traverses field | denied | 200 [] | PASS |
+| 8.1.8 DELETE traverses outsider | denied | 200 [] | PASS |
+| 8.1.8 DELETE traverses anon | denied | 200 [] | PASS |
+| 8.1.9 GET qa_runs admin | rows | 200 rows=1 | PASS |
+| 8.1.9 GET qa_runs engineer | rows | 200 rows=1 | PASS |
+| 8.1.9 GET qa_runs field | rows | 200 rows=1 | PASS |
+| 8.1.9 GET qa_runs outsider | [] | 200 rows=0 | PASS |
+| 8.1.9 GET qa_runs anon | denied (8.4b.5 helper revoke) | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_dataset_member"} | PASS |
+| 8.1.10 POST qa_runs admin | 201 | 201 [{"id":"a67dc9d6-8f97-432f-9a83-c18cac0f46fc","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","name":"QR-0c06bb","da | PASS |
+| 8.1.10 POST qa_runs engineer | 201 | 201 [{"id":"3987eab8-b7b0-49b4-a446-9329a0706a43","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","name":"QR-e4c952","da | PASS |
+| 8.1.10 POST qa_runs field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_runs\""} | PASS |
+| 8.1.10 POST qa_runs outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_runs\""} | PASS |
+| 8.1.10 POST qa_runs anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.11 PATCH qa_runs admin | denied | 200 [] | PASS |
+| 8.1.11 PATCH qa_runs engineer | denied | 200 [] | PASS |
+| 8.1.11 PATCH qa_runs field | denied | 200 [] | PASS |
+| 8.1.11 PATCH qa_runs outsider | denied | 200 [] | PASS |
+| 8.1.11 PATCH qa_runs anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_dataset_member"} | PASS |
+| 8.1.12 DELETE qa_runs admin | denied | 200 [] | PASS |
+| 8.1.12 DELETE qa_runs engineer | denied | 200 [] | PASS |
+| 8.1.12 DELETE qa_runs field | denied | 200 [] | PASS |
+| 8.1.12 DELETE qa_runs outsider | denied | 200 [] | PASS |
+| 8.1.12 DELETE qa_runs anon | denied | 200 [] | PASS |
+| 8.1.13 GET qa_issues admin | rows | 200 rows=1 | PASS |
+| 8.1.13 GET qa_issues engineer | rows | 200 rows=1 | PASS |
+| 8.1.13 GET qa_issues field | rows | 200 rows=1 | PASS |
+| 8.1.13 GET qa_issues outsider | [] | 200 rows=0 | PASS |
+| 8.1.13 GET qa_issues anon | denied (8.4b.5 helper revoke) | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_dataset_member"} | PASS |
+| 8.1.14 POST qa_issues admin | 201 | 201 [{"id":"bcc0f57d-4fba-4880-a39a-53023f946781","run_id":"c9dc9033-7ecc-45ca-b70e-d253c784fe5f","dataset_id":"67d53af0-a9d | PASS |
+| 8.1.14 POST qa_issues engineer | 201 | 201 [{"id":"d3d7766b-f6d6-44bf-9e35-cedc05775f22","run_id":"c9dc9033-7ecc-45ca-b70e-d253c784fe5f","dataset_id":"67d53af0-a9d | PASS |
+| 8.1.14 POST qa_issues field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_issues\""} | PASS |
+| 8.1.14 POST qa_issues outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_issues\""} | PASS |
+| 8.1.14 POST qa_issues anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.15 PATCH qa_issues admin | 200 | 200 [{"id":"320b6519-ce8f-4db4-8cf1-7d4ae02f215b","run_id":"c9dc9033-7ecc-45ca-b70e-d253c784fe5f","dataset_id":"67d53af0-a9d | PASS |
+| 8.1.15 PATCH qa_issues engineer | 200 | 200 [{"id":"320b6519-ce8f-4db4-8cf1-7d4ae02f215b","run_id":"c9dc9033-7ecc-45ca-b70e-d253c784fe5f","dataset_id":"67d53af0-a9d | PASS |
+| 8.1.15 PATCH qa_issues field | denied | 200 [] | PASS |
+| 8.1.15 PATCH qa_issues outsider | denied | 200 [] | PASS |
+| 8.1.15 PATCH qa_issues anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.16 DELETE qa_issues admin | denied | 200 [] | PASS |
+| 8.1.16 DELETE qa_issues engineer | denied | 200 [] | PASS |
+| 8.1.16 DELETE qa_issues field | denied | 200 [] | PASS |
+| 8.1.16 DELETE qa_issues outsider | denied | 200 [] | PASS |
+| 8.1.16 DELETE qa_issues anon | denied | 200 [] | PASS |
+| 8.1.17 GET exports admin | rows | 200 rows=1 | PASS |
+| 8.1.17 GET exports engineer | rows | 200 rows=1 | PASS |
+| 8.1.17 GET exports field | rows | 200 rows=1 | PASS |
+| 8.1.17 GET exports outsider | [] | 200 rows=0 | PASS |
+| 8.1.17 GET exports anon | denied (8.4b.5 helper revoke) | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_dataset_member"} | PASS |
+| 8.1.18 POST exports admin | 201 | 201 [{"id":"4e493f97-be64-468c-889e-b65d1379b75a","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","format":"csv","kind": | PASS |
+| 8.1.18 POST exports engineer | 201 | 201 [{"id":"feeadc73-bf2d-4a41-9046-fc1eb955673d","dataset_id":"67d53af0-a9d6-4d61-9caa-c3809f71429a","format":"csv","kind": | PASS |
+| 8.1.18 POST exports field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"exports\""} | PASS |
+| 8.1.18 POST exports outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"exports\""} | PASS |
+| 8.1.18 POST exports anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.19 PATCH exports admin | denied | 200 [] | PASS |
+| 8.1.19 PATCH exports engineer | denied | 200 [] | PASS |
+| 8.1.19 PATCH exports field | denied | 200 [] | PASS |
+| 8.1.19 PATCH exports outsider | denied | 200 [] | PASS |
+| 8.1.19 PATCH exports anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_dataset_member"} | PASS |
+| 8.1.20 DELETE exports admin | denied | 200 [] | PASS |
+| 8.1.20 DELETE exports engineer | denied | 200 [] | PASS |
+| 8.1.20 DELETE exports field | denied | 200 [] | PASS |
+| 8.1.20 DELETE exports outsider | denied | 200 [] | PASS |
+| 8.1.20 DELETE exports anon | denied | 200 [] | PASS |
+| 8.1.21 POST points adjusted admin | 201 | 201 | PASS |
+| 8.1.21 POST points adjusted engineer | 201 | 201 | PASS |
+| 8.1.21 POST points adjusted field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"points\""} | PASS |
+| 8.1.21 POST points adjusted outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"points\""} | PASS |
+| 8.1.21 POST points adjusted anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.22 POST points teleported admin | denied | 400 {"code":"23514","details":null,"hint":null,"message":"new row for relation \"points\" violates check constraint \"points_origin_check\""} | PASS |
+| 8.1.22 POST points teleported engineer | denied | 400 {"code":"23514","details":null,"hint":null,"message":"new row for relation \"points\" violates check constraint \"points_origin_check\""} | PASS |
+| 8.1.22 POST points teleported field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"points\""} | PASS |
+| 8.1.22 POST points teleported outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"points\""} | PASS |
+| 8.1.22 POST points teleported anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.23 POST imports forged created_by admin | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"imports\""} | PASS |
+| 8.1.23 POST imports forged created_by engineer | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"imports\""} | PASS |
+| 8.1.23 POST imports forged created_by field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"imports\""} | PASS |
+| 8.1.23 POST imports forged created_by outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"imports\""} | PASS |
+| 8.1.23 POST imports forged created_by anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.23 POST traverses forged created_by admin | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"traverses\""} | PASS |
+| 8.1.23 POST traverses forged created_by engineer | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"traverses\""} | PASS |
+| 8.1.23 POST traverses forged created_by field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"traverses\""} | PASS |
+| 8.1.23 POST traverses forged created_by outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"traverses\""} | PASS |
+| 8.1.23 POST traverses forged created_by anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.23 POST qa_runs forged created_by admin | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_runs\""} | PASS |
+| 8.1.23 POST qa_runs forged created_by engineer | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_runs\""} | PASS |
+| 8.1.23 POST qa_runs forged created_by field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_runs\""} | PASS |
+| 8.1.23 POST qa_runs forged created_by outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_runs\""} | PASS |
+| 8.1.23 POST qa_runs forged created_by anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+| 8.1.23 POST exports forged created_by admin | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"exports\""} | PASS |
+| 8.1.23 POST exports forged created_by engineer | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"exports\""} | PASS |
+| 8.1.23 POST exports forged created_by field | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"exports\""} | PASS |
+| 8.1.23 POST exports forged created_by outsider | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"exports\""} | PASS |
+| 8.1.23 POST exports forged created_by anon | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_dataset_role"} | PASS |
+
+### 8.2 (32/32)
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 8.2.1 archive D1 | 200 | 200 | PASS |
+| 8.2.1 POST imports archived D1 | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"imports\""} | PASS |
+| 8.2.1 POST traverses archived D1 | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"traverses\""} | PASS |
+| 8.2.1 POST qa_runs archived D1 | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_runs\""} | PASS |
+| 8.2.1 POST qa_issues archived D1 | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_issues\""} | PASS |
+| 8.2.1 PATCH imports archived D1 | denied | 200 [] | PASS |
+| 8.2.1 PATCH traverses archived D1 | denied | 200 [] | PASS |
+| 8.2.1 PATCH qa_issues archived D1 | denied | 200 [] | PASS |
+| 8.2.1 POST exports archived D1 (D-71 exception) | 201 | 201 | PASS |
+| 8.2.1 unarchive D1 | 200 | 200 | PASS |
+| 8.2.2 archive P1 | 200 | 200 | PASS |
+| 8.2.2 POST imports archived P1 | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"imports\""} | PASS |
+| 8.2.2 POST traverses archived P1 | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"traverses\""} | PASS |
+| 8.2.2 POST qa_runs archived P1 | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_runs\""} | PASS |
+| 8.2.2 POST qa_issues archived P1 | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"qa_issues\""} | PASS |
+| 8.2.2 POST exports archived P1 (exception) | 201 | 201 | PASS |
+| 8.2.2 unarchive P1 | 200 | 200 | PASS |
+| 8.2.3 commit IMP-1 | 200 | 200 | PASS |
+| 8.2.3 IMP-1 committed->preview | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"import session 8945ec63-cf45-4c67-9ce9-2bff1fbb2b95 is committed — final, cannot become preview"} | PASS |
+| 8.2.3 IMP-1 accepted_rows edit | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"import session 8945ec63-cf45-4c67-9ce9-2bff1fbb2b95: only status may change (proof record)"} | PASS |
+| 8.2.3 IMP-1 identical re-PATCH | 200 | 200 | PASS |
+| 8.2.4 TR-1 legs edit | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"traverse run 8cc6ec19-49bb-4811-adcb-ffe33743bcd3: computed content is immutable; only status may change"} | PASS |
+| 8.2.4 TR-1 applied->computed | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"traverse run 8cc6ec19-49bb-4811-adcb-ffe33743bcd3 is already applied"} | PASS |
+| 8.2.4 TR-1 identical re-PATCH | 200 | 200 | PASS |
+| 8.2.5 QI-1 measured edit | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"qa issue 320b6519-ce8f-4db4-8cf1-7d4ae02f215b: content is immutable (D-59); only status/resolution may cha | PASS |
+| 8.2.5 QI-1 acknowledged->resolved | 200 | 200 | PASS |
+| 8.2.6 create D2 | 201 | 201 | PASS |
+| 8.2.6 traverse name tr-1 dup in D1 | denied | 409 {"code":"23505","details":null,"hint":null,"message":"duplicate key value violates unique constraint \"traverses_dataset_name_unique\""} | PASS |
+| 8.2.6 traverse TR-1 in D2 | 201 | 201 | PASS |
+| 8.2.6 qa_run name qr-1 dup in D1 | denied | 409 {"code":"23505","details":null,"hint":null,"message":"duplicate key value violates unique constraint \"qa_runs_dataset_name_unique\""} | PASS |
+| 8.2.6 qa_run QR-1 in D2 | 201 | 201 | PASS |
+| 8.2.7 exports 10-char hash | denied | 400 {"code":"23514","details":null,"hint":null,"message":"new row for relation \"exports\" violates check constraint \"exports_file_hash_check\""} | PASS |
+
+### 8.3 (9/9)
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 8.3.1 adopter adopts PA | 200 same id | 200 {"id":"1d0f9777-bd43-4031-b277-1a73bbec8d78","name":"Adopted","description":null,"status":"active","created_by":"eb6fffa4-546a-4736-8427-18c | PASS |
+| 8.3.1 adopter is admin of PA | 1 admin row | 200 [{'role': 'admin'}] | PASS |
+| 8.3.2 identical adoption retry | 200, still 1 membership | 200 memberships=1 | PASS |
+| 8.3.3 outsider adopts same PA | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"project 1d0f9777-bd43-4031-b277-1a73bbec8d78 already exists in the cloud under another owner — adoption re | PASS |
+| 8.3.4 engineer-only adopts fresh | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"only a user with no memberships, or an admin somewhere, may adopt a project (bootstrap rule O-1)"} | PASS |
+| 8.3.5 admin adopts PB | 200 | 200 {"id":"b22459c5-c237-44b7-b978-a01ca2ab56c0","name":"AdminAdopted","description":null,"status":"active","created_by":"be | PASS |
+| 8.3.6 anon adopt | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function adopt_project"} | PASS |
+| 8.3.6 adopt p_status=archived | 200 archived | 200 {"id":"c622beaf-7506-42c3-b71c-aea9b03f29ef","name":"ArchivedAdopt","description":null,"status":"archived","created_by":"be243ee4-5d8a-442e-b9da-417ae25b6b6f"," | PASS |
+| 8.3.6 adopt p_status=bogus | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"project status must be active or archived"} | PASS |
+
+### 8.4b (24/24)
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 8.4b.6 adoption retry different name | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"project 1d0f9777-bd43-4031-b277-1a73bbec8d78 already adopted with different name/status — resolve the mism | PASS |
+| 8.4b.6 adoption retry different status | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"project 1d0f9777-bd43-4031-b277-1a73bbec8d78 already adopted with different name/status — resolve the mism | PASS |
+| 8.4b.6 concurrent adoption race | one 200, one named collision | codes=[200, 400] loser={"code":"P0001","details":null,"hint":null,"message":"project ef1c22c0-da8b-43a2-ad4b-6f24ecc59967 already exists in the cloud under another owner — adoption re | PASS |
+| 8.4b.1 engineer member audit own actor P1 | 201 | 201  | PASS |
+| 8.4b.1 setup engx engineer in PB | 201 | 201 | PASS |
+| 8.4b.1 engineer non-member audit naming P1 | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"audit_log\""} | PASS |
+| 8.4b.1 field member audit P1 | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"audit_log\""} | PASS |
+| 8.4b.1 audit project_id NULL | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"audit_log project_id is required"} | PASS |
+| 8.4b.1 audit forged actor | denied | 403 {"code":"42501","details":null,"hint":null,"message":"new row violates row-level security policy for table \"audit_log\""} | PASS |
+| 8.4b.2 audit record in P1 naming PB | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"audit_log record 751012b0-f517-42be-8902-5b5a72da1282 in points belongs to another project"} | PASS |
+| 8.4b.2 audit details.datasetId of P1 naming PB | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"audit_log dataset 67d53af0-a9d6-4d61-9caa-c3809f71429a belongs to another project"} | PASS |
+| 8.4b.2 setup engx membership P1 | 201 | 201 | PASS |
+| 8.4b.2 remove engx membership | 200 | 200 | PASS |
+| 8.4b.2 audit for removed membership | 201 | 201  | PASS |
+| 8.4b.3 qa_issue run D1 dataset D2 | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"qa issue c101844a-bf87-41c2-9457-3a4c37f94ad7: run c9dc9033-7ecc-45ca-b70e-d253c784fe5f belongs to dataset | PASS |
+| 8.4b.3 observation point D1 dataset D2 | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"observation c19c7e74-5d18-49dd-86ae-a6d0401b5c1c: point 751012b0-f517-42be-8902-5b5a72da1282 belongs to da | PASS |
+| 8.4b.4 QI-1 resolved_by other user | denied | 400 {"code":"P0001","details":null,"hint":null,"message":"qa issue 320b6519-ce8f-4db4-8cf1-7d4ae02f215b: resolved_by must equal the acting user"} | PASS |
+| 8.4b.4 QI-1 resolved_by own uid | 200 | 200 | PASS |
+| 8.4b.5 anon GET projects | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_project_member"} | PASS |
+| 8.4b.5 anon rpc is_admin_anywhere | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_admin_anywhere"} | PASS |
+| 8.4b.5 anon rpc is_project_member | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_project_member"} | PASS |
+| 8.4b.5 anon rpc has_project_role | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function has_project_role"} | PASS |
+| 8.4b.5 anon rpc is_dataset_member | denied | 401 {"code":"42501","details":null,"hint":null,"message":"permission denied for function is_dataset_member"} | PASS |
+| 8.4b.5 authenticated is_project_member | 200 true | 200 true | PASS |
+
+### 8 (12/12)
+
+| Check | Expected | Actual | Verdict |
+|---|---|---|---|
+| 8.4 audit insert project.create | 201 | 201 | PASS |
+| 8.4 audit insert dataset.create | 201 | 201 | PASS |
+| 8.4 audit insert point.create | 201 | 201 | PASS |
+| 8.4 audit insert import.commit | 201 | 201 | PASS |
+| 8.4 audit insert traverse.save | 201 | 201 | PASS |
+| 8.4 audit insert qa.save | 201 | 201 | PASS |
+| 8.4 audit insert export.generate | 201 | 201 | PASS |
+| 8.4 audit insert sync.push | 201 | 201 | PASS |
+| 8.4 admin reads audit rows, actor correct | all 8 present, actor=admin | 200 rows=10 present=8/8 | PASS |
+| 8.4 GET audit_log engineer | [] | 200 rows=0 | PASS |
+| 8.4 GET audit_log field | [] | 200 rows=0 | PASS |
+| 8.4 GET audit_log outsider | [] | 200 rows=0 | PASS |
