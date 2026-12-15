@@ -39,7 +39,6 @@ import {
 } from "./sync-types";
 import type { ProjectRole } from "./types";
 
-
 const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "points",
   "observations",
@@ -58,7 +57,6 @@ const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
   "reports",
   "auditLog",
 ]);
-
 interface DeferredArchive {
   entity: "projects" | "datasets";
   item: PushPlanItem;
@@ -68,6 +66,7 @@ import {
   pushGenericBatch,
   type PushContext,
 } from "./sync-push-batch";
+import { stakeoutDependentLabel, stakeoutHoldReason } from "./sync-push-stakeout-hold";
 export { flushOwnAuditRows, type PushContext } from "./sync-push-batch";
 export async function executePush(
   ctx: PushContext,
@@ -144,7 +143,8 @@ export async function executePush(
 
   // Freeze-relevant child writes still pending per dataset.
   const freezeChildren = new Map<string, number>();
-  for (const batch of plan.push.batches) {
+  for (const plannedBatch of plan.push.batches) {
+    let batch = plannedBatch;
     if (FREEZE_EXEMPT.has(batch.entity)) continue;
     if (batch.entity === "projects" || batch.entity === "memberships") {
       continue;
@@ -202,17 +202,15 @@ export async function executePush(
     return { stopped: true };
   };
 
-  for (const batch of plan.push.batches) {
+  for (const plannedBatch of plan.push.batches) {
+    let batch = plannedBatch;
     if (cancelled()) return { stopped: true };
     progress(`pushing ${batch.entity}`);
 
     // PS-13 P-07 M1: migration 0006 not applied yet — hold
     // report intents by name (they stay pending, nothing is
     // cleared or rewritten) while every other entity syncs.
-    if (
-      batch.entity === "stakeoutRuns" &&
-      ctx.cloud.stakeoutRunsTableMissing === true
-    ) {
+    if (batch.entity === "stakeoutRuns" && ctx.cloud.stakeoutRunsTableMissing === true) {
       for (const item of batch.items) {
         hold(
           "stakeoutRuns",
@@ -222,10 +220,25 @@ export async function executePush(
       }
       continue;
     }
+    // P-07 m4: hold 0008-dependent records by name
+    // (lib/sync-push-stakeout-hold.ts); rest pushes.
     if (
-      batch.entity === "reviewRecords" &&
-      ctx.cloud.reviewRecordsTableMissing === true
+      ctx.cloud.stakeoutRunsTableMissing === true &&
+      ["qaIssues", "exports", "reports"].includes(batch.entity)
     ) {
+      const remaining: PushPlanItem[] = [];
+      for (const item of batch.items) {
+        const what = stakeoutDependentLabel(
+          batch.entity,
+          localByEntity[batch.entity]?.get(item.recordId),
+        );
+        if (what === null) remaining.push(item);
+        else hold(batch.entity, item, stakeoutHoldReason(what));
+      }
+      if (remaining.length === 0) continue;
+      batch = { ...batch, items: remaining };
+    }
+    if (batch.entity === "reviewRecords" && ctx.cloud.reviewRecordsTableMissing === true) {
       for (const item of batch.items) {
         hold(
           "reviewRecords",

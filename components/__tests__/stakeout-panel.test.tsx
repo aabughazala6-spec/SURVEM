@@ -69,6 +69,11 @@ describe("StakeoutPanel", () => {
     ).toBeTruthy();
     fireEvent.click(
       await screen.findByRole("button", {
+        name: "Open stakeout panel",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
         name: "Compute comparison",
       }),
     );
@@ -83,6 +88,90 @@ describe("StakeoutPanel", () => {
     ).toBeTruthy();
   });
 
+  it("P-07 M1: lazy — no load or controls until opened", async () => {
+    await seedWorkspace();
+    renderPanel();
+    expect(
+      await screen.findByRole("heading", {
+        name: "Stakeout / As-Built",
+      }),
+    ).toBeTruthy();
+    // Collapsed: no Dexie load happened, no controls rendered.
+    expect(useSurvemStore.getState().stakeoutRoleLoaded).toBe(false);
+    expect(
+      screen.queryByRole("button", { name: "Compute comparison" }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Open stakeout panel" }),
+    );
+    expect(
+      await screen.findByRole("button", {
+        name: "Compute comparison",
+      }),
+    ).toBeTruthy();
+    expect(useSurvemStore.getState().stakeoutRoleLoaded).toBe(true);
+  });
+
+  it("P-07 M3: unmatched codes are display-capped with declared total", async () => {
+    await seedWorkspace();
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Open stakeout panel",
+      }),
+    );
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Compute comparison",
+      }),
+    );
+    await screen.findByText(/Comparison preview \(not saved\)/);
+    const preview = useSurvemStore.getState().stakeoutPreview;
+    if (preview === null) throw new Error("preview missing");
+    const codes = Array.from(
+      { length: 150 },
+      (_, i) => `U${String(i).padStart(3, "0")}`,
+    );
+    useSurvemStore.setState({
+      stakeoutPreview: {
+        ...preview,
+        computation: {
+          ...preview.computation,
+          unmatchedDesignCodes: codes,
+          summary: {
+            ...preview.computation.summary,
+            unmatchedDesignCount: codes.length,
+          },
+        },
+      },
+    });
+    expect(
+      await screen.findByText(/first 100 of 150 unmatched codes/),
+    ).toBeTruthy();
+    expect(screen.queryByText(/U149/)).toBeNull();
+    expect(screen.getByText(/U099/)).toBeTruthy();
+  });
+
+  it("P-07 m6: pair change mid-compute does not install stale preview", async () => {
+    const { design } = await seedWorkspace();
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Open stakeout panel",
+      }),
+    );
+    await screen.findByRole("button", {
+      name: "Compute comparison",
+    });
+    const store = useSurvemStore.getState();
+    const pending = store.computeStakeoutAction();
+    // Change the pair before the async compute lands.
+    store.setStakeoutDesignDatasetId("");
+    await pending;
+    expect(useSurvemStore.getState().stakeoutPreview).toBeNull();
+    expect(design.id).toBeTruthy();
+  });
+
   it("field member computes but sees no save button (D-187)", async () => {
     const { project, asBuilt } = await seedWorkspace();
     await addMember(project.id, FIELD_ID, "field", db, "local-user");
@@ -92,6 +181,11 @@ describe("StakeoutPanel", () => {
     await store.selectProject(project.id);
     await store.selectDataset(asBuilt.id);
     renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Open stakeout panel",
+      }),
+    );
     expect(
       await screen.findByText(/saving a run is Admin\/Engineer only/),
     ).toBeTruthy();

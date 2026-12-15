@@ -208,7 +208,23 @@ export async function saveConflictCopy(
   copied.qaIssues = (copied.qaIssues ?? []).map((record) => {
     const issue = record as QaIssue;
     const mapped = idMap.get(issue.runId);
-    return mapped === undefined ? issue : { ...issue, runId: mapped };
+    // P-07 m6: an asbuilt-deviation issue's affected
+    // stakeoutRun reference remaps to the copied run, never
+    // dangles at the original dataset's run.
+    const affected = issue.affected.map((entry) => {
+      if (entry.kind !== "stakeoutRun" || entry.id === undefined) {
+        return entry;
+      }
+      const mappedRun = idMap.get(entry.id);
+      return mappedRun === undefined
+        ? entry
+        : { ...entry, id: mappedRun };
+    });
+    return {
+      ...issue,
+      ...(mapped === undefined ? {} : { runId: mapped }),
+      affected,
+    };
   });
   await dbInstance.transaction(
     "rw",

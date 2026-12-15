@@ -13,7 +13,11 @@
  * Run: npm run bench:stakeout
  */
 
+import "fake-indexeddb/auto";
+import { SurvemDb } from "../lib/db";
 import { computeStakeout } from "../lib/stakeout-engine";
+import { readLatestStakeoutRun } from "../lib/stakeout-runs";
+import type { StakeoutRun } from "../lib/stakeout-types";
 import type { StakeoutDatasetContext } from "../lib/stakeout-engine";
 import {
   STAKEOUT_DEFAULT_TOLERANCES,
@@ -118,6 +122,71 @@ async function main(): Promise<void> {
       `(bar ${BAR_MS} ms) — ${med < BAR_MS ? "PASS" : "FAIL"}`,
   );
   if (med >= BAR_MS) process.exitCode = 1;
+
+  // P-07 M4 measure: latest-run read over a history of full
+  // runs. Reverse index cursor (stops at the latest sane
+  // stamp) vs the old whole-history toArray materialization.
+  const benchDb = new SurvemDb("bench-stakeout-latest");
+  const result = {
+    code: "A1", asBuiltCode: "A1", deltaE: 0.01, deltaN: 0,
+    horizontalM: 0.01, deltaH: 0.005,
+    deltaHUnavailableReason: null, heightKind: "orthometric" as const,
+    verdict: "within" as const, horizontalOnly: false,
+  };
+  const runs: StakeoutRun[] = Array.from({ length: 100 }, (_, i) => ({
+    id: `run-${String(i).padStart(3, "0")}`,
+    projectId: "bench-project",
+    datasetId: "asbuilt",
+    datasetVersion: 1,
+    designDatasetId: "design",
+    designDatasetVersion: 1,
+    crs: "EPSG:32636",
+    tolerances: { ...STAKEOUT_DEFAULT_TOLERANCES },
+    designApproval: {
+      status: "unapproved", recordId: null, approvedBy: null,
+      approvedAt: null, datasetVersion: null, qaVerdict: null,
+      selfApproval: false, previousVersionApproval: false,
+      previousVersion: null,
+    },
+    results: Array.from({ length: 2000 }, () => ({ ...result })),
+    unmatchedDesignCodes: [],
+    unmatchedAsBuiltCodes: [],
+    summary: {
+      designActiveCount: 2000, asBuiltActiveCount: 2000,
+      matchedCount: 2000, unmatchedDesignCount: 0,
+      unmatchedAsBuiltCount: 0, archivedDesignCount: 0,
+      archivedAsBuiltCount: 0, withinCount: 2000,
+      outsideCount: 0, horizontalOnlyCount: 0,
+      maxHorizontalM: 0.01, maxAbsDeltaH: 0.005,
+      verdict: "within" as const,
+    },
+    createdBy: "bench",
+    createdAt: 1_700_000_000_000 + i * 1000,
+  }));
+  await benchDb.stakeoutRuns.bulkAdd(runs);
+  const cursorTimes: number[] = [];
+  const fullTimes: number[] = [];
+  for (let i = 0; i < RUNS; i++) {
+    const cursor = await timed(async () =>
+      readLatestStakeoutRun(benchDb, "asbuilt"),
+    );
+    if (cursor.value?.id !== "run-099") {
+      throw new Error(`latest mismatch: ${cursor.value?.id}`);
+    }
+    cursorTimes.push(cursor.ms);
+    const full = await timed(async () =>
+      benchDb.stakeoutRuns
+        .where("datasetId").equals("asbuilt").toArray(),
+    );
+    if (full.value.length !== 100) throw new Error("history mismatch");
+    fullTimes.push(full.ms);
+  }
+  console.log(
+    `stakeout latest-run cursor median: ${median(cursorTimes).toFixed(1)} ms ` +
+      `vs whole-history toArray median: ${median(fullTimes).toFixed(1)} ms ` +
+      `(100 runs x 2000 results, fake-indexeddb)`,
+  );
+  await benchDb.delete();
 }
 
 void main();

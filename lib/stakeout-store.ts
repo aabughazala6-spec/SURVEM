@@ -99,6 +99,16 @@ export function createStakeoutState(
     );
   }
 
+  // P-07 m6: the chosen pair is part of currency — a pair
+  // change mid-flight must not install the old pair's
+  // preview/history under the new selection.
+  function isPairCurrent(designId: string, asBuiltId: string): boolean {
+    return (
+      get().stakeoutDesignDatasetId === designId &&
+      get().stakeoutAsBuiltDatasetId === asBuiltId
+    );
+  }
+
   function tolerances(): { horizontalM: number; verticalM: number } {
     return {
       horizontalM: Number(get().stakeoutToleranceHorizontal),
@@ -174,6 +184,7 @@ export function createStakeoutState(
             dbInstance, actor,
           );
       if (!isCurrent(projectId, actor)) return false;
+      if (!isPairCurrent(designId, asBuiltId)) return false;
       if (!result.ok) {
         set({ stakeoutError: result.errors[0] ?? null });
         return false;
@@ -186,6 +197,7 @@ export function createStakeoutState(
           dbInstance, actor,
         );
         if (!isCurrent(projectId, actor)) return false;
+        if (!isPairCurrent(designId, asBuiltId)) return false;
         set({
           stakeoutPreview: preview.ok ? preview.value : null,
         });
@@ -265,7 +277,14 @@ export function createStakeoutState(
       );
       if (!isCurrent(projectId, actor)) return;
       set({ stakeoutRole: role, stakeoutRoleLoaded: true });
-      await loadHistory(projectId, asBuiltId, actor, 0, false);
+      // P-07 m6: load history for the pair still chosen.
+      await loadHistory(
+        projectId,
+        get().stakeoutAsBuiltDatasetId,
+        actor,
+        0,
+        false,
+      );
     },
 
     loadMoreStakeoutRuns: async () => {

@@ -41,6 +41,10 @@ export function checkAsbuiltDeviation(
     );
   }
   const problems = validateStakeoutRunShape(run);
+  const runId =
+    typeof run.id === "string" && run.id.length > 0
+      ? run.id
+      : "(invalid)";
   if (problems.length > 0) {
     return {
       status: "fail",
@@ -48,7 +52,7 @@ export function checkAsbuiltDeviation(
         {
           checkId: "asbuilt-deviation",
           severity: "error",
-          affected: [{ kind: "stakeoutRun", id: run.id }],
+          affected: [{ kind: "stakeoutRun", id: runId }],
           measured: {
             problemCount: problems.length,
             reasons: ["stakeout-run-data-invalid"],
@@ -66,7 +70,19 @@ export function checkAsbuiltDeviation(
       `stakeout-run-stale: latest run is bound to as-built version ${run.datasetVersion}, current version is ${snapshot.datasetVersion} — deviations judge the bound version`,
     );
   }
-  if (run.designApproval.status !== "approved") {
+  // P-07 m5: design-side staleness is declared too, not
+  // only the as-built version.
+  if (
+    snapshot.stakeoutDesignDatasetVersion !== undefined &&
+    snapshot.stakeoutDesignDatasetVersion !== null &&
+    run.designDatasetVersion !==
+      snapshot.stakeoutDesignDatasetVersion
+  ) {
+    notes.push(
+      `stakeout-run-design-stale: latest run is bound to design version ${run.designDatasetVersion}, current design version is ${snapshot.stakeoutDesignDatasetVersion} — deviations judge the bound design version`,
+    );
+  }
+  if (run.designApproval?.status !== "approved") {
     notes.push(
       "stakeout-design-unapproved: the design dataset was not approved on its bound version at run time (D-184)",
     );

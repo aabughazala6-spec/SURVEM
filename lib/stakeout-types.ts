@@ -46,6 +46,20 @@ export interface StakeoutTolerances {
  *  refusal, never a silent truncation. */
 export const STAKEOUT_MAX_MATCHED_POINTS = 50_000;
 
+/** Declared bound per unmatched list (P-07 M3): the engine
+ *  refuses by name above it at preview/save (never a silent
+ *  truncation), the shape validator refuses a stored/cloud
+ *  run above it, and migration 0008 CHECKs the same bound.
+ *  Generous above the 50k working size, finite so a forged
+ *  row cannot carry an unbounded payload. */
+export const STAKEOUT_MAX_UNMATCHED_CODES = 200_000;
+
+/** Declared dataset-version sanity bound (P-07 m1): a bound
+ *  version above this is absurd poison, refused locally by
+ *  the validator/converter; cloud-side the 0008 trigger
+ *  refuses a version ahead of the dataset itself. */
+export const STAKEOUT_MAX_DATASET_VERSION = 1_000_000;
+
 /**
  * Timestamp sanity bounds (PS-14 P-07 B1 pattern, same values):
  * a run stamped before the floor or further into the future
@@ -201,6 +215,7 @@ export const STAKEOUT_ERROR_CODES = [
   "stakeout-tolerance-invalid",
   "stakeout-duplicate-code",
   "stakeout-cap-exceeded",
+  "stakeout-input-invalid",
 ] as const;
 export type StakeoutErrorCode = (typeof STAKEOUT_ERROR_CODES)[number];
 

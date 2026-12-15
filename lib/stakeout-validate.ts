@@ -9,23 +9,29 @@
  * recomputed from the stored tolerances (D-183), summary counts
  * recomputed from the results and unmatched lists, the D-194
  * cap, and declared size bounds on the unmatched lists. The
- * sync converter runs it in both directions; migration 0008
+ * designApproval shape (shared PS-14 validator), createdAt
+ * sanity bounds, unmatched uniqueness/overlap and stored
+ * ordering (P-07 M2). Poison is a named problem, never a
+ * throw. The sync converter runs it in both directions;
+ * migration 0008
  * carries the matching structural CHECKs. Pure: no Dexie.
  */
+import { isCrsId } from "./crs-types";
+import { validateApprovalMark } from "./review-state";
 import { HEIGHT_KINDS } from "./types";
 import {
   STAKEOUT_DELTA_H_UNAVAILABLE_REASONS,
+  STAKEOUT_MAX_DATASET_VERSION,
   STAKEOUT_MAX_MATCHED_POINTS,
+  STAKEOUT_MAX_UNMATCHED_CODES,
   STAKEOUT_POINT_VERDICTS,
   STAKEOUT_RUN_VERDICTS,
   STAKEOUT_TOLERANCE_MAX_M,
+  isSaneStakeoutTimestamp,
   type StakeoutRun,
 } from "./stakeout-types";
 
-/** Declared bound per unmatched list (poison guard, §10.4):
- *  generous above the 50k working size, finite so a forged
- *  cloud row cannot carry an unbounded payload. */
-export const STAKEOUT_MAX_UNMATCHED_CODES = 200_000;
+export { STAKEOUT_MAX_UNMATCHED_CODES };
 /** Stored code bound: D-07 codes are 1–64 trimmed; the raw
  *  recorded spelling may carry padding, so the guard is loose. */
 export const STAKEOUT_CODE_MAX_LENGTH = 256;
@@ -53,6 +59,9 @@ function validCode(value: unknown): value is string {
 export function validateStakeoutRunShape(run: StakeoutRun): string[] {
   const errors: string[] = [];
   const bad = (detail: string) => errors.push(detail);
+  if (run === null || typeof run !== "object" || Array.isArray(run)) {
+    return ["stakeout run must be an object"];
+  }
 
   for (const field of [
     "id",
@@ -63,24 +72,61 @@ export function validateStakeoutRunShape(run: StakeoutRun): string[] {
     "createdBy",
   ] as const) {
     const value: unknown = run[field];
-    if (typeof value !== "string" || value.length === 0) {
-      bad(`${field} must be a non-empty string`);
+    if (
+      typeof value !== "string" ||
+      value.length === 0 ||
+      [...value].length > STAKEOUT_CODE_MAX_LENGTH ||
+      /[\s\u0000-\u001f\u007f]/.test(value)
+    ) {
+      bad(
+        `${field} must be a non-empty id without whitespace/control characters (P-07 m1)`,
+      );
     }
   }
-  if (
-    typeof run.createdBy === "string" &&
-    /[\s\u0000-\u001f\u007f]/.test(run.createdBy)
-  ) {
-    bad("createdBy carries whitespace/control characters");
+  // P-07 m1: a CRS outside the declared catalog is absurd
+  // locally (datasets only ever declare catalog ids, D-106);
+  // the 0008 trigger additionally binds it to both datasets.
+  if (typeof run.crs === "string" && !isCrsId(run.crs)) {
+    bad(`crs "${run.crs}" is not a declared catalog CRS id`);
   }
   if (run.datasetId === run.designDatasetId) {
     bad("design and as-built datasets must differ");
   }
   for (const field of ["datasetVersion", "designDatasetVersion"] as const) {
     const value: unknown = run[field];
-    if (!isNonNegativeInteger(value) || value < 1) {
-      bad(`${field} must be an integer >= 1`);
+    if (
+      !isNonNegativeInteger(value) ||
+      value < 1 ||
+      value > STAKEOUT_MAX_DATASET_VERSION
+    ) {
+      bad(
+        `${field} must be an integer between 1 and ${STAKEOUT_MAX_DATASET_VERSION}`,
+      );
     }
+  }
+  // P-07 M2: createdAt sanity (same bounds the converter and
+  // 0008 enforce) — a poisoned local row must not crash or
+  // silently pass QA/export/report/panel readers.
+  if (!isSaneStakeoutTimestamp(run.createdAt, Date.now())) {
+    bad(
+      "createdAt is outside the declared timestamp sanity bounds (before 2020, or future beyond the 48h clock-skew allowance)",
+    );
+  }
+  // P-07 M2: designApproval shape — null/malformed crashed
+  // QA, export, report and panel readers. The shared PS-14
+  // validator judges shape + version binding; cross-validation
+  // against the decision records happens on pull (m1).
+  if (isNonNegativeInteger(run.designDatasetVersion)) {
+    const mark = validateApprovalMark(
+      run.designApproval,
+      run.designDatasetVersion,
+    );
+    if (!mark.ok) bad(`designApproval invalid: ${mark.problem}`);
+  } else if (
+    run.designApproval === null ||
+    typeof run.designApproval !== "object"
+  ) {
+    bad("designApproval invalid: approval must be an object");
   }
   const tolerances = run.tolerances;
   if (
@@ -125,13 +171,59 @@ export function validateStakeoutRunShape(run: StakeoutRun): string[] {
   }
   if (errors.length > 0) return errors;
 
+  // P-07 M2: unmatched lists are sets of normalized codes —
+  // no duplicates inside a list, no overlap between the two
+  // lists (a code cannot be unmatched on both sides), in the
+  // stored sorted order (normalized, then raw codepoint).
+  const unmatchedKeys: Record<string, Set<string>> = {};
+  for (const field of [
+    "unmatchedDesignCodes",
+    "unmatchedAsBuiltCodes",
+  ] as const) {
+    const seen = new Set<string>();
+    let previous: string | null = null;
+    for (const code of run[field]) {
+      const key = code.trim().toLowerCase();
+      if (seen.has(key)) {
+        bad(`${field} duplicates unmatched code "${key}"`);
+      }
+      seen.add(key);
+      const orderKey = `${key}\u0000${code}`;
+      if (previous !== null && orderKey < previous) {
+        bad(`${field} is not in stored sorted order`);
+      }
+      previous = orderKey;
+    }
+    unmatchedKeys[field] = seen;
+  }
+  for (const key of unmatchedKeys["unmatchedDesignCodes"] ?? []) {
+    if (unmatchedKeys["unmatchedAsBuiltCodes"]?.has(key)) {
+      bad(
+        `code "${key}" is unmatched on both sides — a matched code cannot be unmatched`,
+      );
+    }
+  }
+
   let within = 0;
   let horizontalOnly = 0;
   let maxHorizontal: number | null = null;
   let maxAbsDeltaH: number | null = null;
   const seenCodes = new Set<string>();
+  let previousResult: {
+    horizontalM: number;
+    key: string;
+    code: string;
+  } | null = null;
   run.results.forEach((result, index) => {
     const at = `results[${index}]`;
+    if (
+      result === null ||
+      typeof result !== "object" ||
+      Array.isArray(result)
+    ) {
+      bad(`${at} must be an object`);
+      return;
+    }
     if (!validCode(result.code) || !validCode(result.asBuiltCode)) {
       bad(`${at} carries an invalid code`);
       return;
@@ -139,6 +231,32 @@ export function validateStakeoutRunShape(run: StakeoutRun): string[] {
     const key = result.code.trim().toLowerCase();
     if (seenCodes.has(key)) bad(`${at} duplicates matched code "${key}"`);
     seenCodes.add(key);
+    // P-07 M2: matched ∩ unmatched must be empty, both sides.
+    if (
+      unmatchedKeys["unmatchedDesignCodes"]?.has(key) ||
+      unmatchedKeys["unmatchedAsBuiltCodes"]?.has(key)
+    ) {
+      bad(`${at} code "${key}" is both matched and unmatched`);
+    }
+    // Stored order invariant (D-185 snapshot): horizontal
+    // deviation descending, then normalized code, then raw.
+    if (Number.isFinite(result.horizontalM)) {
+      if (
+        previousResult !== null &&
+        (result.horizontalM > previousResult.horizontalM ||
+          (result.horizontalM === previousResult.horizontalM &&
+            (key < previousResult.key ||
+              (key === previousResult.key &&
+                result.code < previousResult.code))))
+      ) {
+        bad(`${at} breaks the stored results order (largest deviation first)`);
+      }
+      previousResult = {
+        horizontalM: result.horizontalM,
+        key,
+        code: result.code,
+      };
+    }
     if (
       result.asBuiltCode.trim().toLowerCase() !== key
     ) {

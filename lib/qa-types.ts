@@ -245,6 +245,11 @@ export interface QaDatasetSnapshot {
   /** Latest stakeout run for this as-built dataset (PS-15
    *  D-190); null/absent = none stored. */
   latestStakeoutRun?: StakeoutRun | null;
+  /** Current version of the latest run's design dataset
+   *  (PS-15 P-07 m5), for the design-side stale note; null/
+   *  absent when there is no run or the design dataset is
+   *  not readable in the snapshot. */
+  stakeoutDesignDatasetVersion?: number | null;
   /** Ids of archived points — for observation-consistency (§5.2). */
   archivedPointIds: readonly string[];
   /** Archived counts for the examined context (D-64). */

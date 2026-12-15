@@ -20,6 +20,7 @@
 import type { SurvemDb } from "./db";
 import type { ExportRecord } from "./export-types";
 import type { ReportRecord } from "./report-types";
+import type { StakeoutRun } from "./stakeout-types";
 import { UNAPPROVED_APPROVAL_MARK } from "./review-state";
 import type { ApprovalMark, ReviewRecord } from "./review-types";
 import { fromCloudRecord } from "./sync-convert";
@@ -375,6 +376,58 @@ export async function applyPull(
                 ...(approval !== undefined ? { approval } : {}),
               },
             };
+      }) as LocalSyncRecord[];
+    }
+    if (records.stakeoutRuns !== undefined) {
+      // P-07 m1: the designApproval mark names a decision on
+      // the DESIGN dataset, which is usually not the dataset
+      // being pulled — cross-validate against every review
+      // record available (cloud snapshot + local), keyed by
+      // the run's designDatasetId. A forged/unverifiable
+      // approved mark downgrades to UNAPPROVED with a note,
+      // exactly like report/export marks. Fingerprint note:
+      // the downgraded local row then differs from the cloud
+      // row by design (the cloud proof is unverifiable); the
+      // next sync re-judges it instead of displaying forged
+      // approval — same declared tradeoff as P-07 M5 marks,
+      // and B1 zero-count omission is untouched.
+      const designIds = new Set(
+        (records.stakeoutRuns as StakeoutRun[]).map(
+          (run) => run.designDatasetId,
+        ),
+      );
+      const designReviewById = new Map<string, ReviewRecord>();
+      for (const row of cloud.scoped.reviewRecords) {
+        if (!designIds.has(String(row.dataset_id))) continue;
+        const record = fromCloudRecord(
+          "reviewRecords",
+          row,
+        ) as ReviewRecord;
+        designReviewById.set(record.id, record);
+      }
+      for (const record of local.scoped
+        .reviewRecords as ReviewRecord[]) {
+        if (
+          designIds.has(record.datasetId) &&
+          !designReviewById.has(record.id)
+        ) {
+          designReviewById.set(record.id, record);
+        }
+      }
+      records.stakeoutRuns = (
+        records.stakeoutRuns as StakeoutRun[]
+      ).map((run) => {
+        const approval = crossValidateMark(
+          run.designApproval,
+          run.designDatasetId,
+          designReviewById,
+          report,
+          `stakeoutRuns record ${run.id}`,
+        );
+        return approval === run.designApproval ||
+          approval === undefined
+          ? run
+          : { ...run, designApproval: approval };
       }) as LocalSyncRecord[];
     }
     await applyPulledDataset(dbInstance, dataset, records);

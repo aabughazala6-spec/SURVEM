@@ -23,6 +23,7 @@ import {
   type ReportSummaryEntry,
 } from "./report-types";
 import type { StakeoutRun } from "./stakeout-types";
+import { validateStakeoutRunShape } from "./stakeout-validate";
 
 /** Metres, 3 dp (D-29), mirroring lib/report-model.ts (kept
  *  local to avoid an import cycle with the dispatch there). */
@@ -66,6 +67,15 @@ export function buildStakeoutReportModel(
   parameters: ReportParameters,
   run: StakeoutRun,
 ): ReportModel {
+  // P-07 M2: a poisoned stored run (e.g. designApproval
+  // null) is a named refusal, never a crash.
+  const problems = validateStakeoutRunShape(run);
+  if (problems.length > 0) {
+    throw new ReportError(
+      "report-unrepresentable",
+      `stakeout run is internally inconsistent: ${problems.join("; ")}`,
+    );
+  }
   const warnings: string[] = [];
   const approval = run.designApproval;
   if (approval.status === "unapproved") {
@@ -134,7 +144,7 @@ export function buildStakeoutReportModel(
           : exact(run.summary.maxAbsDeltaH),
     },
     { label: "computedAt", value: new Date(run.createdAt).toISOString() },
-    { label: "runCrs", value: run.crs },
+    { label: "runCrs", value: freeText(run.crs) },
   ];
   const deviationRows = run.results.map((result) => [
     freeText(result.code),

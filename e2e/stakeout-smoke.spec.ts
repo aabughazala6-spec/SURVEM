@@ -16,11 +16,16 @@ async function createProject(page: Page, name: string): Promise<string> {
   await expect(
     page.getByRole("heading", { name: "SURVEM" }),
   ).toBeVisible({ timeout: 30_000 });
-  await page.getByRole("link", { name: "Go to Projects" }).click();
+  // Direct navigation: a link click before hydration under
+  // dev-server compile load is a no-op (P-07 m3 run).
+  await page.goto("/projects");
   await expect(page).toHaveURL(/\/projects$/);
+  await page.waitForLoadState("networkidle");
   await page.getByLabel("Project name").fill(name);
   await page.getByRole("button", { name: "Create project" }).click();
-  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/);
+  await expect(page).toHaveURL(/\/projects\/[0-9a-f-]+$/, {
+    timeout: 30_000,
+  });
   const match = /\/projects\/([0-9a-f-]+)$/.exec(page.url());
   if (match === null) {
     throw new Error(`no project id in URL: ${page.url()}`);
@@ -37,7 +42,8 @@ async function createDataset(
   await page.goto(`/projects/${projectId}/datasets`);
   await expect(
     page.getByRole("heading", { name: "Datasets" }),
-  ).toBeVisible();
+  ).toBeVisible({ timeout: 30_000 });
+  await page.waitForLoadState("networkidle");
   await page.getByLabel("Dataset name").fill(name);
   await page.getByLabel("Type", { exact: true }).selectOption(type);
   await page.getByLabel("CRS").selectOption("EPSG:22992");
@@ -45,7 +51,9 @@ async function createDataset(
   await page.getByRole("link", { name, exact: true }).click();
   await expect(page).toHaveURL(
     /\/projects\/[0-9a-f-]+\/datasets\/[0-9a-f-]+$/,
+    { timeout: 30_000 },
   );
+  await page.waitForLoadState("networkidle");
 }
 
 async function createPoint(
@@ -84,6 +92,10 @@ test("Stakeout panel works end to end in the browser (compute → save → reloa
   await expect(
     page.getByRole("heading", { name: "Stakeout / As-Built" }),
   ).toBeVisible();
+  // P-07 M1: panel is lazy — open it before computing.
+  await page
+    .getByRole("button", { name: "Open stakeout panel" })
+    .click();
   await page
     .getByRole("button", { name: "Compute comparison" })
     .click();
@@ -92,12 +104,15 @@ test("Stakeout panel works end to end in the browser (compute → save → reloa
   ).toBeVisible();
   await expect(page.getByText(/Design NOT approved/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Save run" }).click();
+  await page.getByRole("button", { name: "Save stakeout run" }).click();
   await expect(page.getByText(/2 matched, 1 outside/)).toBeVisible();
 
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Stakeout / As-Built" }),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Open stakeout panel" })
+    .click();
   await expect(page.getByText(/2 matched, 1 outside/)).toBeVisible();
 });

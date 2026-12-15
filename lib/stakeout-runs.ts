@@ -35,10 +35,11 @@ import {
   isStakeoutRunStale,
   type StakeoutDatasetContext,
 } from "./stakeout-engine";
-import type {
-  StakeoutComputation,
-  StakeoutRun,
-  StakeoutTolerances,
+import {
+  isSaneStakeoutTimestamp,
+  type StakeoutComputation,
+  type StakeoutRun,
+  type StakeoutTolerances,
 } from "./stakeout-types";
 import { validateStakeoutRunShape } from "./stakeout-validate";
 import { withStorageErrors } from "./storage-errors";
@@ -55,15 +56,47 @@ export interface StakeoutPreview {
   asBuiltDatasetName: string;
 }
 
-/** A stored run plus its derived staleness (D-185). */
+/**
+ * Summary projection of a stored run (P-07 M4): everything
+ * the history list, report source picker and export source
+ * picker render — WITHOUT `results` / unmatched lists, so a
+ * page of history never retains 100 full runs (each up to
+ * 50k results) in store state. Dexie has no column
+ * projection, so the page rows still deserialize once; the
+ * retained/rendered state is the projection, and the page
+ * itself is index-limited. Full runs load one at a time via
+ * `getStakeoutRun`.
+ */
+export type StakeoutRunSummary = Omit<
+  StakeoutRun,
+  "results" | "unmatchedDesignCodes" | "unmatchedAsBuiltCodes"
+>;
+
+/** A stored run summary plus its derived staleness (D-185). */
 export interface StakeoutRunView {
-  run: StakeoutRun;
+  run: StakeoutRunSummary;
   /** Either dataset version moved past the bound version. */
   stale: boolean;
   currentDesignVersion: number | null;
   currentAsBuiltVersion: number | null;
   /** Either dataset (or the project) is archived now (D-191). */
   archived: boolean;
+}
+
+/** One full stored run plus staleness (detail reads only). */
+export interface StakeoutRunDetailView
+  extends Omit<StakeoutRunView, "run"> {
+  run: StakeoutRun;
+}
+
+function summarize(run: StakeoutRun): StakeoutRunSummary {
+  const {
+    results: _results,
+    unmatchedDesignCodes: _unmatchedDesign,
+    unmatchedAsBuiltCodes: _unmatchedAsBuilt,
+    ...summary
+  } = run;
+  return summary;
 }
 
 function contextOf(dataset: Dataset): StakeoutDatasetContext {
@@ -305,11 +338,11 @@ export const saveStakeoutRun = withStorageErrors(
   saveStakeoutRunImpl,
 );
 
-async function toViews(
+async function toViews<T extends StakeoutRunSummary>(
   dbInstance: SurvemDb,
   projectId: string,
-  runs: StakeoutRun[],
-): Promise<StakeoutRunView[]> {
+  runs: T[],
+): Promise<Array<Omit<StakeoutRunView, "run"> & { run: T }>> {
   const project = await dbInstance.projects.get(projectId);
   const datasetIds = [
     ...new Set(
@@ -364,7 +397,10 @@ async function listStakeoutRunsImpl(
     .offset(validated.offset)
     .limit(validated.limit)
     .toArray();
-  return { ok: true, value: await toViews(dbInstance, projectId, rows) };
+  return {
+    ok: true,
+    value: await toViews(dbInstance, projectId, rows.map(summarize)),
+  };
 }
 
 export const listStakeoutRuns = withStorageErrors(
@@ -378,7 +414,7 @@ async function getStakeoutRunImpl(
   runId: string,
   dbInstance: SurvemDb = db,
   actingUserId?: string,
-): Promise<ValidationResult<StakeoutRunView>> {
+): Promise<ValidationResult<StakeoutRunDetailView>> {
   const actor = resolveActingUserId(actingUserId);
   const scope = await requireDatasetRole(
     projectId, asBuiltDatasetId, actor, "viewStakeoutRun", dbInstance,
@@ -396,7 +432,7 @@ async function getStakeoutRunImpl(
     };
   }
   const [view] = await toViews(dbInstance, projectId, [run]);
-  return { ok: true, value: view as StakeoutRunView };
+  return { ok: true, value: view as StakeoutRunDetailView };
 }
 
 export const getStakeoutRun = withStorageErrors(
@@ -411,31 +447,41 @@ export const getStakeoutRun = withStorageErrors(
  * Deterministic latest: (createdAt, id) — every device judges
  * the same run latest (PS-14 minor pattern). Insane-timestamp
  * runs are poison and never become "latest".
+ *
+ * P-07 M4: reverse cursor over the existing
+ * `[datasetId+createdAt]` index (Dexie v13 already carries
+ * it — no schema amendment needed). The cursor stops as
+ * soon as createdAt drops below the best sane stamp, so
+ * only future-poison rows ahead of the latest and same-stamp
+ * ties materialize — never the whole history. QA still gets
+ * the one full latest run (it judges its results, D-190).
  */
 export async function readLatestStakeoutRun(
   dbInstance: SurvemDb,
   asBuiltDatasetId: string,
 ): Promise<StakeoutRun | null> {
-  const rows = await dbInstance.stakeoutRuns
-    .where("[datasetId+createdAt]")
-    .between([asBuiltDatasetId, Dexie.minKey], [asBuiltDatasetId, Dexie.maxKey])
-    .toArray();
   const nowMs = Date.now();
   let latest: StakeoutRun | null = null;
-  for (const run of rows) {
-    if (
-      run.createdAt < Date.UTC(2020, 0, 1) ||
-      run.createdAt > nowMs + 48 * 60 * 60 * 1000
-    ) {
-      continue;
-    }
-    if (
-      latest === null ||
-      run.createdAt > latest.createdAt ||
-      (run.createdAt === latest.createdAt && run.id > latest.id)
-    ) {
-      latest = run;
-    }
-  }
+  await dbInstance.stakeoutRuns
+    .where("[datasetId+createdAt]")
+    .between(
+      [asBuiltDatasetId, Dexie.minKey],
+      [asBuiltDatasetId, Dexie.maxKey],
+    )
+    .reverse()
+    .until(
+      (run) =>
+        latest !== null && run.createdAt < latest.createdAt,
+    )
+    .each((run) => {
+      if (!isSaneStakeoutTimestamp(run.createdAt, nowMs)) return;
+      if (
+        latest === null ||
+        run.createdAt > latest.createdAt ||
+        (run.createdAt === latest.createdAt && run.id > latest.id)
+      ) {
+        latest = run;
+      }
+    });
   return latest;
 }

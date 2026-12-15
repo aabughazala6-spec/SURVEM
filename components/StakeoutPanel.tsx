@@ -1,8 +1,11 @@
 /**
  * Stakeout panel — SURVEM-PS-15 P-04 (D-179–D-192).
  *
- * Lives in the dataset workspace after the Review panel:
- * choose the design + as-built pair and per-run tolerances,
+ * Lives in the dataset workspace after the Review panel,
+ * LAZY (P-07 M1): collapsed until opened, so mounting the
+ * workspace never competes with its Dexie reads — no
+ * loadStakeout runs until the operator opens the panel.
+ * Choose the design + as-built pair and per-run tolerances,
  * preview the code-matched deviations (largest first,
  * out-of-tolerance marked, ΔH-unavailable declared), save
  * the immutable run, and read the saved history with stale /
@@ -12,7 +15,7 @@
 
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { formatDateTime } from "../lib/i18n";
 import { localizeMessage } from "../lib/i18n/errors";
 import { useT } from "../lib/i18n/provider";
@@ -25,6 +28,9 @@ const inputClass =
 const buttonClass =
   "rounded bg-neutral-100 px-3 py-1 text-sm font-semibold text-neutral-900 disabled:opacity-50";
 const RESULTS_SHOWN = 100;
+/** P-07 M3: unmatched codes shown in the DOM; the declared
+ *  total rides beside the capped list, never a silent cut. */
+const UNMATCHED_SHOWN = 100;
 
 function metres(value: number): string {
   const text = value.toFixed(3);
@@ -33,6 +39,7 @@ function metres(value: number): string {
 
 export default function StakeoutPanel() {
   const { t, locale } = useT();
+  const [open, setOpen] = useState(false);
   const activeProjectId = useSurvemStore((s) => s.activeProjectId);
   const activeDatasetId = useSurvemStore((s) => s.activeDatasetId);
   const actingUserId = useSurvemStore((s) => s.actingUserId);
@@ -72,10 +79,13 @@ export default function StakeoutPanel() {
   const save = useSurvemStore((s) => s.saveStakeoutAction);
 
   useEffect(() => {
+    // P-07 M1: deferred load — nothing reads Dexie for
+    // stakeout until the panel is opened.
+    if (!open) return;
     if (activeProjectId === null || activeDatasetId === null) return;
     void loadStakeout();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeProjectId, activeDatasetId, actingUserId]);
+  }, [open, activeProjectId, activeDatasetId, actingUserId]);
 
   const designDatasets = datasets.filter((d) => d.type === "design");
   const asBuiltDatasets = datasets.filter(
@@ -84,6 +94,10 @@ export default function StakeoutPanel() {
   const canSave = canSaveStakeout(role);
   const pairChosen = designId !== "" && asBuiltId !== "";
   const summary = preview?.computation.summary;
+  const unmatchedTotal = Math.max(
+    preview?.computation.unmatchedDesignCodes.length ?? 0,
+    preview?.computation.unmatchedAsBuiltCodes.length ?? 0,
+  );
 
   return (
     <section
@@ -93,7 +107,15 @@ export default function StakeoutPanel() {
       <h2 className="text-base font-semibold text-neutral-100">
         {t("stakeout.title")}
       </h2>
-      {!roleLoaded ? (
+      <button
+        type="button"
+        className={`${buttonClass} mt-2`}
+        aria-expanded={open}
+        onClick={() => setOpen((value) => !value)}
+      >
+        {open ? t("stakeout.closePanel") : t("stakeout.openPanel")}
+      </button>
+      {!open ? null : !roleLoaded ? (
         <p className="mt-2 text-sm text-neutral-400">
           {t("stakeout.loading")}
         </p>
@@ -221,11 +243,11 @@ export default function StakeoutPanel() {
                   asBuilt: summary.archivedAsBuiltCount,
                 })}
               </p>
-              {preview.designApproval.status === "approved" ? (
+              {preview.designApproval?.status === "approved" ? (
                 <p className="mt-1">
                   {t("stakeout.designApproved", {
                     version:
-                      preview.designApproval.datasetVersion ?? "",
+                      preview.designApproval?.datasetVersion ?? "",
                   })}
                 </p>
               ) : (
@@ -309,10 +331,17 @@ export default function StakeoutPanel() {
                 0 && (
                 <p className="mt-1 text-neutral-400">
                   {t("stakeout.unmatchedDesign", {
-                    codes:
-                      preview.computation.unmatchedDesignCodes.join(
-                        ", ",
-                      ),
+                    codes: preview.computation.unmatchedDesignCodes
+                      .slice(0, UNMATCHED_SHOWN)
+                      .join(", "),
+                  })}
+                </p>
+              )}
+              {unmatchedTotal > UNMATCHED_SHOWN && (
+                <p className="mt-1 text-neutral-400">
+                  {t("stakeout.unmatchedCapped", {
+                    shown: UNMATCHED_SHOWN,
+                    total: unmatchedTotal,
                   })}
                 </p>
               )}
@@ -320,10 +349,9 @@ export default function StakeoutPanel() {
                 0 && (
                 <p className="mt-1 text-neutral-400">
                   {t("stakeout.unmatchedAsBuilt", {
-                    codes:
-                      preview.computation.unmatchedAsBuiltCodes.join(
-                        ", ",
-                      ),
+                    codes: preview.computation.unmatchedAsBuiltCodes
+                      .slice(0, UNMATCHED_SHOWN)
+                      .join(", "),
                   })}
                 </p>
               )}
@@ -358,15 +386,15 @@ export default function StakeoutPanel() {
                         view.run.createdAt,
                       ),
                       verdict: t(
-                        `stakeout.verdict.${view.run.summary.verdict}`,
+                        `stakeout.verdict.${view.run.summary?.verdict ?? "no-matches"}`,
                       ),
-                      matched: view.run.summary.matchedCount,
-                      outside: view.run.summary.outsideCount,
+                      matched: view.run.summary?.matchedCount ?? 0,
+                      outside: view.run.summary?.outsideCount ?? 0,
                       designVersion: view.run.designDatasetVersion,
                       asBuiltVersion: view.run.datasetVersion,
                       by: view.run.createdBy,
                     })}
-                    {view.run.designApproval.status !==
+                    {view.run.designApproval?.status !==
                       "approved" && (
                       <span className="text-amber-300">
                         {" "}

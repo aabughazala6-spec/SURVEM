@@ -205,14 +205,28 @@ async function runQaQcImpl(
           .equals([datasetId, "archived"])
           .count(),
       ]);
+      // PS-15 D-190: latest stakeout run, same snapshot.
+      const latestStakeoutRun =
+        dataset.type === "as-built"
+          ? await readLatestStakeoutRun(dbInstance, datasetId)
+          : null;
+      // P-07 m5: design-side current version for the stale
+      // note, read in the same snapshot transaction.
+      const designDataset =
+        latestStakeoutRun === null
+          ? undefined
+          : await dbInstance.datasets.get(
+              latestStakeoutRun.designDatasetId,
+            );
       const snapshot: QaDatasetSnapshot = {
         datasetCrs: dataset.crs?.id ?? null,
         datasetType: dataset.type,
         datasetVersion: dataset.version,
-        // PS-15 D-190: latest stakeout run, same snapshot.
-        latestStakeoutRun:
-          dataset.type === "as-built"
-            ? await readLatestStakeoutRun(dbInstance, datasetId)
+        latestStakeoutRun,
+        stakeoutDesignDatasetVersion:
+          designDataset !== undefined &&
+          designDataset.projectId === projectId
+            ? designDataset.version
             : null,
         points,
         observations,
