@@ -23,10 +23,12 @@ import { getDatasetById } from "../datasets";
 import { PERMISSION_MATRIX, datasetNotFoundError } from "../permissions";
 import {
   archivePoint,
+  unarchivePoint,
+} from "../points-status";
+import {
   createPoint,
   getPoint,
   listPoints,
-  unarchivePoint,
   updatePoint,
   type CreatePointInput,
 } from "../points";

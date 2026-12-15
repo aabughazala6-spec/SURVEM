@@ -320,6 +320,17 @@ export async function saveConflictCopy(
       };
     });
   }
+  // PS-20: products name their source cloud; remap to the
+  // copied cloud, drop products whose cloud is not copied.
+  copied.cloudProducts = (copied.cloudProducts ?? []).flatMap(
+    (record) => {
+      const product = record as { cloudId: string };
+      const cloudId = idMap.get(product.cloudId);
+      return cloudId === undefined
+        ? []
+        : [{ ...record, cloudId } as LocalSyncRecord];
+    },
+  );
   await dbInstance.transaction(
     "rw",
     [
@@ -337,6 +348,8 @@ export async function saveConflictCopy(
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
       dbInstance.volumes,
+      dbInstance.pointClouds,
+      dbInstance.cloudProducts,
       dbInstance.fieldChecks,
       dbInstance.syncState,
     ],
@@ -365,6 +378,12 @@ export async function saveConflictCopy(
       // dataset copy; no external references to remap.
       await add(dbInstance.surfaces, copied.surfaces);
       await add(dbInstance.volumes, copied.volumes);
+      // PS-20: cloud metadata/products copy with the dataset
+      // (product cloudId remapped above); decimated points
+      // are local-only and do not copy — the copy reads
+      // points-not-local, declared (D-279).
+      await add(dbInstance.pointClouds, copied.pointClouds);
+      await add(dbInstance.cloudProducts, copied.cloudProducts);
       // Field checks (PS-18): snapshot copies with the
       // dataset; task/design references stay external
       // declared references (stakeout pattern), point

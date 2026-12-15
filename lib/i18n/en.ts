@@ -22,6 +22,7 @@ import { enSurface } from "./en-surface";
 import { enVolume } from "./en-volume";
 import { enField } from "./en-field";
 import { enBasemap } from "./en-basemap";
+import { enCloud } from "./en-cloud";
 
 export const en = {
   ...enCore,
@@ -36,6 +37,7 @@ export const en = {
   ...enVolume,
   ...enField,
   ...enBasemap,
+  ...enCloud,
 } as const;
 
 /** Same keys as English, string values: a missing/extra Arabic key

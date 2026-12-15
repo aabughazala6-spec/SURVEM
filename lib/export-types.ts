@@ -63,6 +63,11 @@ export const EXPORT_KINDS = [
   "volume-records",
   // PS-18 D-243: tasks tabular CSV/TXT.
   "tasks",
+  // PS-20 D-287: decimated cloud XYZ / section CSV.
+  // MIGRATION NOTE (0012): the cloud exports CHECK must
+  // include 'cloud-xyz'/'cloud-section' before sync.
+  "cloud-xyz",
+  "cloud-section",
 ] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
@@ -88,7 +93,8 @@ export interface ExportParameters {
   /**
    * One source traverse/QA/leveling run for station/issue export;
    * absent = every run in the dataset (D-66). Only valid for the
-   * run kinds.
+   * run kinds — and, PS-20 M8, the cloud kinds, where it is the
+   * source record id (cloud id / section product id), always set.
    */
   runId?: string;
   /** DXF TEXT code labels (D-69). Default true; no effect elsewhere. */

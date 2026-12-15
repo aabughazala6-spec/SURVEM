@@ -55,7 +55,7 @@ class V12Db extends Dexie {
 describe("Dexie schema v13 (stakeoutRuns)", () => {
   it("declares schema version 13 with the stakeoutRuns table", async () => {
     await testDb.open();
-    expect(testDb.verno).toBe(16); // PS-18 v16
+    expect(testDb.verno).toBe(17); // PS-20 v17
     expect(testDb.stakeoutRuns).toBeDefined();
     expect(await testDb.stakeoutRuns.count()).toBe(0);
   });
@@ -78,7 +78,7 @@ describe("Dexie schema v13 (stakeoutRuns)", () => {
     const upgraded = new SurvemDb(dbName);
     try {
       await upgraded.open();
-      expect(upgraded.verno).toBe(16); // PS-18 v16
+      expect(upgraded.verno).toBe(17); // PS-20 v17
       const project = await upgraded.projects.get(
         "00000000-0000-4000-8000-000000000031",
       );

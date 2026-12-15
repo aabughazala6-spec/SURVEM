@@ -80,6 +80,9 @@ export type PermissionOperation =
   | "computeVolume"
   | "saveVolume"
   | "viewVolume"
+  | "importCloud"
+  | "deriveCloud"
+  | "viewCloud"
   | "viewMap"
   | "viewBasemap"
   | "viewConverted"
@@ -223,6 +226,13 @@ export const PERMISSION_MATRIX: Record<
   computeVolume: ["admin", "engineer", "field"],
   saveVolume: ["admin", "engineer"],
   viewVolume: ["admin", "engineer", "field"],
+  // PS-20 extension (decided 2026-12-15, D-269–D-288 spec
+  // §6): importing a point cloud and deriving products are
+  // writes, admin/engineer only; Field views the decimated
+  // cloud and its products (viewVolume pattern).
+  importCloud: ["admin", "engineer"],
+  deriveCloud: ["admin", "engineer"],
+  viewCloud: ["admin", "engineer", "field"],
   // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map is
   // a read surface over data every member already sees in the
   // table, and nothing leaves the system from it (no file, no

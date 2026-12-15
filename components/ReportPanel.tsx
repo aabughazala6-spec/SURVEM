@@ -68,6 +68,7 @@ export default function ReportPanel() {
   const stakeoutRuns = useSurvemStore((s) => s.reportStakeoutRuns);
   const surfaces = useSurvemStore((s) => s.reportSurfaces);
   const volumes = useSurvemStore((s) => s.reportVolumes);
+  const clouds = useSurvemStore((s) => s.reportClouds);
   const sourceRunsLoaded = useSurvemStore((s) => s.reportSourceRunsLoaded);
   const sourceRunsHasMore = useSurvemStore((s) => s.reportSourceRunsHasMore);
   const setReportType = useSurvemStore((s) => s.setReportType);
@@ -128,7 +129,9 @@ export default function ReportPanel() {
               ? surfaces
               : inputs.reportType === "volume"
                 ? volumes
-                : [];
+                : inputs.reportType === "point-cloud"
+                  ? clouds
+                  : [];
   const needsSource =
     inputs.reportType !== "coordinate-table" &&
     inputs.reportType !== "field-day";

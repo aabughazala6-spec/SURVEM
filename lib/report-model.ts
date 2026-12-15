@@ -30,6 +30,7 @@ import {
 import { buildStakeoutReportModel } from "./report-stakeout";
 import { buildSurfaceReportModel } from "./report-surface";
 import { buildVolumeReportModel } from "./report-volume";
+import { buildCloudReportModel } from "./report-cloud";
 import { buildFieldDayReportModel } from "./report-field";
 import type { TraverseRun } from "./traverse-types";
 import type { ApprovalMark } from "./review-types";
@@ -517,5 +518,14 @@ export function buildReportModel(
       return !snapshot.field
         ? missing("field day state")
         : buildFieldDayReportModel(snapshot, parameters, snapshot.field);
+    case "point-cloud":
+      return !snapshot.cloud
+        ? missing("point cloud")
+        : buildCloudReportModel(
+            snapshot,
+            parameters,
+            snapshot.cloud.record,
+            snapshot.cloud.products,
+          );
   }
 }

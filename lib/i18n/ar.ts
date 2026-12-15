@@ -19,6 +19,7 @@ import { arSurface } from "./ar-surface";
 import { arVolume } from "./ar-volume";
 import { arField } from "./ar-field";
 import { arBasemap } from "./ar-basemap";
+import { arCloud } from "./ar-cloud";
 import type { Messages } from "./en";
 
 export const ar: Messages = {
@@ -34,4 +35,5 @@ export const ar: Messages = {
   ...arVolume,
   ...arField,
   ...arBasemap,
+  ...arCloud,
 };

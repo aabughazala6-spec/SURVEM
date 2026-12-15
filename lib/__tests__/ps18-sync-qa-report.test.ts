@@ -56,7 +56,7 @@ function local(): LocalProjectData {
       points: [], observations: [], imports: [], traverses: [],
       levelingRuns: [], qaRuns: [], qaIssues: [], exports: [],
       reports: [], reviewRecords: [], stakeoutRuns: [],
-      surfaces: [], volumes: [], fieldChecks: [],
+      surfaces: [], volumes: [], pointClouds: [], cloudProducts: [], fieldChecks: [],
     },
     projectScoped: { tasks: [task], taskEvents: [], fieldNotes: [] },
     audit: [], outbox: [], state: undefined,

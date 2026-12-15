@@ -139,6 +139,8 @@ async function prepare(
       stakeoutRuns: [],
       surfaces: [],
       volumes: [],
+      pointClouds: [],
+      cloudProducts: [],
       fieldChecks: [],
     },
     projectScoped: { tasks: [], taskEvents: [], fieldNotes: [] },

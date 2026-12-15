@@ -53,6 +53,7 @@ export interface ReportStateData {
   reportStakeoutRuns: ReportSourceRunOption[];
   reportSurfaces: ReportSourceRunOption[];
   reportVolumes: ReportSourceRunOption[];
+  reportClouds: ReportSourceRunOption[];
   reportSourceRunsLoaded: boolean;
   reportSourceRunsHasMore: boolean;
 }
@@ -130,6 +131,7 @@ export function initialReportData(): ReportStateData {
     reportStakeoutRuns: [],
     reportSurfaces: [],
     reportVolumes: [],
+    reportClouds: [],
     reportSourceRunsLoaded: false,
     reportSourceRunsHasMore: false,
   };

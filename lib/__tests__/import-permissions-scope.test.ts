@@ -15,7 +15,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SurvemDb } from "../db";
 import { archiveDataset } from "../datasets";
-import { commitImport } from "../import";
+import { commitImport } from "../import-commit";
 import { cancelImport, getImport, listImports } from "../import-reports";
 import { createTestDb, destroyTestDb, TEST_CRS } from "./db-helpers";
 import {

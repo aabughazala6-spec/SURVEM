@@ -49,6 +49,8 @@ export async function readReportSnapshot(
       dbInstance.fieldNotes,
       dbInstance.fieldChecks,
       dbInstance.fieldPhotos,
+      dbInstance.pointClouds,
+      dbInstance.cloudProducts,
     ],
     async () =>
       readReportSnapshotInTransaction(
@@ -265,6 +267,36 @@ export async function readReportSnapshotInTransaction(
           (point) => point.gps !== undefined && point.status === "active",
         ).length,
       };
+      break;
+    }
+    case "point-cloud": {
+      // PS-20 M9: chosen cloud + its bound products only,
+      // scoped to this project/dataset; foreign/missing
+      // source stays null and the builder refuses by name.
+      const cloud =
+        parameters.sourceRecordId === null
+          ? undefined
+          : await dbInstance.pointClouds.get(
+              parameters.sourceRecordId,
+            );
+      if (
+        cloud !== undefined &&
+        cloud.datasetId === datasetId &&
+        cloud.projectId === projectId
+      ) {
+        const products = (
+          await dbInstance.cloudProducts
+            .where("cloudId")
+            .equals(cloud.id)
+            .toArray()
+        ).filter(
+          (product) =>
+            product.datasetId === datasetId &&
+            product.projectId === projectId &&
+            product.originalHash === cloud.originalHash,
+        );
+        snapshot.cloud = { record: cloud, products };
+      }
       break;
     }
     case "stakeout": {

@@ -107,6 +107,9 @@ describe("the §6.3 matrix as data", () => {
       computeSurface: ["admin", "engineer", "field"], // PS-16 D-205
       computeVolume: ["admin", "engineer", "field"], // PS-17 D-222
       viewVolume: ["admin", "engineer", "field"], // PS-17 D-222
+      importCloud: ["admin", "engineer"], // PS-20 §6
+      deriveCloud: ["admin", "engineer"], // PS-20 §6
+      viewCloud: ["admin", "engineer", "field"], // PS-20 §6
       saveLevelingRun: ["admin", "engineer"],
       applyLeveling: ["admin", "engineer"],
       viewLevelingRun: ["admin", "engineer", "field"],

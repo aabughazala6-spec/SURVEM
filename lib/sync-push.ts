@@ -80,6 +80,8 @@ export async function executePush(
     "stakeoutRuns",
     "surfaces",
     "volumes",
+    "pointClouds",
+    "cloudProducts",
     "fieldChecks",
   ] as const) {
     cloudByEntity.set(entity, cloudRowsById(ctx.cloud.scoped[entity]));

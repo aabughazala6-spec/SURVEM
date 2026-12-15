@@ -16,10 +16,12 @@ import { SurvemDb } from "../db";
 import { getDatasetById } from "../datasets";
 import {
   archivePoint,
+  unarchivePoint,
+} from "../points-status";
+import {
   createPoint,
   getPoint,
   listPoints,
-  unarchivePoint,
   updatePoint,
 } from "../points";
 import {

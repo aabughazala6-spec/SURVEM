@@ -40,6 +40,7 @@ export const DATASET_TYPE_KEYS: Record<DatasetType, MessageKey> = {
   design: "common.datasetType.design",
   "as-built": "common.datasetType.as-built",
   imported: "common.datasetType.imported",
+  "point-cloud": "common.datasetType.point-cloud",
 };
 
 export const DATASET_TYPE_SHORT_KEYS: Record<DatasetType, MessageKey> = {
@@ -47,6 +48,7 @@ export const DATASET_TYPE_SHORT_KEYS: Record<DatasetType, MessageKey> = {
   design: "common.datasetTypeShort.design",
   "as-built": "common.datasetTypeShort.as-built",
   imported: "common.datasetTypeShort.imported",
+  "point-cloud": "common.datasetTypeShort.point-cloud",
 };
 
 export const HEIGHT_KIND_KEYS: Record<HeightKind, MessageKey> = {
@@ -194,6 +196,8 @@ export const EXPORT_KIND_KEYS: Record<ExportKind, MessageKey> = {
   "surface-contours": "export.kind.surface-contours",
   "volume-records": "export.kind.volume-records",
   tasks: "export.kind.tasks",
+  "cloud-xyz": "export.kind.cloud-xyz",
+  "cloud-section": "export.kind.cloud-section",
 };
 
 export const EXPORT_FORMAT_KEYS: Record<ExportFormat, MessageKey> = {
@@ -235,6 +239,8 @@ export const ENTITY_KEYS: Record<SyncEntity, MessageKey> = {
   taskEvents: "common.entity.taskEvents",
   fieldNotes: "common.entity.fieldNotes",
   fieldChecks: "common.entity.fieldChecks",
+  pointClouds: "common.entity.pointClouds",
+  cloudProducts: "common.entity.cloudProducts",
   auditLog: "common.entity.auditLog",
 };
 
@@ -286,6 +292,7 @@ export const REPORT_TYPE_KEYS: Record<ReportType, MessageKey> = {
   surface: "report.type.surface",
   volume: "report.type.volume",
   "field-day": "report.type.field-day",
+  "point-cloud": "report.type.point-cloud",
 };
 
 /** Volume method (PS-17 D-212/D-213). */
@@ -393,4 +400,59 @@ export const TASK_STATUS_KEYS: Record<TaskStatus, MessageKey> = {
 export const FIELD_VERDICT_KEYS: Record<"within" | "outside", MessageKey> = {
   within: "field.verdict.within",
   outside: "field.verdict.outside",
+};
+
+import type {
+  CloudColorMode,
+  CloudDecimationMethod,
+  CloudDtmCellRule,
+  CloudGroundSelection,
+  CloudProductKind,
+  CloudSource,
+} from "../cloud-types";
+
+/** Cloud source (PS-20). */
+export const CLOUD_SOURCE_KEYS: Record<CloudSource, MessageKey> = {
+  drone: "cloud.source.drone",
+  "terrestrial-lidar": "cloud.source.terrestrial-lidar",
+  handheld: "cloud.source.handheld",
+  other: "cloud.source.other",
+};
+
+/** Cloud decimation method (PS-20 D-274). */
+export const CLOUD_DECIMATION_KEYS: Record<
+  CloudDecimationMethod,
+  MessageKey
+> = {
+  "grid-closest": "cloud.decimation.grid-closest",
+  "grid-lowest": "cloud.decimation.grid-lowest",
+  "seeded-sample": "cloud.decimation.seeded-sample",
+  none: "cloud.decimation.none",
+};
+
+/** Cloud colour mode (PS-20 D-276). */
+export const CLOUD_COLOR_KEYS: Record<CloudColorMode, MessageKey> = {
+  height: "cloud.color.height",
+  classification: "cloud.color.classification",
+  intensity: "cloud.color.intensity",
+};
+
+/** Cloud ground selection (PS-20 D-278). */
+export const CLOUD_GROUND_KEYS: Record<CloudGroundSelection, MessageKey> = {
+  "ground-class": "cloud.ground.ground-class",
+  "lowest-in-cell": "cloud.ground.lowest-in-cell",
+  "all-points": "cloud.ground.all-points",
+};
+
+/** Cloud DTM cell rule (PS-20 D-284). */
+export const CLOUD_DTM_RULE_KEYS: Record<CloudDtmCellRule, MessageKey> = {
+  min: "cloud.dtmRule.min",
+  mean: "cloud.dtmRule.mean",
+  median: "cloud.dtmRule.median",
+};
+
+/** Cloud product kind (PS-20). */
+export const CLOUD_PRODUCT_KEYS: Record<CloudProductKind, MessageKey> = {
+  "dtm-grid": "cloud.productKind.dtm-grid",
+  "cross-section": "cloud.productKind.cross-section",
 };

@@ -12,10 +12,12 @@ import { SurvemDb } from "../db";
 import { archiveDataset, getDatasetById, unarchiveDataset } from "../datasets";
 import {
   archivePoint,
+  unarchivePoint,
+} from "../points-status";
+import {
   createPoint,
   getPoint,
   listPoints,
-  unarchivePoint,
   updatePoint,
 } from "../points";
 import { archiveProject, unarchiveProject } from "../projects";

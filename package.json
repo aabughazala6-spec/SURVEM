@@ -49,7 +49,8 @@
     "bench:stakeout": "vite-node scripts/benchmark-stakeout.ts",
     "bench:surface": "vite-node scripts/benchmark-surface.ts",
     "bench:volume": "vite-node scripts/benchmark-volume.ts",
-    "bench:field": "vite-node scripts/benchmark-field.ts"
+    "bench:field": "vite-node scripts/benchmark-field.ts",
+    "bench:cloud": "vite-node scripts/benchmark-cloud.ts"
   },
   "version": "0.1.0"
 }

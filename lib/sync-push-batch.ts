@@ -72,6 +72,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "stakeoutRuns",
   "surfaces",
   "volumes",
+  "pointClouds", "cloudProducts",
   "tasks", "taskEvents", "fieldNotes", "fieldChecks",
 ]);
 
@@ -439,6 +440,7 @@ export async function pushGenericBatch(
         entity === "stakeoutRuns" ||
         entity === "surfaces" ||
         entity === "volumes" ||
+        entity === "pointClouds" || entity === "cloudProducts" ||
         entity === "tasks" || entity === "taskEvents" ||
         entity === "fieldNotes" || entity === "fieldChecks" ||
         entity === "auditLog")
@@ -467,6 +469,24 @@ export async function pushGenericBatch(
       });
       if (holdReason !== null) {
         helpers.hold(entity, item, holdReason);
+        continue;
+      }
+    }
+    if (entity === "cloudProducts" && existing === undefined) {
+      // PS-20: a product whose source cloud has not landed
+      // cloud-side holds by name (0012 FK), never failBatch.
+      const cloudId = (record as { cloudId?: string }).cloudId;
+      const landed =
+        cloudId !== undefined &&
+        (helpers.cloudByEntity.get("pointClouds")?.has(cloudId) ===
+          true ||
+          ctx.confirmed.has(`pointClouds:${cloudId}`));
+      if (!landed) {
+        helpers.hold(
+          entity,
+          item,
+          `cloud product ${item.recordId} held: its source point cloud ${cloudId ?? "(none)"} has not landed in the cloud yet — the importer must sync first; the product stays pending, nothing else is blocked`,
+        );
         continue;
       }
     }

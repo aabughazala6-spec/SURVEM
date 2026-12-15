@@ -15,6 +15,16 @@ import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
+import type {
+  CloudProductRecord,
+  PointCloudRecord,
+} from "./cloud-types";
+import {
+  cloudProductRecordFromCloud,
+  cloudProductRecordToCloud,
+  pointCloudRecordFromCloud,
+  pointCloudRecordToCloud,
+} from "./sync-convert-cloud";
 import type { FieldCheckRecord, FieldNoteRecord } from "./field-types";
 import type { TaskEventRecord, TaskRecord } from "./task-types";
 import {
@@ -136,6 +146,12 @@ export {
   volumeRecordToCloud,
 } from "./sync-convert-volume";
 export {
+  cloudProductRecordFromCloud,
+  cloudProductRecordToCloud,
+  pointCloudRecordFromCloud,
+  pointCloudRecordToCloud,
+} from "./sync-convert-cloud";
+export {
   fieldCheckFromCloud,
   fieldCheckToCloud,
   fieldNoteFromCloud,
@@ -200,6 +216,10 @@ export function toCloudRecord(
       return surfaceRecordToCloud(record as SurfaceRecord);
     case "volumes":
       return volumeRecordToCloud(record as VolumeRecord);
+    case "pointClouds":
+      return pointCloudRecordToCloud(record as PointCloudRecord);
+    case "cloudProducts":
+      return cloudProductRecordToCloud(record as CloudProductRecord);
     case "tasks":
       return taskRecordToCloud(record as TaskRecord);
     case "taskEvents":
@@ -256,6 +276,10 @@ export function fromCloudRecord(
       return surfaceRecordFromCloud(row);
     case "volumes":
       return volumeRecordFromCloud(row);
+    case "pointClouds":
+      return pointCloudRecordFromCloud(row);
+    case "cloudProducts":
+      return cloudProductRecordFromCloud(row);
     case "tasks":
       return taskRecordFromCloud(row);
     case "taskEvents":

@@ -254,6 +254,8 @@ export async function adoptProject(
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
       dbInstance.volumes,
+      dbInstance.pointClouds,
+      dbInstance.cloudProducts,
       dbInstance.tasks,
       dbInstance.taskEvents,
       dbInstance.fieldNotes,
@@ -396,6 +398,8 @@ export async function adoptProject(
         ["stakeoutRuns", dbInstance.stakeoutRuns],
         ["surfaces", dbInstance.surfaces],
         ["volumes", dbInstance.volumes],
+        ["pointClouds", dbInstance.pointClouds],
+        ["cloudProducts", dbInstance.cloudProducts],
         ["fieldChecks", dbInstance.fieldChecks],
       ] as const;
       for (const [entity, table] of rewriteTables) {

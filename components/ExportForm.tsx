@@ -126,7 +126,8 @@ export default function ExportForm({
             onKind(event.target.value as ExportKind)
           }
         >
-          {EXPORT_KINDS.map((kind) => (
+          {/* PS-20 cloud kinds generate gated+recorded from CloudPanel (lib/export-cloud.ts, M8). */}
+          {EXPORT_KINDS.filter((kind) => kind !== "cloud-xyz" && kind !== "cloud-section").map((kind) => (
             <option key={kind} value={kind}>
               {t(EXPORT_KIND_KEYS[kind])}
             </option>

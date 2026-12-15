@@ -83,6 +83,10 @@ export interface CloudProjectSnapshot {
    *  PS-13 M1 pattern): scoped.volumes is
    *  empty-by-absence, not empty-by-content. */
   volumesTableMissing?: boolean;
+  /** True when the PS-20 tables do not exist yet (migration
+   *  0012 pending, PS-13 M1 pattern): scoped.pointClouds /
+   *  scoped.cloudProducts are empty-by-absence. */
+  pointCloudsTableMissing?: boolean;
   /** True when the PS-18 tables do not exist yet (migration
    *  0011 pending): tasks/taskEvents/fieldNotes/fieldChecks
    *  read as absent-by-migration and their intents (plus
@@ -127,6 +131,8 @@ function emptyScoped(): Record<DatasetScopedEntity, CloudRow[]> {
     stakeoutRuns: [],
     surfaces: [],
     volumes: [],
+    pointClouds: [],
+    cloudProducts: [],
     fieldChecks: [],
   };
 }
@@ -178,6 +184,7 @@ export async function fetchCloudProject(
   let stakeoutRunsTableMissing = false;
   let surfacesTableMissing = false;
   let volumesTableMissing = false;
+  let pointCloudsTableMissing = false;
   let tasksTableMissing = false;
   if (datasetIds.length > 0) {
     for (const entity of DATASET_SCOPED_ENTITIES) {
@@ -235,6 +242,16 @@ export async function fetchCloudProject(
         ) {
           volumesTableMissing = true;
           scoped.volumes = [];
+          continue;
+        }
+        // PS-20: same declared degradation for point_clouds
+        // / cloud_products while migration 0012 is pending.
+        if (
+          (entity === "pointClouds" || entity === "cloudProducts") &&
+          isMissingTableError(result.error)
+        ) {
+          pointCloudsTableMissing = true;
+          scoped[entity] = [];
           continue;
         }
         // PS-18: same declared degradation for field_checks
@@ -310,6 +327,9 @@ export async function fetchCloudProject(
         : {}),
       ...(surfacesTableMissing ? { surfacesTableMissing: true } : {}),
       ...(volumesTableMissing ? { volumesTableMissing: true } : {}),
+      ...(pointCloudsTableMissing
+        ? { pointCloudsTableMissing: true }
+        : {}),
       ...(tasksTableMissing ? { tasksTableMissing: true } : {}),
     },
   };

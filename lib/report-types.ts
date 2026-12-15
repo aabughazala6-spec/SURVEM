@@ -24,6 +24,10 @@ import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
 import type { FieldCheckRecord, FieldNoteRecord } from "./field-types";
+import type {
+  CloudProductRecord,
+  PointCloudRecord,
+} from "./cloud-types";
 import type { TaskStatus } from "./task-types";
 import type { TraverseRun } from "./traverse-types";
 import type { DatasetStatus, DatasetType, SurveyPoint } from "./types";
@@ -52,6 +56,10 @@ export const REPORT_TYPES = [
   "volume",
   // PS-18 D-243: field day / handoff summary.
   "field-day",
+  // PS-20 D-287: point-cloud metadata/stats/products.
+  // MIGRATION NOTE (0012): the cloud reports CHECK must
+  // include 'point-cloud' before sync of such a record.
+  "point-cloud",
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
@@ -243,6 +251,12 @@ export interface ReportSnapshot {
   approval?: ApprovalMark;
   /** Field day state (PS-18 D-243); absent otherwise. */
   field?: ReportFieldSnapshot | null;
+  /** Saved point cloud + products (PS-20 D-287/M9).
+   *  Absent/null otherwise. */
+  cloud?: {
+    record: PointCloudRecord;
+    products: readonly CloudProductRecord[];
+  } | null;
 }
 
 /** Field day snapshot (PS-18 D-243), dataset-scoped. */

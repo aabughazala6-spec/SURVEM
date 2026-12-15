@@ -1,23 +1,16 @@
 /**
  * Report application layer — SURVEM-PS-13 P-03 (§5.3, D-151–D-164).
- *
- * `previewReport` builds the content model + hash from one
- * snapshot and writes NOTHING; its binding is the exact identity
- * generation must match. `generateReport` rebuilds from a fresh
- * snapshot and refuses by name (`report-snapshot-stale`) when the
- * data moved since preview — the PS-07 M1 pattern — then writes
- * the `ReportRecord` (Dexie v11) with outbox + audit hooks in one
- * transaction that re-checks membership, role, and dataset
- * version. Only after the record lands does the caller get the
- * model for print (D-77 pattern): no report leaves without its
- * register entry.
- *
- * Gates (D-160): preview + generate admin/engineer; register reads
- * any member (lib/report-records.ts). Archived datasets report and
- * record by design (D-161); generation never bumps the dataset
- * version (D-73 pattern). `regenerateReport` rebuilds a stored
- * record's model from current data and compares hashes honestly —
- * a mismatch is declared, never printed under the old record.
+ * `previewReport` builds model + hash from one snapshot, writes
+ * NOTHING; its binding is the identity generation must match.
+ * `generateReport` rebuilds fresh, refuses by name
+ * (`report-snapshot-stale`) on drift (PS-07 M1 pattern), then
+ * writes the `ReportRecord` + outbox + audit in one transaction
+ * re-checking membership, role, dataset version. Only after the
+ * record lands does the caller get the model (D-77 pattern).
+ * Gates (D-160): preview + generate admin/engineer; register
+ * reads any member. Archived datasets report by design (D-161);
+ * no version bump (D-73). `regenerateReport` compares hashes
+ * honestly — a mismatch is declared, never printed as the old.
  */
 
 import { db, type SurvemDb } from "./db";
@@ -90,14 +83,9 @@ export interface GeneratedReport {
   currentDatasetStatus: DatasetStatus;
 }
 
-/**
- * Double-generate idempotency window (PS-13 P-07 minor): an
- * identical report (same dataset, parameters, content hash,
- * generator) generated again within this window returns the
- * existing register record instead of writing a duplicate —
- * a double-click is one delivery. A later identical generation
- * is a new delivery event and records normally.
- */
+/** Double-generate idempotency window (P-07 minor): an
+ * identical report regenerated within it returns the existing
+ * record — a double-click is one delivery. Later = new event. */
 export const REPORT_IDEMPOTENCY_WINDOW_MS = 60_000;
 
 function printCapped(model: ReportModel): boolean {
@@ -311,6 +299,8 @@ async function generateReportImpl(
       dbInstance.fieldNotes,
       dbInstance.fieldChecks,
       dbInstance.fieldPhotos,
+      dbInstance.pointClouds,
+      dbInstance.cloudProducts,
       dbInstance.syncOutbox,
       dbInstance.auditLog,
     ],
@@ -441,13 +431,9 @@ export const generateReport = withStorageErrors(
   generateReportImpl,
 );
 
-/**
- * Rebuild a stored record's model from CURRENT data (P-05, AC-05).
- * Returns the model only when the rebuilt hash matches the record
- * exactly; otherwise a named mismatch with both hashes — the
- * caller must not print different content under the old record.
- * Gated as generation (admin/engineer): it produces report content.
- */
+/** Rebuild a stored record's model from CURRENT data (P-05):
+ * model only on exact hash match, else named mismatch with both
+ * hashes. Gated as generation (admin/engineer). */
 async function regenerateReportImpl(
   projectId: string,
   datasetId: string,

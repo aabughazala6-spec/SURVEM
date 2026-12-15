@@ -213,6 +213,8 @@ export async function pullCloudProject(
         stakeoutRuns: [],
         surfaces: [],
         volumes: [],
+        pointClouds: [],
+        cloudProducts: [],
         fieldChecks: [],
       },
       projectScoped: { tasks: [], taskEvents: [], fieldNotes: [] },

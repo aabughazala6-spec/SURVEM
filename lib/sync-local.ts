@@ -22,6 +22,7 @@ import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
+import type { CloudProductRecord, PointCloudRecord } from "./cloud-types";
 import type { FieldCheckRecord } from "./field-types";
 import {
   PROJECT_SCOPED_ENTITIES,
@@ -76,6 +77,7 @@ export const DATASET_SCOPED_ENTITIES = [
   "stakeoutRuns",
   "surfaces",
   "volumes",
+  "pointClouds", "cloudProducts", // PS-20 (points local-only)
   // PS-18: field checks are dataset-scoped (as-built primary
   // scope); tasks/events/notes are project-scoped below.
   "fieldChecks",
@@ -110,6 +112,7 @@ function emptyScoped(): Record<DatasetScopedEntity, LocalSyncRecord[]> {
     stakeoutRuns: [],
     surfaces: [],
     volumes: [],
+    pointClouds: [], cloudProducts: [],
     fieldChecks: [],
   };
 }
@@ -161,7 +164,7 @@ export async function loadLocalProject(
       );
       return parts.flat();
     };
-    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports, reviewRecords, stakeoutRuns, surfaces, volumes, fieldChecks] =
+    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports, reviewRecords, stakeoutRuns, surfaces, volumes, pointClouds, cloudProducts, fieldChecks] =
       await Promise.all([
         byDataset<SurveyPoint>(dbInstance.points),
         byDataset<Observation>(dbInstance.observations),
@@ -176,6 +179,8 @@ export async function loadLocalProject(
         byDataset<StakeoutRun>(dbInstance.stakeoutRuns),
         byDataset<SurfaceRecord>(dbInstance.surfaces),
         byDataset<VolumeRecord>(dbInstance.volumes),
+        byDataset<PointCloudRecord>(dbInstance.pointClouds),
+        byDataset<CloudProductRecord>(dbInstance.cloudProducts),
         byDataset<FieldCheckRecord>(dbInstance.fieldChecks),
       ]);
     scoped.points = points;
@@ -191,6 +196,7 @@ export async function loadLocalProject(
     scoped.stakeoutRuns = stakeoutRuns;
     scoped.surfaces = surfaces;
     scoped.volumes = volumes;
+    scoped.pointClouds = pointClouds; scoped.cloudProducts = cloudProducts;
     scoped.fieldChecks = fieldChecks;
   }
   return { project, datasets, memberships, scoped, projectScoped, audit, outbox, state };
@@ -315,6 +321,7 @@ export async function applyPulledDataset(
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
       dbInstance.volumes,
+      dbInstance.pointClouds, dbInstance.cloudProducts,
       dbInstance.fieldChecks,
     ],
     async () => {
@@ -340,6 +347,8 @@ export async function applyPulledDataset(
       await put(dbInstance.stakeoutRuns, records.stakeoutRuns);
       await put(dbInstance.surfaces, records.surfaces);
       await put(dbInstance.volumes, records.volumes);
+      await put(dbInstance.pointClouds, records.pointClouds);
+      await put(dbInstance.cloudProducts, records.cloudProducts);
       await put(dbInstance.fieldChecks, records.fieldChecks);
     },
   );
@@ -478,6 +487,7 @@ export type {
   StakeoutRun,
   SurfaceRecord,
   VolumeRecord,
+  PointCloudRecord, CloudProductRecord,
   ImportSession,
   Observation,
   QaIssue,

@@ -13,6 +13,7 @@
 
 import type { StoreApi } from "zustand";
 import type { SurvemDb } from "./db";
+import { listClouds } from "./cloud-queries";
 import { listLevelingRuns } from "./leveling-apply";
 import { getMembershipRole } from "./memberships";
 import { listQaRuns } from "./qa-runs";
@@ -143,13 +144,14 @@ export function createReportState(
   ): Promise<void> {
     const actor = get().actingUserId;
     const page = { limit: REPORT_RECORDS_PAGE_SIZE, offset };
-    const [traverse, qa, leveling, stakeout, surfaces, volumes] = await Promise.all([
+    const [traverse, qa, leveling, stakeout, surfaces, volumes, clouds] = await Promise.all([
       listTraverseRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listQaRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listLevelingRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listStakeoutRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listSurfaces(context.projectId, context.datasetId, page, dbInstance, actor),
       listVolumes(context.projectId, context.datasetId, page, dbInstance, actor),
+      listClouds(context.projectId, context.datasetId, page, dbInstance, actor),
     ]);
     if (!isCurrent(context)) return;
     const options = (
@@ -190,7 +192,13 @@ export function createReportState(
             name: `${new Date(view.volume.createdAt).toISOString()} (${view.volume.method}, ${view.volume.purpose}, net ${view.volume.results.netM3})`,
           }))
       : [];
-    const anyFull = [traverse, qa, leveling, stakeout, surfaces, volumes].some(
+    const cloudOptions: ReportSourceRunOption[] = clouds.ok
+      ? clouds.value.map((cloud) => ({
+          id: cloud.id,
+          name: `${cloud.originalFileName} (${cloud.format}, ${cloud.stats.storedCount} pts, ${cloud.originalHash.slice(0, 12)}…)`,
+        }))
+      : [];
+    const anyFull = [traverse, qa, leveling, stakeout, surfaces, volumes, clouds].some(
       (result) => result.ok && result.value.length === REPORT_RECORDS_PAGE_SIZE,
     );
     set({
@@ -200,6 +208,7 @@ export function createReportState(
       reportStakeoutRuns: merge(get().reportStakeoutRuns, stakeoutOptions),
       reportSurfaces: merge(get().reportSurfaces, surfaceOptions),
       reportVolumes: merge(get().reportVolumes, volumeOptions),
+      reportClouds: merge(get().reportClouds, cloudOptions),
       reportSourceRunsLoaded: true,
       reportSourceRunsHasMore: anyFull,
     });
@@ -274,6 +283,10 @@ export function createReportState(
           get().reportTraverseRuns.length,
           get().reportQaRuns.length,
           get().reportLevelingRuns.length,
+          get().reportStakeoutRuns.length,
+          get().reportSurfaces.length,
+          get().reportVolumes.length,
+          get().reportClouds.length,
         );
         await loadSourceRunsPage(context, offset, true);
       } finally {

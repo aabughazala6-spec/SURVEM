@@ -88,6 +88,9 @@ export interface SyncPreview {
   /** Cloud PS-18 tables absent (migration 0011 pending):
    *  sync proceeds, task/field intents hold. */
   tasksTableMissing: boolean;
+  /** Cloud PS-20 tables absent (migration 0012 pending):
+   *  sync proceeds, cloud/product intents hold. */
+  pointCloudsTableMissing: boolean;
 }
 
 /**
@@ -153,6 +156,8 @@ export async function previewSyncProject(
           fetched.value.volumesTableMissing === true,
         tasksTableMissing:
           fetched.value.tasksTableMissing === true,
+        pointCloudsTableMissing:
+          fetched.value.pointCloudsTableMissing === true,
       },
     };
   } catch (caught) {
@@ -246,6 +251,11 @@ export async function executeSyncProject(
     if (cloud.volumesTableMissing === true) {
       report.notes.push(
         "cloud volumes table does not exist yet (migration 0010 has not been applied — owner step): sync proceeds for all other records and volume entries are held pending (PS-17 deployment order: apply 0010 before this code goes live)",
+      );
+    }
+    if (cloud.pointCloudsTableMissing === true) {
+      report.notes.push(
+        "cloud point_clouds table does not exist yet (migration 0012 has not been applied — owner step): sync proceeds for all other records and point cloud/product entries are held pending (PS-20 deployment order: apply 0012 before this code goes live)",
       );
     }
     if (cloud.tasksTableMissing === true) {

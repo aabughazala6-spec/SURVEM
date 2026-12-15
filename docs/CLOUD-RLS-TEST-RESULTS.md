@@ -1449,3 +1449,91 @@ One earlier proof attempt stopped on a test-script error
 (raw supabase client passed instead of the sync adapter)
 before any sync; its two signup users
 (`*-ps17r10sync-test@example.invalid`) remain, no cloud data.
+
+## Run 11 — PS-18 Mobile/Offline+Tasks/Handoff live (2026-12-15)
+
+Migration 0011 applied via dashboard in 13 chunks
+(owner-approved); `tasks`/`task_events`/`field_notes`/
+`field_checks` RLS true, 2 policies each. Email
+confirmation OFF for the test window with Ahmed's explicit
+approval (re-enable is the parent's closing step). Mini
+matrix + Field-push app-engine sync proof, one process
+each, throwaway passwords never recorded.
+
+### Mini RLS matrix: 69/69 PASS
+
+- Signups 4/4 (`*-ps18r11-test@example.invalid`); projects,
+  memberships, 3 datasets, design point, adjusted-origin
+  point (B1: engineer push still allowed) setup PASS.
+- Task create: admin 201, engineer 201, field 403,
+  cross-project linked dataset 400.
+- Task events: field started/checklist/ready own 201;
+  field done/returned/assigned 400 (Admin/Engineer only);
+  duplicate checklist ids 400; future +1 day ready 400
+  (B2 sanity bounds); backdated-before-latest ready 400;
+  office returned/done 201; terminal started/assigned 400;
+  event naming wrong project 400.
+- Field capture points (D-230): own origin-field point on
+  assigned as-built 201; design dataset 400; origin
+  imported 400; unassigned task 400; forged
+  source_record_id 400; outsider 403; capture AFTER office
+  unassignment 400 (B3).
+- Observations: field gnss own 201; design dataset 400;
+  disallowed values key 400.
+- Dataset version bump by Field: small bump 200
+  (version 1 -> 2); +100000 bump 400 (1..500 cap);
+  name-change bump 400 (version only).
+- Field checks: valid 201; forged snapshot coordinates
+  400 (B4 snapshot-vs-point); tolerance 1000 m 400
+  (100 m cap); verdict lie 400; outsider 403.
+- Field notes: own task+dataset+point 201; no-task point
+  note 400; outsider 403; engineer 201; cross-project
+  dataset 400.
+- Audit forgery: field point.create real 201, fake 400
+  (M2); field review.approve 400; task.transition fake
+  400, real 201; engineer point.create fake 400.
+- Anon: RPC `task_current_status` 401 code 42501 (M3);
+  anon SELECT tasks 401; field SELECT rows, outsider [].
+- Live data remains documented, never deleted: matrix
+  project `ce2843e7-8701-4ce9-9697-d3309ca86012`, other
+  project `9a34c5d3-7ed9-4769-853f-d37f2839f08e`, design
+  dataset `dea346fd-4724-4155-8658-d1134a16ff86`, as-built
+  dataset `3f24e6b7-84e0-4835-8114-6368ffb49785`, task
+  `6b57e66c-3cc1-4e7f-9373-73eb891e46db`, unassigned task
+  `38d58d93-03e4-4ca6-8090-f39a0b3d2374`, unassign task
+  `79923df1-6510-48d9-b1b5-467a5ca4f2b9`, design point
+  `b2e35132-e901-42d2-8a7e-29ce801402e1`, adjusted point
+  `49a2221e-5c7e-4b74-bbf1-d8bf16a2fd7d`, field point
+  `bd08957e-d642-4f43-9ae5-bc9f4984054c`, observation
+  `20f2240b-3966-4f4e-a749-2590df338eba`, field check
+  `853030ca-cecb-46f1-aceb-e18c4e201f96`, field note
+  `0c526fe4-4779-46fb-8562-f3f8f04c263f`.
+
+### Field-push sync proof (live, temporary test deleted after)
+
+Two accounts (`*-ps18r11sync-test@example.invalid`), app
+modules end to end: office created project + design +
+as-built datasets + design point + task assigned to Field;
+admin sync completed (projects 1, datasets 2, memberships
+2, points 1, tasks 1, audit 7, pendingAfter 0). Field then
+worked locally (offline): started event, captured point
+A1, field note, light check capturing A2 (verdict
+`within`). Field sync (restricted own-work mode, D-230)
+completed with no holds/errors: datasets 1 (version bump),
+points 2, taskEvents 1, fieldNotes 1, fieldChecks 1,
+audit 5, pendingAfter 0. Office pulled into a fresh
+database (project + membership shell only): datasets 2,
+points 3 (2 origin field), tasks 1, taskEvents 1,
+fieldNotes 1, fieldChecks 1 (verdict `within`), audit 12,
+no errors; pull status partial with pendingAfter 3
+(first-sync intents on the fresh shell; counts verified
+directly in the fresh database). Proof project
+`86de194f-b480-43db-8a36-81d6870ad3fb`, design dataset
+`3e88cf0d-4cdd-465b-bc2e-9c7bac36b978`, as-built dataset
+`431f22ef-cd50-4d4a-8b20-c0b3f18c31df`, task
+`15b717c9-5296-42a3-a221-9fe8d8f46b17`, field point
+`85bae899-55be-43fe-95d6-2bc7f5f5359a`, check point
+`8849918b-2dac-42e1-8637-8ed72c183646`, note
+`cc8d6af2-cabe-4ce8-b03d-cb3f6dfcfadb`, check
+`6f9850ab-6698-4a32-a91b-8ab5f4146bf2` remain live
+documented.

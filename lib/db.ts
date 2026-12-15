@@ -117,7 +117,12 @@ import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
-import { applySchemaV16 } from "./db-schema-v16";
+import { applySchemaV17 } from "./db-schema-v17";
+import type {
+  CloudPointsRecord,
+  CloudProductRecord,
+  PointCloudRecord,
+} from "./cloud-types";
 import type { FieldCheckRecord, FieldNoteRecord, FieldPhotoRecord } from "./field-types";
 import type { TaskEventRecord, TaskRecord } from "./task-types";
 import type {
@@ -156,6 +161,9 @@ export class SurvemDb extends Dexie {
   fieldNotes!: Table<FieldNoteRecord, string>;
   fieldChecks!: Table<FieldCheckRecord, string>;
   fieldPhotos!: Table<FieldPhotoRecord, string>;
+  pointClouds!: Table<PointCloudRecord, string>;
+  cloudPoints!: Table<CloudPointsRecord, string>;
+  cloudProducts!: Table<CloudProductRecord, string>;
   syncOutbox!: Table<SyncOutboxEntry, string>;
   auditLog!: Table<AuditEntry, string>;
   syncState!: Table<ProjectSyncState, string>;
@@ -488,7 +496,7 @@ export class SurvemDb extends Dexie {
         "id, projectId, datasetId, actorId, action, at, [projectId+at], [entity+recordId]",
       syncState: "id, projectId, updatedAt",
     });
-    applySchemaV16(this);
+    applySchemaV17(this);
   }
 }
 

@@ -383,6 +383,20 @@ export function assessExport(
   // assessment, the writers, and the recorded parameters agree.
   const parameters = normalizeExportParameters(rawParameters);
   const paramProblems = parameterProblems(parameters);
+  // PS-20 M8: cloud kinds are valid recorded parameters but
+  // generate only through the gated CloudPanel path
+  // (lib/export-cloud.ts) — the generic snapshot rails
+  // refuse them here by name instead of throwing in
+  // selection (assessment never throws, §5.6).
+  if (
+    parameters.kind === "cloud-xyz" ||
+    parameters.kind === "cloud-section"
+  ) {
+    paramProblems.push({
+      code: "invalid-export-combination",
+      message: `${parameters.kind} is generated from the point-cloud panel (PS-20), not the generic export rails`,
+    });
+  }
   if (paramProblems.length > 0) {
     return { errors: paramProblems, warnings: [], recordCount: 0, archivedCount: 0 };
   }

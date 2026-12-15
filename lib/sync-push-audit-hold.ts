@@ -34,6 +34,11 @@ export function auditMissingTableReason(
       ? "cloud volumes table does not exist yet (migration 0010 has not been applied — owner step); volume audit rows stay pending with the volume entries"
       : null;
   }
+  if (entry.action === "cloud.import" || entry.action === "cloud.derive") {
+    return cloud.pointCloudsTableMissing === true
+      ? "cloud point_clouds table does not exist yet (migration 0012 has not been applied — owner step); cloud audit rows stay pending with the cloud entries"
+      : null;
+  }
   if (
     entry.action.startsWith("task.") ||
     entry.action.startsWith("field.")
@@ -58,6 +63,8 @@ export function auditRecordEntity(
   if (entry.action === "stakeout.save") return "stakeoutRuns";
   if (entry.action === "surface.save") return "surfaces";
   if (entry.action === "volume.save") return "volumes";
+  if (entry.action === "cloud.import") return "pointClouds";
+  if (entry.action === "cloud.derive") return "cloudProducts";
   if (entry.action.startsWith("review.")) return "reviewRecords";
   if (entry.action === "task.create") return "tasks";
   if (entry.action === "task.transition") return "taskEvents";
@@ -88,6 +95,9 @@ export function auditRecordHeldReason(
   }
   if (entity === "volumes") {
     return `volume audit row held: volume record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
+  }
+  if (entity === "pointClouds" || entity === "cloudProducts") {
+    return `cloud audit row held: ${entity} record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
   }
   if (entity === "tasks" || entity === "taskEvents" ||
       entity === "fieldNotes" || entity === "fieldChecks") {

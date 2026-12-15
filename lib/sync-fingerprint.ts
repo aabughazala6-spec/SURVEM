@@ -27,6 +27,8 @@ export interface DatasetEntityCounts {
   stakeoutRuns: number;
   surfaces: number;
   volumes: number;
+  pointClouds: number;
+  cloudProducts: number;
   fieldChecks: number;
 }
 
@@ -44,6 +46,8 @@ export const EMPTY_DATASET_COUNTS: DatasetEntityCounts = {
   stakeoutRuns: 0,
   surfaces: 0,
   volumes: 0,
+  pointClouds: 0,
+  cloudProducts: 0,
   fieldChecks: 0,
 };
 
@@ -167,9 +171,12 @@ export function datasetFingerprint(
   // stays comparable byte-for-byte.
   // PS-18 follows the same rule: fieldChecks omitted while
   // zero, so a PS-17-era stored fingerprint stays comparable.
+  // PS-20 follows the same rule: pointClouds/cloudProducts
+  // omitted while zero, so a PS-19-era fingerprint stays
+  // comparable byte-for-byte.
   const {
     reports, reviewRecords, stakeoutRuns, surfaces, volumes,
-    fieldChecks, ...rest
+    pointClouds, cloudProducts, fieldChecks, ...rest
   } = counts;
   const effective: Record<string, number> = { ...rest };
   if (reports > 0) effective.reports = reports;
@@ -177,6 +184,8 @@ export function datasetFingerprint(
   if (stakeoutRuns > 0) effective.stakeoutRuns = stakeoutRuns;
   if (surfaces > 0) effective.surfaces = surfaces;
   if (volumes > 0) effective.volumes = volumes;
+  if (pointClouds > 0) effective.pointClouds = pointClouds;
+  if (cloudProducts > 0) effective.cloudProducts = cloudProducts;
   if (fieldChecks > 0) effective.fieldChecks = fieldChecks;
   return fingerprintOf(dataset, effective, [...contentHashes].sort());
 }
@@ -211,6 +220,8 @@ export function legacyDatasetFingerprints(
     counts.stakeoutRuns === 0 &&
     counts.surfaces === 0 &&
     counts.volumes === 0 &&
+    counts.pointClouds === 0 &&
+    counts.cloudProducts === 0 &&
     counts.fieldChecks === 0
   ) {
     const {
@@ -219,6 +230,8 @@ export function legacyDatasetFingerprints(
       stakeoutRuns: _stakeoutRuns,
       surfaces: _surfaces,
       volumes: _volumes,
+      pointClouds: _pointClouds,
+      cloudProducts: _cloudProducts,
       fieldChecks: _fieldChecks,
       ...ps12Counts
     } = counts;
@@ -233,6 +246,8 @@ export function legacyDatasetFingerprints(
             !hash.startsWith("stakeoutRuns:") &&
             !hash.startsWith("surfaces:") &&
             !hash.startsWith("volumes:") &&
+            !hash.startsWith("pointClouds:") &&
+            !hash.startsWith("cloudProducts:") &&
             !hash.startsWith("fieldChecks:"),
         ),
       ),
@@ -250,6 +265,8 @@ export function legacyDatasetFingerprints(
               !hash.startsWith("stakeoutRuns:") &&
               !hash.startsWith("surfaces:") &&
               !hash.startsWith("volumes:") &&
+              !hash.startsWith("pointClouds:") &&
+              !hash.startsWith("cloudProducts:") &&
               !hash.startsWith("fieldChecks:") &&
               !hash.startsWith("levelingRuns:"),
           ),

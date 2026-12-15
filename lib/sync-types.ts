@@ -28,6 +28,10 @@ import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
+import type {
+  CloudProductRecord,
+  PointCloudRecord,
+} from "./cloud-types";
 import type { FieldCheckRecord, FieldNoteRecord } from "./field-types";
 import type { TaskEventRecord, TaskRecord } from "./task-types";
 import type { TraverseRun } from "./traverse-types";
@@ -61,6 +65,11 @@ export const SYNC_ENTITIES = [
   "stakeoutRuns",
   "surfaces",
   "volumes",
+  // PS-20: cloud metadata + derived products sync (D-279);
+  // decimated points and the original file are local-only
+  // (D-273a) and deliberately absent.
+  "pointClouds",
+  "cloudProducts",
   // PS-18: project-scoped append-only tasks/events/notes +
   // dataset-scoped field checks. Field photos are local-only
   // (D-239) and deliberately absent.
@@ -90,6 +99,8 @@ export const SYNC_CLOUD_TABLES: Record<SyncEntity, string> = {
   stakeoutRuns: "stakeout_runs",
   surfaces: "surfaces",
   volumes: "volumes",
+  pointClouds: "point_clouds",
+  cloudProducts: "cloud_products",
   tasks: "tasks",
   taskEvents: "task_events",
   fieldNotes: "field_notes",
@@ -131,6 +142,10 @@ export const SYNC_PUSH_ORDER: readonly SyncEntity[] = [
   // PS-17: after surfaces (a volume names two surfaces the
   // 0010 trigger verifies); audit rows still last.
   "volumes",
+  // PS-20: after volumes, before fieldChecks; products
+  // after their cloud (0012 FK), audit rows still last.
+  "pointClouds",
+  "cloudProducts",
   // PS-18 (review M4): "tasks" appears ONCE, right after
   // datasets above — a duplicate entry here made the planner
   // emit every task batch twice. Field checks/notes/events
@@ -159,6 +174,8 @@ export type LocalSyncRecord =
   | StakeoutRun
   | SurfaceRecord
   | VolumeRecord
+  | PointCloudRecord
+  | CloudProductRecord
   | TaskRecord
   | TaskEventRecord
   | FieldNoteRecord
@@ -211,6 +228,10 @@ export const AUDIT_ACTIONS = [
   "stakeout.save",
   "surface.save",
   "volume.save",
+  // PS-20 D-280: cloud import / derive accountability,
+  // bound to the real point_clouds / cloud_products row.
+  "cloud.import",
+  "cloud.derive",
   // PS-18 §6: task + field accountability. field.capture
   // names the captured point/observation/check record;
   // field.note names the note. Photos are local-only (D-239)

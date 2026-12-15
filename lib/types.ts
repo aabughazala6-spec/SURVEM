@@ -50,6 +50,9 @@ export const DATASET_TYPES = [
   "design",
   "as-built",
   "imported",
+  // PS-20 D-270: point-cloud dataset (decimated points local
+  // only, metadata/products sync) — spec + migration 0012.
+  "point-cloud",
 ] as const;
 export type DatasetType = (typeof DATASET_TYPES)[number];
 

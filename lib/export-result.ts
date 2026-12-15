@@ -31,6 +31,8 @@ export const EXPORT_KIND_LABELS: Record<ExportKind, string> = {
   "surface-contours": "Surface contours",
   "volume-records": "Volume records",
   tasks: "Tasks",
+  "cloud-xyz": "Point cloud XYZ (decimated)",
+  "cloud-section": "Cross-section CSV",
 };
 
 export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {

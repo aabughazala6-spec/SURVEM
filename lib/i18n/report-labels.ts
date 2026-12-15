@@ -35,6 +35,10 @@ import {
   APPROVAL_STATUS_KEYS,
   TASK_STATUS_KEYS,
   FIELD_VERDICT_KEYS,
+  CLOUD_SOURCE_KEYS,
+  CLOUD_GROUND_KEYS,
+  CLOUD_PRODUCT_KEYS,
+  CLOUD_DECIMATION_KEYS,
 } from "./enum-keys";
 import { translatorFor, type Locale, type TranslateFn } from "./index";
 
@@ -62,6 +66,10 @@ const ENUM_GROUPS: Record<string, Record<string, MessageKey>> = {
   approvalStatus: APPROVAL_STATUS_KEYS,
   taskStatus: TASK_STATUS_KEYS,
   fieldVerdict: FIELD_VERDICT_KEYS,
+  cloudSource: CLOUD_SOURCE_KEYS,
+  cloudGround: CLOUD_GROUND_KEYS,
+  cloudProduct: CLOUD_PRODUCT_KEYS,
+  cloudDecimation: CLOUD_DECIMATION_KEYS,
 };
 
 /** runStatus is shared by traverse/leveling with the same values. */

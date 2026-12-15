@@ -166,6 +166,15 @@ export function selectExportRecords(
           : [];
       return { kind: "qa-issues", groups, orphans };
     }
+    case "cloud-xyz":
+    case "cloud-section":
+      // PS-20 D-287/M8: generated gated+recorded by
+      // lib/export-cloud.ts from the CloudPanel; generic
+      // snapshot rails refuse (assessment names it first).
+      throw new ExportError(
+        "invalid-export-combination",
+        `${parameters.kind} is generated from the point-cloud panel (PS-20), not the generic export rails`,
+      );
   }
 }
 
@@ -258,13 +267,21 @@ export function normalizeExportParameters(
   // record cannot claim parameters that did not produce it.
   // Same for the approval mark (PS-14 D-171): computed by the
   // application layer from the decision records, never caller-set.
-  const { conversion: _supplied, approval: _approval, ...rest } = parameters;
+  const {
+    conversion: _supplied,
+    approval: _approval,
+    contourIntervalM: _contour,
+    ...rest
+  } = parameters;
   const contourApplies = parameters.kind === "surface-contours";
   return {
     ...rest,
-    contourIntervalM: contourApplies
-      ? (parameters.contourIntervalM ?? 1)
-      : undefined,
+    // Omit (not undefined) when inapplicable: an undefined
+    // key survives Dexie and fails sync parameter validation
+    // as an unknown key (PS-20 M8 minor).
+    ...(contourApplies
+      ? { contourIntervalM: parameters.contourIntervalM ?? 1 }
+      : {}),
     includeArchived: archivedApplies ? parameters.includeArchived : false,
     includeLabels: labelsApply
       ? parameters.includeLabels
@@ -340,11 +357,33 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
       message: "contourIntervalM must be a finite number > 0 metres",
     });
   }
+  // PS-20 D-287/M8: cloud-xyz is XYZ only, cloud-section is
+  // CSV only — the recorded parameters of a gated cloud
+  // export must validate (incl. sync conversion), while
+  // every other pairing refuses by name.
+  if (kind === "cloud-xyz" && format !== "xyz") {
+    problems.push({
+      code: "invalid-export-combination",
+      message: `${format.toUpperCase()} export cannot carry a point cloud; cloud-xyz exports XYZ only`,
+    });
+  }
+  if (kind === "cloud-section" && format !== "csv") {
+    problems.push({
+      code: "invalid-export-combination",
+      message: `${format.toUpperCase()} export cannot carry a cloud section; cloud-section exports CSV only`,
+    });
+  }
   if (
     ((format === "dxf" || format === "kml") &&
       kind !== "points" &&
-      kind !== "surface-contours") ||
-    (format === "xyz" && kind !== "points" && kind !== "leveling-runs")
+      kind !== "surface-contours" &&
+      kind !== "cloud-xyz" &&
+      kind !== "cloud-section") ||
+    (format === "xyz" &&
+      kind !== "points" &&
+      kind !== "leveling-runs" &&
+      kind !== "cloud-xyz" &&
+      kind !== "cloud-section")
   ) {
     problems.push({
       code: "invalid-export-combination",
@@ -391,7 +430,10 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
     kind === "stakeout-runs" ||
     kind === "surface-triangles" ||
     kind === "surface-contours" ||
-    kind === "volume-records";
+    kind === "volume-records" ||
+    // PS-20 M8: runId = source cloud/product record id.
+    kind === "cloud-xyz" ||
+    kind === "cloud-section";
   if (parameters.runId !== undefined && !runKind) {
     problems.push({
       code: "invalid-export-combination",

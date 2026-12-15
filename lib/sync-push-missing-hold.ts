@@ -64,6 +64,18 @@ const TABLE_HOLDS: Array<{
       "cloud volumes table does not exist yet (migration 0010 has not been applied — owner step); volume entries stay pending locally",
   },
   {
+    entity: "pointClouds",
+    missing: (cloud) => cloud.pointCloudsTableMissing === true,
+    reason:
+      "cloud point_clouds table does not exist yet (migration 0012 has not been applied — owner step); point cloud entries stay pending locally",
+  },
+  {
+    entity: "cloudProducts",
+    missing: (cloud) => cloud.pointCloudsTableMissing === true,
+    reason:
+      "cloud cloud_products table does not exist yet (migration 0012 has not been applied — owner step); cloud product entries stay pending locally",
+  },
+  {
     entity: "reviewRecords",
     missing: (cloud) => cloud.reviewRecordsTableMissing === true,
     reason:
@@ -119,6 +131,30 @@ export function applyMissingTableHolds(
       }
       return null;
     }
+  }
+  // PS-20: a point-cloud dataset row itself cannot land
+  // before 0012 widens the datasets type CHECK.
+  if (
+    batch.entity === "datasets" &&
+    cloud.pointCloudsTableMissing === true
+  ) {
+    const remaining: PushPlanItem[] = [];
+    for (const item of batch.items) {
+      const dataset = localByEntity.datasets?.get(item.recordId) as
+        | { type?: string }
+        | undefined;
+      if (dataset?.type === "point-cloud") {
+        hold(
+          "datasets",
+          item,
+          "cloud datasets type CHECK does not know point-cloud yet (migration 0012 has not been applied — owner step); point-cloud dataset entries stay pending locally",
+        );
+      } else {
+        remaining.push(item);
+      }
+    }
+    if (remaining.length === 0) return null;
+    batch = { ...batch, items: remaining };
   }
   let current = batch;
   const dependentHolds = [
