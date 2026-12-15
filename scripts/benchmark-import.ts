@@ -23,7 +23,8 @@ import "fake-indexeddb/auto";
 
 import { ACTOR, POINT_CRS, RUNS, SIZES, median, timed } from "./bench-common";
 import { SurvemDb } from "../lib/db";
-import { commitImport, previewImport } from "../lib/import";
+import { commitImport } from "../lib/import-commit";
+import { previewImport } from "../lib/import";
 import { detectMapping } from "../lib/import-mapping";
 import { parseImportFile } from "../lib/import-parse";
 

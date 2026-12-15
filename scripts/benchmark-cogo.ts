@@ -15,20 +15,20 @@
  *   The AC-09 bar is < 100 ms at 50k vertices.
  * - The self-intersection check, separately: the same ring run
  *   through a hand-rolled shoelace-only baseline in this script
- *   (same area/perimeter/centroid math, no O(n²) check), so the
- *   check cost is `polygon() − baseline`. The check is O(n²) per
- *   §5.3 and the spec itself flags it in §6.3/§10.2 as the likely
- *   dominant cost at 50k vertices — if the 50k run exceeds the
- *   literal bar because of the check, that is reported as a
- *   FINDING here and in docs/PS-04-COGO-BENCHMARK.md, not hidden
- *   by skipping the check or moving the bar.
+ *   (same area/perimeter/centroid math, no check), so the check
+ *   cost is `polygon() − baseline`. The check is a bounding-box
+ *   pre-filter with a uniform grid index (§5.3, P-07 M1 fix):
+ *   edges are bucketed into grid cells by bounding box, and only
+ *   pairs sharing a cell reach the exact segment test, so on a
+ *   convex ring — where each edge's box overlaps only its
+ *   neighbours' — the check is near-linear, not O(n²). The worst
+ *   case is still O(n²) when all boxes overlap (e.g. a
+ *   star-shaped ring); that case is not the benchmark ring.
  *
  * The ring is convex (points on a circle), so the check finds no
- * intersection and must examine every pair — the worst case for
- * the check, and the honest one for the bar. Ring geometry is
- * generated outside the timed sections; its build time is not
- * measured. Full results, environment and limits in
- * docs/PS-04-COGO-BENCHMARK.md.
+ * intersection. Ring geometry is generated outside the timed
+ * sections; its build time is not measured. Full results,
+ * environment and limits in docs/PS-04-COGO-BENCHMARK.md.
  */
 import { RUNS, SIZES, median, timed } from "./bench-common";
 import { angle, forward, inverse, polygon } from "../lib/cogo";
@@ -165,9 +165,8 @@ async function benchPolygonSize(totalVertices: number): Promise<void> {
 async function main(): Promise<void> {
   console.log("SURVEM-PS-04 benchmark (AC-09 literal) — COGO single calls + polygon");
   console.log("Median of 3 runs. Pure functions under Node (no Dexie, no");
-  console.log("browser). Polygon rings are convex (worst case for the");
-  console.log("O(n²) self-intersection check — it must examine every");
-  console.log("pair). Ring geometry is built outside the timed sections.");
+  console.log("browser). Polygon rings are convex (the check finds no");
+  console.log("intersection; the bounding-box pre-filter skips most pairs).");
   console.log("");
   await benchSingleCalls();
   console.log("");
