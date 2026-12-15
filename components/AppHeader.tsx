@@ -31,6 +31,12 @@ export default function AppHeader() {
           {t("app.title")}
         </Link>
         <Link
+          href="/"
+          className="rounded-md px-1 py-0.5 text-sm font-medium text-neutral-300 hover:text-sky-300"
+        >
+          {t("header.dashboard")}
+        </Link>
+        <Link
           href="/projects"
           className="rounded-md px-1 py-0.5 text-sm font-medium text-neutral-300 hover:text-sky-300"
         >
