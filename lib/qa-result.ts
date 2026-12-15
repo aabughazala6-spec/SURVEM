@@ -35,6 +35,7 @@ export const QA_CHECK_LABELS: Record<QaCheckId, string> = {
   "unit-crs": "Units / CRS consistency",
   "observation-consistency": "Observation consistency",
   "leveling-closure": "Leveling closure",
+  "asbuilt-deviation": "As-built deviation",
 };
 
 export const QA_VERDICT_LABELS: Record<QaVerdict, string> = {

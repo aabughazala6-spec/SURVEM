@@ -71,6 +71,9 @@ export type PermissionOperation =
   | "reviewDataset"
   | "approveDataset"
   | "viewReview"
+  | "computeStakeout"
+  | "saveStakeoutRun"
+  | "viewStakeoutRun"
   | "viewMap"
   | "viewConverted"
   | "syncProject"
@@ -184,6 +187,14 @@ export const PERMISSION_MATRIX: Record<
   reviewDataset: ["admin", "engineer"],
   approveDataset: ["admin", "engineer"],
   viewReview: ["admin", "engineer", "field"],
+  // PS-15 extension (decided 2026-12-15, D-187): computing a
+  // design/as-built comparison and reading its stored runs is
+  // any assigned member (compute writes nothing); saving a run
+  // is a write, admin/engineer only. Field neither saves nor
+  // pushes (D-121 stands; field recording is PS-18's question).
+  computeStakeout: ["admin", "engineer", "field"],
+  saveStakeoutRun: ["admin", "engineer"],
+  viewStakeoutRun: ["admin", "engineer", "field"],
   // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map is
   // a read surface over data every member already sees in the
   // table, and nothing leaves the system from it (no file, no

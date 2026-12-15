@@ -64,6 +64,11 @@ export interface CloudProjectSnapshot {
    *  PS-13 M1 pattern): scoped.reviewRecords is
    *  empty-by-absence, not empty-by-content. */
   reviewRecordsTableMissing?: boolean;
+  /** True when the cloud `stakeout_runs` table does not exist
+   *  yet (migration 0008 pending, PS-15 deployment order — the
+   *  PS-13 M1 pattern): scoped.stakeoutRuns is
+   *  empty-by-absence, not empty-by-content. */
+  stakeoutRunsTableMissing?: boolean;
 }
 
 /** PostgREST/Postgres "table does not exist" (0006 pending). */
@@ -100,6 +105,7 @@ function emptyScoped(): Record<DatasetScopedEntity, CloudRow[]> {
     exports: [],
     reports: [],
     reviewRecords: [],
+    stakeoutRuns: [],
   };
 }
 
@@ -143,6 +149,7 @@ export async function fetchCloudProject(
   const scoped = emptyScoped();
   let reportsTableMissing = false;
   let reviewRecordsTableMissing = false;
+  let stakeoutRunsTableMissing = false;
   if (datasetIds.length > 0) {
     for (const entity of DATASET_SCOPED_ENTITIES) {
       const result = await selectAll(client, SYNC_CLOUD_TABLES[entity], [
@@ -166,6 +173,17 @@ export async function fetchCloudProject(
         ) {
           reviewRecordsTableMissing = true;
           scoped.reviewRecords = [];
+          continue;
+        }
+        // PS-15: same declared degradation for stakeout_runs
+        // while migration 0008 is pending (apply 0008 before
+        // this code goes live, spec §10.4).
+        if (
+          entity === "stakeoutRuns" &&
+          isMissingTableError(result.error)
+        ) {
+          stakeoutRunsTableMissing = true;
+          scoped.stakeoutRuns = [];
           continue;
         }
         return result;
@@ -206,6 +224,9 @@ export async function fetchCloudProject(
       ...(reportsTableMissing ? { reportsTableMissing: true } : {}),
       ...(reviewRecordsTableMissing
         ? { reviewRecordsTableMissing: true }
+        : {}),
+      ...(stakeoutRunsTableMissing
+        ? { stakeoutRunsTableMissing: true }
         : {}),
     },
   };

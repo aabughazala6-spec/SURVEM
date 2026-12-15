@@ -18,6 +18,7 @@ import type { ExportRecord } from "./export-types";
 import type { ReportRecord } from "./report-types";
 import { UNAPPROVED_APPROVAL_MARK } from "./review-state";
 import type { ApprovalMark, ReviewRecord } from "./review-types";
+import type { StakeoutRun } from "./stakeout-types";
 
 /**
  * Save the declared conflict copy (§5.4, M3) before a
@@ -191,6 +192,19 @@ export async function saveConflictCopy(
     if (submissionId === undefined || qaRunId === undefined) return [];
     return [{ ...review, submissionId, qaRunId }];
   });
+  // Stakeout runs (PS-15): the snapshot copies verbatim with
+  // the as-built copy; designDatasetId still names the
+  // original design dataset (external reference, declared —
+  // the report-proof pattern), and the design approval mark
+  // downgrades via remapMark because the design decision
+  // record is not in this copy set (drop-don't-dangle, M7).
+  copied.stakeoutRuns = (copied.stakeoutRuns ?? []).map((record) => {
+    const run = record as StakeoutRun;
+    const designApproval = remapMark(run.designApproval);
+    return designApproval === run.designApproval
+      ? run
+      : { ...run, designApproval: designApproval as ApprovalMark };
+  });
   copied.qaIssues = (copied.qaIssues ?? []).map((record) => {
     const issue = record as QaIssue;
     const mapped = idMap.get(issue.runId);
@@ -210,6 +224,7 @@ export async function saveConflictCopy(
       dbInstance.exports,
       dbInstance.reports,
       dbInstance.reviewRecords,
+      dbInstance.stakeoutRuns,
       dbInstance.syncState,
     ],
     async () => {
@@ -232,6 +247,7 @@ export async function saveConflictCopy(
       await add(dbInstance.exports, copied.exports);
       await add(dbInstance.reports, copied.reports);
       await add(dbInstance.reviewRecords, copied.reviewRecords);
+      await add(dbInstance.stakeoutRuns, copied.stakeoutRuns);
       const state = ensureSyncState(
         dataset.projectId,
         await dbInstance.syncState.get(dataset.projectId),

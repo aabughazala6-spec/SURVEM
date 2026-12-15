@@ -62,6 +62,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "exports",
   "reports",
   "reviewRecords",
+  "stakeoutRuns",
 ]);
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
@@ -209,8 +210,10 @@ export async function pushGenericBatch(
     if (entity === "auditLog") {
       const entry = record as AuditEntry;
       if (
-        ctx.cloud.reviewRecordsTableMissing === true &&
-        entry.action.startsWith("review.")
+        (ctx.cloud.reviewRecordsTableMissing === true &&
+          entry.action.startsWith("review.")) ||
+        (ctx.cloud.stakeoutRunsTableMissing === true &&
+          entry.action === "stakeout.save")
       ) {
         // P-07 M4: review audit rows are held WITH the review
         // intents while 0007 is pending — an audit row naming a
@@ -219,7 +222,9 @@ export async function pushGenericBatch(
         helpers.hold(
           entity,
           item,
-          "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review audit rows stay pending with the review decision entries",
+          entry.action === "stakeout.save"
+            ? "cloud stakeout_runs table does not exist yet (migration 0008 has not been applied — owner step); stakeout audit rows stay pending with the stakeout run entries"
+            : "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review audit rows stay pending with the review decision entries",
         );
         continue;
       }
@@ -239,12 +244,18 @@ export async function pushGenericBatch(
         );
         continue;
       }
+      const auditRecordEntity =
+        entry.action === "stakeout.save"
+          ? "stakeoutRuns"
+          : entry.action.startsWith("review.")
+            ? "reviewRecords"
+            : null;
       if (
-        entry.action.startsWith("review.") &&
+        auditRecordEntity !== null &&
         entry.recordId !== undefined &&
-        helpers.cloudByEntity.get("reviewRecords")?.has(entry.recordId) !==
+        helpers.cloudByEntity.get(auditRecordEntity)?.has(entry.recordId) !==
           true &&
-        !ctx.confirmed.has(`reviewRecords:${entry.recordId}`)
+        !ctx.confirmed.has(`${auditRecordEntity}:${entry.recordId}`)
       ) {
         // P-07 M6/B1: the decision record itself is held (its
         // submission/QA has not landed); its audit row holds
@@ -252,7 +263,9 @@ export async function pushGenericBatch(
         helpers.hold(
           entity,
           item,
-          `review audit row held: decision record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`,
+          auditRecordEntity === "stakeoutRuns"
+            ? `stakeout audit row held: run record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`
+            : `review audit row held: decision record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`,
         );
         continue;
       }
@@ -399,6 +412,7 @@ export async function pushGenericBatch(
         entity === "exports" ||
         entity === "reports" ||
         entity === "reviewRecords" ||
+        entity === "stakeoutRuns" ||
         entity === "auditLog")
     ) {
       helpers.hold(

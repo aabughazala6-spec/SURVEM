@@ -13,6 +13,7 @@ import {
   isValidTimestamp,
 } from "./export-format";
 import { levelingRepresentabilityProblems } from "./export-leveling";
+import { stakeoutRepresentabilityProblems } from "./export-stakeout";
 import { exportWarnings } from "./export-warnings";
 import {
   countLoneSurrogateCells,
@@ -98,7 +99,9 @@ function eligibilityProblems(
         ? snapshot.traverseRuns
         : parameters.kind === "leveling-runs"
           ? snapshot.levelingRuns
-          : snapshot.qaRuns;
+          : parameters.kind === "stakeout-runs"
+            ? (snapshot.stakeoutRuns ?? [])
+            : snapshot.qaRuns;
     if (!pool.some((run) => run.id === parameters.runId)) {
       problems.push({
         code: "export-source-run-not-found",
@@ -294,6 +297,8 @@ function representabilityProblems(
         selection.runs,
         parameters.format,
       );
+    case "stakeout-runs":
+      return stakeoutRepresentabilityProblems(selection.runs);
     case "qa-runs": {
       const bad = selection.runs
         .filter(

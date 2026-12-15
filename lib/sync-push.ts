@@ -50,6 +50,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "exports",
   "reports",
   "reviewRecords",
+  "stakeoutRuns",
 ]);
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
@@ -91,6 +92,7 @@ export async function executePush(
     "exports",
     "reports",
     "reviewRecords",
+    "stakeoutRuns",
   ] as const) {
     cloudByEntity.set(entity, cloudRowsById(ctx.cloud.scoped[entity]));
   }
@@ -207,6 +209,19 @@ export async function executePush(
     // PS-13 P-07 M1: migration 0006 not applied yet — hold
     // report intents by name (they stay pending, nothing is
     // cleared or rewritten) while every other entity syncs.
+    if (
+      batch.entity === "stakeoutRuns" &&
+      ctx.cloud.stakeoutRunsTableMissing === true
+    ) {
+      for (const item of batch.items) {
+        hold(
+          "stakeoutRuns",
+          item,
+          "cloud stakeout_runs table does not exist yet (migration 0008 has not been applied — owner step); stakeout run entries stay pending locally",
+        );
+      }
+      continue;
+    }
     if (
       batch.entity === "reviewRecords" &&
       ctx.cloud.reviewRecordsTableMissing === true

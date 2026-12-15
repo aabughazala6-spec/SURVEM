@@ -147,6 +147,7 @@ export const QA_CHECK_KEYS: Record<QaCheckId, MessageKey> = {
   "unit-crs": "qa.check.unit-crs",
   "observation-consistency": "qa.check.observation-consistency",
   "leveling-closure": "qa.check.leveling-closure",
+  "asbuilt-deviation": "qa.check.asbuilt-deviation",
 };
 
 export const QA_VERDICT_KEYS: Record<QaVerdict, MessageKey> = {
@@ -183,6 +184,7 @@ export const EXPORT_KIND_KEYS: Record<ExportKind, MessageKey> = {
   "qa-runs": "export.kind.qa-runs",
   "qa-issues": "export.kind.qa-issues",
   "leveling-runs": "export.kind.leveling-runs",
+  "stakeout-runs": "export.kind.stakeout-runs",
 };
 
 export const EXPORT_FORMAT_KEYS: Record<ExportFormat, MessageKey> = {
@@ -217,6 +219,7 @@ export const ENTITY_KEYS: Record<SyncEntity, MessageKey> = {
   exports: "common.entity.exports",
   reports: "common.entity.reports",
   reviewRecords: "common.entity.reviewRecords",
+  stakeoutRuns: "common.entity.stakeoutRuns",
   auditLog: "common.entity.auditLog",
 };
 
@@ -264,6 +267,7 @@ export const REPORT_TYPE_KEYS: Record<ReportType, MessageKey> = {
   qa: "report.type.qa",
   traverse: "report.type.traverse",
   leveling: "report.type.leveling",
+  stakeout: "report.type.stakeout",
 };
 
 export const REPORT_LANGUAGE_KEYS: Record<ReportLanguage, MessageKey> = {
@@ -277,4 +281,35 @@ export const REPORT_ORIENTATION_KEYS: Record<
 > = {
   portrait: "report.orientation.portrait",
   landscape: "report.orientation.landscape",
+};
+
+import type {
+  StakeoutDeltaHUnavailableReason,
+  StakeoutPointVerdict,
+  StakeoutRunVerdict,
+} from "../stakeout-types";
+
+export const STAKEOUT_VERDICT_KEYS: Record<StakeoutRunVerdict, MessageKey> = {
+  within: "stakeout.verdict.within",
+  outside: "stakeout.verdict.outside",
+  "no-matches": "stakeout.verdict.no-matches",
+};
+
+export const STAKEOUT_POINT_VERDICT_KEYS: Record<
+  StakeoutPointVerdict,
+  MessageKey
+> = {
+  within: "stakeout.pointVerdict.within",
+  outside: "stakeout.pointVerdict.outside",
+};
+
+export const DELTA_H_UNAVAILABLE_KEYS: Record<
+  StakeoutDeltaHUnavailableReason,
+  MessageKey
+> = {
+  "design-height-missing": "stakeout.deltaHUnavailable.design-height-missing",
+  "asbuilt-height-missing":
+    "stakeout.deltaHUnavailable.asbuilt-height-missing",
+  "both-heights-missing": "stakeout.deltaHUnavailable.both-heights-missing",
+  "height-kind-mismatch": "stakeout.deltaHUnavailable.height-kind-mismatch",
 };

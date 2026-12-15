@@ -33,6 +33,7 @@ import {
 } from "./report-state";
 import type { ReportParameters, ReportRecord } from "./report-types";
 import type { SurvemState } from "./store";
+import { listStakeoutRuns } from "./stakeout-runs";
 import { listTraverseRuns } from "./traverse-apply";
 
 export {
@@ -139,10 +140,11 @@ export function createReportState(
   ): Promise<void> {
     const actor = get().actingUserId;
     const page = { limit: REPORT_RECORDS_PAGE_SIZE, offset };
-    const [traverse, qa, leveling] = await Promise.all([
+    const [traverse, qa, leveling, stakeout] = await Promise.all([
       listTraverseRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listQaRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listLevelingRuns(context.projectId, context.datasetId, page, dbInstance, actor),
+      listStakeoutRuns(context.projectId, context.datasetId, page, dbInstance, actor),
     ]);
     if (!isCurrent(context)) return;
     const options = (
@@ -159,13 +161,20 @@ export function createReportState(
       const known = new Set(current.map((run) => run.id));
       return [...current, ...next.filter((run) => !known.has(run.id))];
     };
-    const anyFull = [traverse, qa, leveling].some(
+    const stakeoutOptions: ReportSourceRunOption[] = stakeout.ok
+      ? stakeout.value.map((view) => ({
+          id: view.run.id,
+          name: `${new Date(view.run.createdAt).toISOString()} (${view.run.summary.verdict}, ${view.run.summary.matchedCount})`,
+        }))
+      : [];
+    const anyFull = [traverse, qa, leveling, stakeout].some(
       (result) => result.ok && result.value.length === REPORT_RECORDS_PAGE_SIZE,
     );
     set({
       reportTraverseRuns: merge(get().reportTraverseRuns, options(traverse)),
       reportQaRuns: merge(get().reportQaRuns, options(qa)),
       reportLevelingRuns: merge(get().reportLevelingRuns, options(leveling)),
+      reportStakeoutRuns: merge(get().reportStakeoutRuns, stakeoutOptions),
       reportSourceRunsLoaded: true,
       reportSourceRunsHasMore: anyFull,
     });

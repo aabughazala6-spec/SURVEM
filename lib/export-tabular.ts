@@ -29,6 +29,10 @@ import {
 import { requireExportable } from "./export-assess";
 import { approvalHeaderLine } from "./review-state";
 import {
+  STAKEOUT_COLUMNS,
+  stakeoutRows,
+} from "./export-stakeout";
+import {
   LEVELING_COLUMNS,
   levelingRows,
   levelingXyzRows,
@@ -345,6 +349,11 @@ function tableFor(
       return {
         header: [...LEVELING_COLUMNS],
         rows: levelingRows(selection.runs),
+      };
+    case "stakeout-runs":
+      return {
+        header: [...STAKEOUT_COLUMNS],
+        rows: stakeoutRows(selection.runs),
       };
     case "qa-issues":
       return {

@@ -38,6 +38,7 @@ const RUN_KINDS: readonly ExportKind[] = [
   "qa-runs",
   "qa-issues",
   "leveling-runs",
+  "stakeout-runs",
 ];
 
 export default function ExportForm({
@@ -46,6 +47,7 @@ export default function ExportForm({
   traverseRuns,
   qaRuns,
   levelingRuns,
+  stakeoutRuns,
   sourceRunsLoaded,
   sourceRunsHasMore,
   onLoadMoreSourceRuns,
@@ -64,6 +66,7 @@ export default function ExportForm({
   traverseRuns: ExportSourceRunOption[];
   qaRuns: ExportSourceRunOption[];
   levelingRuns: ExportSourceRunOption[];
+  stakeoutRuns: ExportSourceRunOption[];
   sourceRunsLoaded: boolean;
   /** Older source runs exist beyond the loaded page (P-07 m6). */
   sourceRunsHasMore: boolean;
@@ -83,7 +86,9 @@ export default function ExportForm({
       ? traverseRuns
       : inputs.kind === "leveling-runs"
         ? levelingRuns
-        : qaRuns;
+        : inputs.kind === "stakeout-runs"
+          ? stakeoutRuns
+          : qaRuns;
   const blocked = EXPORT_FORMATS.map((format) => ({
     format,
     reason: exportFormatBlockReason(format, inputs.kind, crs, inputs.targetCrs),

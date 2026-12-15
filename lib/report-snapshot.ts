@@ -39,6 +39,7 @@ export async function readReportSnapshot(
       dbInstance.qaRuns,
       dbInstance.qaIssues,
       dbInstance.reviewRecords,
+      dbInstance.stakeoutRuns,
     ],
     async () =>
       readReportSnapshotInTransaction(
@@ -140,6 +141,21 @@ export async function readReportSnapshotInTransaction(
           : await dbInstance.levelingRuns.get(parameters.sourceRecordId);
       if (run !== undefined && run.datasetId === datasetId) {
         snapshot.levelingRun = run;
+      }
+      break;
+    }
+    case "stakeout": {
+      const run =
+        parameters.sourceRecordId === null
+          ? undefined
+          : await dbInstance.stakeoutRuns.get(parameters.sourceRecordId);
+      if (run !== undefined && run.datasetId === datasetId) {
+        snapshot.stakeoutRun = run;
+        // D-184/D-188: the header approval mark is the DESIGN
+        // approval stored on the run, not the as-built
+        // dataset's current mark — the register record proves
+        // the mark the run was judged under.
+        snapshot.approval = run.designApproval;
       }
       break;
     }

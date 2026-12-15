@@ -13,6 +13,8 @@
  */
 import type { Observation, SurveyPoint } from "./types";
 import { levelingTextCells } from "./export-leveling";
+import { stakeoutTextCells } from "./export-stakeout";
+import type { StakeoutRun } from "./stakeout-types";
 import type { LevelingRun } from "./leveling-types";
 import type { TraverseRun } from "./traverse-types";
 import { QA_CHECK_IDS, type QaIssue, type QaRun } from "./qa-types";
@@ -46,6 +48,7 @@ export type ExportSelection =
   | { kind: "traverse-runs"; runs: TraverseRun[] }
   | { kind: "qa-runs"; runs: QaRun[] }
   | { kind: "leveling-runs"; runs: LevelingRun[] }
+  | { kind: "stakeout-runs"; runs: StakeoutRun[] }
   | {
       kind: "qa-issues";
       /** Runs in file order, each with its issues in stored order. */
@@ -112,6 +115,13 @@ export function selectExportRecords(
         .sort(byNameThenId);
       return { kind: "leveling-runs", runs };
     }
+    case "stakeout-runs": {
+      // No name on a stakeout run: file order is (createdAt, id).
+      const runs = [...(snapshot.stakeoutRuns ?? [])]
+        .filter((r) => parameters.runId === undefined || r.id === parameters.runId)
+        .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      return { kind: "stakeout-runs", runs };
+    }
     case "qa-issues": {
       const runs = snapshot.qaRuns
         .filter((r) => parameters.runId === undefined || r.id === parameters.runId)
@@ -151,6 +161,11 @@ export function selectionRecordCount(selection: ExportSelection): number {
     case "leveling-runs":
       return selection.runs.reduce(
         (sum, run) => sum + run.adjustedElevations.length,
+        0,
+      );
+    case "stakeout-runs":
+      return selection.runs.reduce(
+        (sum, run) => sum + run.results.length,
         0,
       );
     case "qa-issues":
@@ -294,7 +309,8 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
     kind === "traverse-runs" ||
     kind === "qa-runs" ||
     kind === "qa-issues" ||
-    kind === "leveling-runs";
+    kind === "leveling-runs" ||
+    kind === "stakeout-runs";
   if (parameters.runId !== undefined && !runKind) {
     problems.push({
       code: "invalid-export-combination",
@@ -399,6 +415,9 @@ export function contentBoundTextCells(
     }
     case "leveling-runs": {
       return levelingTextCells(selection.runs);
+    }
+    case "stakeout-runs": {
+      return stakeoutTextCells(selection.runs);
     }
     case "qa-runs": {
       for (const run of selection.runs) {

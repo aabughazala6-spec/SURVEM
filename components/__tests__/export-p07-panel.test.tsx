@@ -69,6 +69,7 @@ describe("m6 — older source runs reachable from the form", () => {
         traverseRuns={[]}
         qaRuns={[{ id: "run-1", name: "QA-01" }]}
         levelingRuns={[]}
+        stakeoutRuns={[]}
         sourceRunsLoaded
         sourceRunsHasMore={false}
         onLoadMoreSourceRuns={onLoadMore}
@@ -90,6 +91,7 @@ describe("m6 — older source runs reachable from the form", () => {
         traverseRuns={[]}
         qaRuns={[{ id: "run-1", name: "QA-01" }]}
         levelingRuns={[]}
+        stakeoutRuns={[]}
         sourceRunsLoaded
         sourceRunsHasMore
         onLoadMoreSourceRuns={onLoadMore}

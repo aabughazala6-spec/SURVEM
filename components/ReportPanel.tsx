@@ -65,6 +65,7 @@ export default function ReportPanel() {
   const traverseRuns = useSurvemStore((s) => s.reportTraverseRuns);
   const qaRuns = useSurvemStore((s) => s.reportQaRuns);
   const levelingRuns = useSurvemStore((s) => s.reportLevelingRuns);
+  const stakeoutRuns = useSurvemStore((s) => s.reportStakeoutRuns);
   const sourceRunsLoaded = useSurvemStore((s) => s.reportSourceRunsLoaded);
   const sourceRunsHasMore = useSurvemStore((s) => s.reportSourceRunsHasMore);
   const setReportType = useSurvemStore((s) => s.setReportType);
@@ -116,7 +117,9 @@ export default function ReportPanel() {
         ? traverseRuns
         : inputs.reportType === "leveling"
           ? levelingRuns
-          : [];
+          : inputs.reportType === "stakeout"
+            ? stakeoutRuns
+            : [];
   const needsSource = inputs.reportType !== "coordinate-table";
 
   return (

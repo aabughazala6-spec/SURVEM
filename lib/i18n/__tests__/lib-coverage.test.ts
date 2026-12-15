@@ -273,6 +273,46 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "vertical sigma limit 3 m",
   "z min sample 3",
   "z threshold 3",
+  // PS-15 stakeout: Dexie index spec, enum tokens, option-name
+  // format, refusal fragments (the full code:message localizes
+  // via error-patterns/exact), QA reason codes, and internal
+  // shape-validation/converter poison messages (never rendered
+  // as prose; the QA/report surfaces name the data invalid)
+  "id, projectId, datasetId, designDatasetId, createdAt, [datasetId+createdAt], [designDatasetId+createdAt]",
+  "3 (pass, 3)",
+  "stakeout-run-data-invalid",
+  "stakeout-deviation-exceeds-tolerance",
+  "enum:stakeoutVerdict:pass",
+  "enum:stakeoutPointVerdict:pass",
+  'a run compares one design dataset with one as-built dataset; got design slot "3" and as-built slot "3"',
+  "stakeout-different-project",
+  "the design and as-built datasets belong to different projects",
+  "the project or one of the datasets is archived — no new stakeout run is allowed, the history stays readable",
+  "both datasets must declare a CRS before comparison (design: EPSG:32636, as-built: EPSG:32636)",
+  "design CRS EPSG:32636 differs from as-built CRS EPSG:32636 — comparison across CRSs is refused, no conversion is performed",
+  "stakeout-tolerance-invalid",
+  "tolerances must be finite, above 0 and at most 3 m (got horizontal 3, vertical 3)",
+  "more than 3 matched points — a stored run carries at most 3 results (D-194); split the datasets, nothing was truncated",
+  "design and as-built datasets must differ",
+  "tolerances must be finite, above 0 and at most 3 m",
+  "results carries 3 rows, above the 3 cap (D-194)",
+  "3 carries 3 codes, above the declared 3 bound",
+  "3 carries an invalid code",
+  '3 duplicates matched code "3"',
+  "3 design/as-built codes do not match after normalization",
+  "3.3 must be finite",
+  "3.horizontalM disagrees with hypot(deltaE, deltaN)",
+  "3.deltaH must be finite or null",
+  "3 deltaH / reason / heightKind / horizontalOnly pairing is inconsistent (D-182)",
+  "3 carries an unknown deltaH unavailable reason",
+  "3 carries an unknown heightKind",
+  "3 carries an unknown verdict",
+  "3 verdict disagrees with the stored tolerances (D-183)",
+  "summary.3 is 3, expected 3",
+  "summary.verdict is unknown",
+  "summary.verdict is pass, expected 3",
+  "createdAt is outside the declared timestamp sanity bounds (before 2020, or future beyond the 48h clock-skew allowance) — refused by name, never derived from",
+  "designApproval invalid: 3",
 ]);
 
 function sample(expr: ts.Expression): string {

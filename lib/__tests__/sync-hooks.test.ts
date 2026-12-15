@@ -97,7 +97,7 @@ async function expectHook(
 describe("Dexie v9 sync tables (§6.2)", () => {
   it("declares schema version 9 with syncOutbox/auditLog/syncState", async () => {
     await db.open();
-    expect(db.verno).toBe(12); // PS-14 v12
+    expect(db.verno).toBe(13); // PS-15 v13
     expect(db.syncOutbox).toBeDefined();
     expect(db.auditLog).toBeDefined();
     expect(db.syncState).toBeDefined();

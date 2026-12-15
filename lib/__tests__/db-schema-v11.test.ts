@@ -54,7 +54,7 @@ class V10Db extends Dexie {
 describe("Dexie schema v11 (reports)", () => {
   it("declares schema version 11 with the reports table", async () => {
     await testDb.open();
-    expect(testDb.verno).toBe(12); // PS-14 v12
+    expect(testDb.verno).toBe(13); // PS-15 v13
     expect(testDb.reports).toBeDefined();
     expect(await testDb.reports.count()).toBe(0);
   });
@@ -77,7 +77,7 @@ describe("Dexie schema v11 (reports)", () => {
     const upgraded = new SurvemDb(dbName);
     try {
       await upgraded.open();
-      expect(upgraded.verno).toBe(12); // PS-14 v12
+      expect(upgraded.verno).toBe(13); // PS-15 v13
       const project = await upgraded.projects.get(
         "00000000-0000-4000-8000-000000000030",
       );

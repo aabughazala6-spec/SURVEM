@@ -53,7 +53,7 @@ describe("DatasetWorkspacePage (P-05, FR-07)", () => {
     await screen.findByRole("region", { name: "Observations" });
     await screen.findByRole("region", { name: "Import" });
     await screen.findByRole("region", { name: "Map" });
-    await screen.findByRole("combobox", { name: "Dataset" });
+    await screen.findByRole("combobox", { name: /^Dataset$/ });
   });
 
   it("switching through the switcher changes the workspace", async () => {
@@ -70,7 +70,7 @@ describe("DatasetWorkspacePage (P-05, FR-07)", () => {
     await screen.findByRole("heading", { name: "Field A" });
     await screen.findByRole("option", { name: /Design B/ });
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Dataset" }), {
+    fireEvent.change(screen.getByRole("combobox", { name: /^Dataset$/ }), {
       target: { value: second.id },
     });
     await screen.findByRole("heading", { name: "Design B" });

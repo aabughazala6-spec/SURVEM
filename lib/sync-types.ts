@@ -25,6 +25,7 @@ import type { LevelingRun } from "./leveling-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import type { ReportRecord } from "./report-types";
 import type { ReviewRecord } from "./review-types";
+import type { StakeoutRun } from "./stakeout-types";
 import type { TraverseRun } from "./traverse-types";
 import type {
   Dataset,
@@ -53,6 +54,7 @@ export const SYNC_ENTITIES = [
   "exports",
   "reports",
   "reviewRecords",
+  "stakeoutRuns",
   "auditLog",
 ] as const;
 export type SyncEntity = (typeof SYNC_ENTITIES)[number];
@@ -72,6 +74,7 @@ export const SYNC_CLOUD_TABLES: Record<SyncEntity, string> = {
   exports: "exports",
   reports: "reports",
   reviewRecords: "review_records",
+  stakeoutRuns: "stakeout_runs",
   auditLog: "audit_log",
 };
 
@@ -97,6 +100,9 @@ export const SYNC_PUSH_ORDER: readonly SyncEntity[] = [
   // PS-14: after qaRuns (an approval names its QA run) and
   // after reports; audit rows still last.
   "reviewRecords",
+  // PS-15: after reviewRecords (a run's designApproval mark
+  // names a review record the 0008 trigger verifies).
+  "stakeoutRuns",
   "auditLog",
 ];
 
@@ -115,6 +121,7 @@ export type LocalSyncRecord =
   | ExportRecord
   | ReportRecord
   | ReviewRecord
+  | StakeoutRun
   | AuditEntry;
 
 // ---------------------------------------------------------------------------
@@ -160,6 +167,7 @@ export const AUDIT_ACTIONS = [
   "review.submit",
   "review.approve",
   "review.reject",
+  "stakeout.save",
   "sync.push",
   "sync.pull",
   "sync.force-push",

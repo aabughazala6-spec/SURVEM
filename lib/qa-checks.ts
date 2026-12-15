@@ -46,6 +46,7 @@ import {
   checkObservationConsistency,
   checkTraverseClosure,
 } from "./qa-checks-records";
+import { checkAsbuiltDeviation } from "./qa-checks-stakeout";
 import { normalizeStationCode } from "./traverse";
 
 // ---------------------------------------------------------------------------
@@ -249,6 +250,7 @@ const CHECKS: Record<QaCheckId, CheckFn> = {
   "observation-consistency": (snapshot) =>
     checkObservationConsistency(snapshot),
   "leveling-closure": checkLevelingClosure,
+  "asbuilt-deviation": (snapshot) => checkAsbuiltDeviation(snapshot),
 };
 
 /**
@@ -315,6 +317,7 @@ export function runQaChecks(
       observations: snapshot.observations.length,
       traverseRuns: snapshot.traverseRuns.length,
       levelingRuns: snapshot.levelingRuns.length,
+      stakeoutRuns: snapshot.latestStakeoutRun ? 1 : 0,
       archivedPoints: snapshot.archivedCounts.points,
       archivedObservations: snapshot.archivedCounts.observations,
     },

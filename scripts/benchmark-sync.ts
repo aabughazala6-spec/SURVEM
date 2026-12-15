@@ -136,6 +136,7 @@ async function prepare(
       exports: [],
       reports: [],
       reviewRecords: [],
+      stakeoutRuns: [],
     },
     audit: [],
     auditFetched: false,

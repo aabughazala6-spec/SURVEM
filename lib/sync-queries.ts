@@ -210,6 +210,7 @@ export async function pullCloudProject(
         exports: [],
         reports: [],
         reviewRecords: [],
+        stakeoutRuns: [],
       },
       audit: [],
       outbox: [],

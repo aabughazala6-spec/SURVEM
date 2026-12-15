@@ -24,6 +24,9 @@ import {
   QA_VERDICT_KEYS,
   TRAVERSE_STATUS_KEYS,
   TRAVERSE_TYPE_KEYS,
+  DELTA_H_UNAVAILABLE_KEYS,
+  STAKEOUT_POINT_VERDICT_KEYS,
+  STAKEOUT_VERDICT_KEYS,
 } from "./enum-keys";
 import { translatorFor, type Locale, type TranslateFn } from "./index";
 
@@ -40,6 +43,9 @@ const ENUM_GROUPS: Record<string, Record<string, MessageKey>> = {
   levelingType: LEVELING_TYPE_KEYS,
   distribution: LEVELING_DISTRIBUTION_KEYS,
   yesNo: { yes: "report.yes", no: "report.no" },
+  stakeoutVerdict: STAKEOUT_VERDICT_KEYS,
+  stakeoutPointVerdict: STAKEOUT_POINT_VERDICT_KEYS,
+  deltaHUnavailable: DELTA_H_UNAVAILABLE_KEYS,
 };
 
 /** runStatus is shared by traverse/leveling with the same values. */

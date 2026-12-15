@@ -48,6 +48,10 @@ import {
   initialQaData,
 } from "./qa-store";
 import type { SurvemState } from "./store";
+import {
+  createStakeoutState,
+  initialStakeoutData,
+} from "./stakeout-store";
 import { createSyncState, initialSyncData } from "./sync-store";
 import {
   createTraverseState,
@@ -66,6 +70,7 @@ export function initialFeatureData() {
     ...initialExportData(),
     ...initialReportData(),
     ...initialReviewData(),
+    ...initialStakeoutData(),
     ...initialMapData(),
     ...initialCrsData(),
     ...initialSyncData(),
@@ -91,6 +96,7 @@ export function createFeatureSlices(
     ...createExportState(dbInstance, set, get),
     ...createReportState(dbInstance, set, get),
     ...createReviewState(dbInstance, set, get),
+    ...createStakeoutState(dbInstance, set, get),
     ...createMapState(dbInstance, set, get),
     ...createCrsState(dbInstance, set, get),
     ...createSyncState(dbInstance, set, get),

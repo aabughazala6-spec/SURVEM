@@ -45,6 +45,7 @@ import LevelingPanel from "../../../../../components/LevelingPanel";
 import QaPanel from "../../../../../components/QaPanel";
 import ReportPanel from "../../../../../components/ReportPanel";
 import ReviewPanel from "../../../../../components/ReviewPanel";
+import StakeoutPanel from "../../../../../components/StakeoutPanel";
 import TraversePanel from "../../../../../components/TraversePanel";
 import {
   selectActiveDataset,
@@ -311,6 +312,13 @@ export default function DatasetWorkspacePage({
             history marked and refuses new transitions (PS-14
             D-176). */}
         <ReviewPanel />
+      </div>
+
+      <div className="report-no-print mt-6">
+        {/* No freeze prop: archived datasets/projects show the
+            stakeout history marked and refuse new runs (PS-15
+            D-191). */}
+        <StakeoutPanel />
       </div>
 
 

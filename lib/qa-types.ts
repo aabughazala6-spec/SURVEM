@@ -23,6 +23,8 @@ import {
   type LevelingRun,
 } from "./leveling-types";
 import type { Observation, SurveyPoint } from "./types";
+import type { StakeoutRun } from "./stakeout-types";
+import type { DatasetType } from "./types";
 import type { TraverseRun } from "./traverse-types";
 
 // ---------------------------------------------------------------------------
@@ -32,8 +34,9 @@ import type { TraverseRun } from "./traverse-types";
 /**
  * The check catalogue, in order (§5.2): the nine MVP checks
  * (D-51) plus `leveling-closure` appended at the end by PS-12
- * (D-147) — appended, never inserted, so stored 9-check runs
- * keep their historical order and stay readable (AC-10). Issue
+ * (D-147) and `asbuilt-deviation` appended by PS-15 (D-190) —
+ * appended, never inserted, so stored 9/10-check runs keep
+ * their historical order and stay readable (AC-10). Issue
  * ordering follows this order first (§4.1). Extension is by
  * spec revision only (D-02 pattern).
  */
@@ -48,6 +51,7 @@ export const QA_CHECK_IDS = [
   "unit-crs",
   "observation-consistency",
   "leveling-closure",
+  "asbuilt-deviation",
 ] as const;
 export type QaCheckId = (typeof QA_CHECK_IDS)[number];
 
@@ -77,6 +81,7 @@ export const QA_AFFECTED_KINDS = [
   "observation",
   "traverseRun",
   "levelingRun",
+  "stakeoutRun",
   "dataset",
 ] as const;
 export type QaAffectedKind = (typeof QA_AFFECTED_KINDS)[number];
@@ -231,6 +236,15 @@ export interface QaDatasetSnapshot {
   traverseRuns: readonly TraverseRun[];
   /** All leveling runs in the dataset (PS-12 D-147). */
   levelingRuns: readonly LevelingRun[];
+  /** Dataset type (PS-15 D-190). Absent on pre-PS-15 snapshot
+   *  constructors — the asbuilt-deviation check then skips
+   *  declared, never guesses. */
+  datasetType?: DatasetType;
+  /** Current dataset version, for stakeout staleness (D-190). */
+  datasetVersion?: number;
+  /** Latest stakeout run for this as-built dataset (PS-15
+   *  D-190); null/absent = none stored. */
+  latestStakeoutRun?: StakeoutRun | null;
   /** Ids of archived points — for observation-consistency (§5.2). */
   archivedPointIds: readonly string[];
   /** Archived counts for the examined context (D-64). */
@@ -284,6 +298,12 @@ export interface QaExamined {
    * in the stored record itself.
    */
   levelingRuns: number;
+  /**
+   * Stakeout runs examined (PS-15 D-190): 1 when a latest run
+   * was judged, 0 otherwise. Absent on stored pre-PS-15 runs —
+   * readers treat absence as not-examined (AC-10 pattern).
+   */
+  stakeoutRuns: number;
   archivedPoints: number;
   archivedObservations: number;
 }

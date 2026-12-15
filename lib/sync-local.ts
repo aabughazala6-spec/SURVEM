@@ -19,6 +19,7 @@ import type { SurvemDb } from "./db";
 import type { ExportRecord } from "./export-types";
 import type { ReportRecord } from "./report-types";
 import type { ReviewRecord } from "./review-types";
+import type { StakeoutRun } from "./stakeout-types";
 import type { ImportSession } from "./import-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import { fromCloudRecord } from "./sync-convert";
@@ -58,6 +59,7 @@ export const DATASET_SCOPED_ENTITIES = [
   "exports",
   "reports",
   "reviewRecords",
+  "stakeoutRuns",
 ] as const;
 export type DatasetScopedEntity = (typeof DATASET_SCOPED_ENTITIES)[number];
 
@@ -84,6 +86,7 @@ function emptyScoped(): Record<DatasetScopedEntity, LocalSyncRecord[]> {
     exports: [],
     reports: [],
     reviewRecords: [],
+    stakeoutRuns: [],
   };
 }
 
@@ -127,7 +130,7 @@ export async function loadLocalProject(
       );
       return parts.flat();
     };
-    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports, reviewRecords] =
+    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports, reviewRecords, stakeoutRuns] =
       await Promise.all([
         byDataset<SurveyPoint>(dbInstance.points),
         byDataset<Observation>(dbInstance.observations),
@@ -139,6 +142,7 @@ export async function loadLocalProject(
         byDataset<ExportRecord>(dbInstance.exports),
         byDataset<ReportRecord>(dbInstance.reports),
         byDataset<ReviewRecord>(dbInstance.reviewRecords),
+        byDataset<StakeoutRun>(dbInstance.stakeoutRuns),
       ]);
     scoped.points = points;
     scoped.observations = observations;
@@ -150,6 +154,7 @@ export async function loadLocalProject(
     scoped.exports = exports;
     scoped.reports = reports;
     scoped.reviewRecords = reviewRecords;
+    scoped.stakeoutRuns = stakeoutRuns;
   }
   return { project, datasets, memberships, scoped, audit, outbox, state };
 }
@@ -170,7 +175,9 @@ export function groupLocalContent(local: LocalProjectData): Map<string, GroupedC
     return found;
   };
   for (const entity of DATASET_SCOPED_ENTITIES) {
-    for (const record of local.scoped[entity]) {
+    // ?? []: a pre-PS-15-shaped fixture/snapshot may lack the
+    // newest scoped entity; absence means empty, never a crash.
+    for (const record of local.scoped[entity] ?? []) {
       const datasetId = (record as { datasetId?: string }).datasetId;
       if (datasetId === undefined) continue;
       const group = entry(datasetId);
@@ -186,7 +193,7 @@ export function groupCloudContent(
 ): Map<string, GroupedContent> {
   const grouped = new Map<string, GroupedContent>();
   for (const entity of DATASET_SCOPED_ENTITIES) {
-    for (const row of cloud.scoped[entity]) {
+    for (const row of cloud.scoped[entity] ?? []) {
       const datasetId = String(row.dataset_id);
       let group = grouped.get(datasetId);
       if (group === undefined) {
@@ -265,6 +272,7 @@ export async function applyPulledDataset(
       dbInstance.exports,
       dbInstance.reports,
       dbInstance.reviewRecords,
+      dbInstance.stakeoutRuns,
     ],
     async () => {
       await dbInstance.datasets.put(dataset);
@@ -286,6 +294,7 @@ export async function applyPulledDataset(
       await put(dbInstance.exports, records.exports);
       await put(dbInstance.reports, records.reports);
       await put(dbInstance.reviewRecords, records.reviewRecords);
+      await put(dbInstance.stakeoutRuns, records.stakeoutRuns);
     },
   );
 }
@@ -463,6 +472,7 @@ export type {
   ExportRecord,
   ReportRecord,
   ReviewRecord,
+  StakeoutRun,
   ImportSession,
   Observation,
   QaIssue,

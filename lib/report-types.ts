@@ -20,6 +20,7 @@
 import type { LevelingRun } from "./leveling-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import type { ApprovalMark } from "./review-types";
+import type { StakeoutRun } from "./stakeout-types";
 import type { TraverseRun } from "./traverse-types";
 import type { DatasetStatus, DatasetType, SurveyPoint } from "./types";
 
@@ -39,6 +40,8 @@ export const REPORT_TYPES = [
   "qa",
   "traverse",
   "leveling",
+  // PS-15 D-188: as-built deviations from a saved stakeout run.
+  "stakeout",
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
@@ -209,6 +212,8 @@ export interface ReportSnapshot {
   qaIssues: readonly QaIssue[];
   traverseRun: TraverseRun | null;
   levelingRun: LevelingRun | null;
+  /** Saved stakeout run (PS-15 D-188). Absent/null otherwise. */
+  stakeoutRun?: StakeoutRun | null;
   /** Approval mark at snapshot time (PS-14 D-171); the app
    *  layer always sets it. Absent = unapproved (pure layer). */
   approval?: ApprovalMark;

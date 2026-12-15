@@ -293,6 +293,7 @@ async function generateReportImpl(
       dbInstance.qaIssues,
       dbInstance.reports,
       dbInstance.reviewRecords,
+      dbInstance.stakeoutRuns,
       dbInstance.syncOutbox,
       dbInstance.auditLog,
     ],

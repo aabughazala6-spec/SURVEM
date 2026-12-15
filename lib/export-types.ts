@@ -25,6 +25,7 @@ import type { LevelingRun } from "./leveling-types";
 import type { TraverseRun } from "./traverse-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import type { ApprovalMark } from "./review-types";
+import type { StakeoutRun } from "./stakeout-types";
 
 // ---------------------------------------------------------------------------
 // Format / content-kind enums — §4.2/§4.3 (D-65/D-66), closed
@@ -50,6 +51,8 @@ export const EXPORT_KINDS = [
   "qa-runs",
   "qa-issues",
   "leveling-runs",
+  // PS-15 D-189: stakeout deviations, tabular CSV/TXT only.
+  "stakeout-runs",
 ] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
@@ -187,6 +190,9 @@ export interface ExportSnapshot {
   qaIssues: readonly QaIssue[];
   /** All leveling runs in the dataset (PS-12 D-148). */
   levelingRuns: readonly LevelingRun[];
+  /** All stakeout runs in the dataset (PS-15 D-189). Absent on
+   *  pre-PS-15 snapshot constructors — read as empty. */
+  stakeoutRuns?: readonly StakeoutRun[];
   /**
    * Approval mark at snapshot time (PS-14 D-171). The
    * application layer always sets it, so generated files carry

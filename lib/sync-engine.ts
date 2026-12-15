@@ -71,6 +71,9 @@ export interface SyncPreview {
   /** Cloud review_records table absent (migration 0007
    *  pending, PS-14): sync proceeds, review intents hold. */
   reviewRecordsTableMissing: boolean;
+  /** Cloud stakeout_runs table absent (migration 0008
+   *  pending, PS-15): sync proceeds, stakeout intents hold. */
+  stakeoutRunsTableMissing: boolean;
 }
 
 /**
@@ -128,6 +131,8 @@ export async function previewSyncProject(
         reportsTableMissing: fetched.value.reportsTableMissing === true,
         reviewRecordsTableMissing:
           fetched.value.reviewRecordsTableMissing === true,
+        stakeoutRunsTableMissing:
+          fetched.value.stakeoutRunsTableMissing === true,
       },
     };
   } catch (caught) {
@@ -196,6 +201,11 @@ export async function executeSyncProject(
     if (cloud.reviewRecordsTableMissing === true) {
       report.notes.push(
         "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step): sync proceeds for all other records and review decision entries are held pending (PS-14 deployment order: apply 0007 before this code goes live)",
+      );
+    }
+    if (cloud.stakeoutRunsTableMissing === true) {
+      report.notes.push(
+        "cloud stakeout_runs table does not exist yet (migration 0008 has not been applied — owner step): sync proceeds for all other records and stakeout run entries are held pending (PS-15 deployment order: apply 0008 before this code goes live)",
       );
     }
     if (cloud.reportsTableMissing === true) {

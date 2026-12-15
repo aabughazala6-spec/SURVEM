@@ -60,6 +60,8 @@ export interface ExportStateData {
   exportQaRuns: ExportSourceRunOption[];
   /** Selectable leveling runs of the active dataset (run kinds). */
   exportLevelingRuns: ExportSourceRunOption[];
+  /** Selectable stakeout runs of the active dataset (PS-15). */
+  exportStakeoutRuns: ExportSourceRunOption[];
   /** True once the source-run options have been loaded. */
   exportSourceRunsLoaded: boolean;
   /** True when older traverse runs exist beyond the loaded page. */
@@ -68,6 +70,8 @@ export interface ExportStateData {
   exportQaRunsHasMore: boolean;
   /** True when older leveling runs exist beyond the loaded page. */
   exportLevelingRunsHasMore: boolean;
+  /** True when older stakeout runs exist beyond the loaded page. */
+  exportStakeoutRunsHasMore: boolean;
 }
 
 export interface ExportStateActions {
@@ -132,10 +136,12 @@ export function initialExportData(): ExportStateData {
     exportTraverseRuns: [],
     exportQaRuns: [],
     exportLevelingRuns: [],
+    exportStakeoutRuns: [],
     exportSourceRunsLoaded: false,
     exportTraverseRunsHasMore: false,
     exportQaRunsHasMore: false,
     exportLevelingRunsHasMore: false,
+    exportStakeoutRunsHasMore: false,
   };
 }
 

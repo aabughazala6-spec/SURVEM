@@ -27,6 +27,7 @@ import {
   type ReportSnapshot,
   type ReportSummaryEntry,
 } from "./report-types";
+import { buildStakeoutReportModel } from "./report-stakeout";
 import type { TraverseRun } from "./traverse-types";
 import type { ApprovalMark } from "./review-types";
 import type { SurveyPoint } from "./types";
@@ -503,5 +504,15 @@ export function buildReportModel(
         );
       }
       return buildLevelingModel(snapshot, parameters, snapshot.levelingRun);
+    case "stakeout":
+      if (!snapshot.stakeoutRun) {
+        throw new ReportError(
+          "report-source-not-found",
+          `stakeout run ${parameters.sourceRecordId ?? ""} not found in this dataset`,
+        );
+      }
+      return buildStakeoutReportModel(
+        snapshot, parameters, snapshot.stakeoutRun,
+      );
   }
 }

@@ -251,6 +251,7 @@ export async function adoptProject(
       dbInstance.exports,
       dbInstance.reports,
       dbInstance.reviewRecords,
+      dbInstance.stakeoutRuns,
       dbInstance.syncOutbox,
       dbInstance.auditLog,
       dbInstance.syncState,
@@ -314,6 +315,7 @@ export async function adoptProject(
             createdBy?: string;
             resolvedBy?: string;
             approval?: { approvedBy?: string | null };
+            designApproval?: { approvedBy?: string | null };
             parameters?: { approval?: { approvedBy?: string | null } };
           };
           let changed = false;
@@ -333,6 +335,13 @@ export async function adoptProject(
           // verifying against the rewritten review record.
           if (row.approval?.approvedBy === LOCAL_USER_ID) {
             next.approval = { ...row.approval, approvedBy: actorId };
+            changed = true;
+          }
+          if (row.designApproval?.approvedBy === LOCAL_USER_ID) {
+            next.designApproval = {
+              ...row.designApproval,
+              approvedBy: actorId,
+            };
             changed = true;
           }
           if (row.parameters?.approval?.approvedBy === LOCAL_USER_ID) {
@@ -380,6 +389,11 @@ export async function adoptProject(
         "reviewRecords",
         dbInstance.reviewRecords,
         fresh.scoped.reviewRecords,
+      );
+      await rewriteCreatedBy(
+        "stakeoutRuns",
+        dbInstance.stakeoutRuns,
+        fresh.scoped.stakeoutRuns,
       );
 
       // Outbox intents authored by local-user become the

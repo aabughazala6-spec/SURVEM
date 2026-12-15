@@ -134,6 +134,7 @@ describe("AC-03 — same-project dataset isolation", () => {
       observations: 0,
       traverseRuns: 0,
       levelingRuns: 0,
+      stakeoutRuns: 0,
       archivedPoints: 0,
       archivedObservations: 0,
     });

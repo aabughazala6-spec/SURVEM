@@ -43,6 +43,7 @@ import {
   type QaRun,
   type QaSeverity,
 } from "./qa-types";
+import { readLatestStakeoutRun } from "./stakeout-runs";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
 import type { ValidationResult } from "./validation";
@@ -140,6 +141,7 @@ async function runQaQcImpl(
       dbInstance.observations,
       dbInstance.traverses,
       dbInstance.levelingRuns,
+      dbInstance.stakeoutRuns,
     ],
     async (): Promise<ValidationResult<ComputedQaRun>> => {
       // Evaluation is a read: any assigned member (D-60, the named
@@ -205,6 +207,13 @@ async function runQaQcImpl(
       ]);
       const snapshot: QaDatasetSnapshot = {
         datasetCrs: dataset.crs?.id ?? null,
+        datasetType: dataset.type,
+        datasetVersion: dataset.version,
+        // PS-15 D-190: latest stakeout run, same snapshot.
+        latestStakeoutRun:
+          dataset.type === "as-built"
+            ? await readLatestStakeoutRun(dbInstance, datasetId)
+            : null,
         points,
         observations,
         traverseRuns,

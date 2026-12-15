@@ -84,6 +84,7 @@ import { getProjectById, listProjects } from "./projects";
 import type { QaState } from "./qa-store";
 import type { ReportState } from "./report-store";
 import type { ReviewSliceState } from "./review-store";
+import type { StakeoutSliceState } from "./stakeout-store";
 import type { SyncState } from "./sync-store";
 import {
   createFeatureSlices,
@@ -112,6 +113,7 @@ export interface SurvemState
     ExportState,
     ReportState,
     ReviewSliceState,
+    StakeoutSliceState,
     MapState,
     CrsState,
     SyncState {
@@ -248,6 +250,7 @@ export function createSurvemStore(
           get().clearExport();
           get().clearReport();
           get().clearReview();
+          get().clearStakeout();
           get().clearMap();
           get().clearCrs();
         },
@@ -298,6 +301,7 @@ export function createSurvemStore(
           get().clearExport();
           get().clearReport();
           get().clearReview();
+          get().clearStakeout();
           get().clearMap();
           get().clearCrs();
           await get().loadPoints(0, false);
@@ -358,6 +362,7 @@ export function createSurvemStore(
             get().clearExport();
             get().clearReport();
             get().clearReview();
+          get().clearStakeout();
             get().clearMap();
             get().clearCrs();
           }
