@@ -85,6 +85,10 @@ export default function ExportPanel() {
   const exportSurfacesHasMore = useSurvemStore(
     (s) => s.exportSurfacesHasMore,
   );
+  const exportVolumes = useSurvemStore((s) => s.exportVolumes);
+  const exportVolumesHasMore = useSurvemStore(
+    (s) => s.exportVolumesHasMore,
+  );
   const exportSourceRunsLoaded = useSurvemStore(
     (s) => s.exportSourceRunsLoaded,
   );
@@ -193,6 +197,7 @@ export default function ExportPanel() {
             levelingRuns={exportLevelingRuns}
             stakeoutRuns={exportStakeoutRuns}
             surfaces={exportSurfaces}
+            volumes={exportVolumes}
             sourceRunsLoaded={exportSourceRunsLoaded}
             sourceRunsHasMore={
               exportInputs.kind === "traverse-runs"
@@ -204,7 +209,9 @@ export default function ExportPanel() {
                     : exportInputs.kind === "surface-triangles" ||
                         exportInputs.kind === "surface-contours"
                       ? exportSurfacesHasMore
-                      : exportQaRunsHasMore
+                      : exportInputs.kind === "volume-records"
+                        ? exportVolumesHasMore
+                        : exportQaRunsHasMore
             }
             onLoadMoreSourceRuns={() =>
               void loadMoreExportSourceRuns()

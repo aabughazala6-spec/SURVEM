@@ -35,6 +35,7 @@ import type { ReportParameters, ReportRecord } from "./report-types";
 import type { SurvemState } from "./store";
 import { listStakeoutRuns } from "./stakeout-runs";
 import { listSurfaces } from "./surface-records";
+import { listVolumes } from "./volume-records";
 import { listTraverseRuns } from "./traverse-apply";
 
 export {
@@ -142,12 +143,13 @@ export function createReportState(
   ): Promise<void> {
     const actor = get().actingUserId;
     const page = { limit: REPORT_RECORDS_PAGE_SIZE, offset };
-    const [traverse, qa, leveling, stakeout, surfaces] = await Promise.all([
+    const [traverse, qa, leveling, stakeout, surfaces, volumes] = await Promise.all([
       listTraverseRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listQaRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listLevelingRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listStakeoutRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listSurfaces(context.projectId, context.datasetId, page, dbInstance, actor),
+      listVolumes(context.projectId, context.datasetId, page, dbInstance, actor),
     ]);
     if (!isCurrent(context)) return;
     const options = (
@@ -176,7 +178,15 @@ export function createReportState(
           name: `${new Date(view.surface.createdAt).toISOString()} (${view.surface.summary.usedCount} pts, ${view.surface.heightKind})`,
         }))
       : [];
-    const anyFull = [traverse, qa, leveling, stakeout, surfaces].some(
+    const volumeOptions: ReportSourceRunOption[] = volumes.ok
+      ? volumes.value
+          .filter((view) => view.volume.datasetId === context.datasetId)
+          .map((view) => ({
+            id: view.volume.id,
+            name: `${new Date(view.volume.createdAt).toISOString()} (${view.volume.method}, ${view.volume.purpose}, net ${view.volume.results.netM3})`,
+          }))
+      : [];
+    const anyFull = [traverse, qa, leveling, stakeout, surfaces, volumes].some(
       (result) => result.ok && result.value.length === REPORT_RECORDS_PAGE_SIZE,
     );
     set({
@@ -185,6 +195,7 @@ export function createReportState(
       reportLevelingRuns: merge(get().reportLevelingRuns, options(leveling)),
       reportStakeoutRuns: merge(get().reportStakeoutRuns, stakeoutOptions),
       reportSurfaces: merge(get().reportSurfaces, surfaceOptions),
+      reportVolumes: merge(get().reportVolumes, volumeOptions),
       reportSourceRunsLoaded: true,
       reportSourceRunsHasMore: anyFull,
     });

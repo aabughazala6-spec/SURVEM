@@ -19,6 +19,7 @@ import type { ReportRecord } from "./report-types";
 import { UNAPPROVED_APPROVAL_MARK } from "./review-state";
 import type { ApprovalMark, ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
+import type { VolumeRecord } from "./volume-types";
 
 /**
  * Save the declared conflict copy (§5.4, M3) before a
@@ -213,7 +214,9 @@ export async function saveConflictCopy(
     // dangles at the original dataset's run.
     const affected = issue.affected.map((entry) => {
       if (
-        (entry.kind !== "stakeoutRun" && entry.kind !== "surface") ||
+        (entry.kind !== "stakeoutRun" &&
+          entry.kind !== "surface" &&
+          entry.kind !== "volume") ||
         entry.id === undefined
       ) {
         return entry;
@@ -228,6 +231,43 @@ export async function saveConflictCopy(
       ...(mapped === undefined ? {} : { runId: mapped }),
       affected,
     };
+  });
+  // Volumes (PS-17): the base surface copies with this
+  // dataset, so base references remap to the copied surface
+  // (drop the volume when its base surface is not in the
+  // copy set — drop-don't-dangle, M7); a comparison surface
+  // in the copy set remaps too, otherwise it stays an
+  // external reference to the original dataset (stakeout
+  // design pattern). Approval marks downgrade via remapMark
+  // when their decision record is not copied.
+  copied.volumes = (copied.volumes ?? []).flatMap((record) => {
+    const volume = record as VolumeRecord;
+    const baseSurfaceId = idMap.get(volume.baseSurfaceId);
+    if (baseSurfaceId === undefined) return [];
+    const comparisonSurfaceId =
+      volume.comparisonSurfaceId === null
+        ? null
+        : (idMap.get(volume.comparisonSurfaceId) ??
+          volume.comparisonSurfaceId);
+    const comparisonCopied =
+      volume.comparisonSurfaceId !== null &&
+      idMap.has(volume.comparisonSurfaceId);
+    return [
+      {
+        ...volume,
+        baseSurfaceId,
+        baseDatasetId: copyId,
+        comparisonSurfaceId,
+        comparisonDatasetId: comparisonCopied
+          ? copyId
+          : volume.comparisonDatasetId,
+        baseApproval: remapMark(volume.baseApproval) as ApprovalMark,
+        comparisonApproval:
+          volume.comparisonApproval === null
+            ? null
+            : (remapMark(volume.comparisonApproval) as ApprovalMark),
+      },
+    ];
   });
   await dbInstance.transaction(
     "rw",
@@ -245,6 +285,7 @@ export async function saveConflictCopy(
       dbInstance.reviewRecords,
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
+      dbInstance.volumes,
       dbInstance.syncState,
     ],
     async () => {
@@ -271,6 +312,7 @@ export async function saveConflictCopy(
       // Surfaces (PS-16): snapshot copies verbatim with the
       // dataset copy; no external references to remap.
       await add(dbInstance.surfaces, copied.surfaces);
+      await add(dbInstance.volumes, copied.volumes);
       const state = ensureSyncState(
         dataset.projectId,
         await dbInstance.syncState.get(dataset.projectId),

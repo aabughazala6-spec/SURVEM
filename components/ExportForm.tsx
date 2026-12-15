@@ -41,6 +41,7 @@ const RUN_KINDS: readonly ExportKind[] = [
   "stakeout-runs",
   "surface-triangles",
   "surface-contours",
+  "volume-records",
 ];
 
 export default function ExportForm({
@@ -51,6 +52,7 @@ export default function ExportForm({
   levelingRuns,
   stakeoutRuns,
   surfaces,
+  volumes,
   sourceRunsLoaded,
   sourceRunsHasMore,
   onLoadMoreSourceRuns,
@@ -72,6 +74,7 @@ export default function ExportForm({
   levelingRuns: ExportSourceRunOption[];
   stakeoutRuns: ExportSourceRunOption[];
   surfaces: ExportSourceRunOption[];
+  volumes: ExportSourceRunOption[];
   sourceRunsLoaded: boolean;
   /** Older source runs exist beyond the loaded page (P-07 m6). */
   sourceRunsHasMore: boolean;
@@ -97,7 +100,9 @@ export default function ExportForm({
           : inputs.kind === "surface-triangles" ||
               inputs.kind === "surface-contours"
             ? surfaces
-            : qaRuns;
+            : inputs.kind === "volume-records"
+              ? volumes
+              : qaRuns;
   const blocked = EXPORT_FORMATS.map((format) => ({
     format,
     reason: exportFormatBlockReason(format, inputs.kind, crs, inputs.targetCrs),

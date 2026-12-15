@@ -37,6 +37,7 @@ export const QA_CHECK_LABELS: Record<QaCheckId, string> = {
   "leveling-closure": "Leveling closure",
   "asbuilt-deviation": "As-built deviation",
   "surface-coverage": "Surface coverage",
+  "volume-consistency": "Volume consistency",
 };
 
 export const QA_VERDICT_LABELS: Record<QaVerdict, string> = {

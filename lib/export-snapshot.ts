@@ -57,6 +57,7 @@ export async function readExportSnapshot(
       dbInstance.reviewRecords,
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
+      dbInstance.volumes,
     ],
     async (): Promise<
       ValidationResult<{ dataset: Dataset; snapshot: ExportSnapshot }>
@@ -108,6 +109,7 @@ export async function readExportSnapshot(
         levelingRuns: [],
         stakeoutRuns: [],
         surfaces: [],
+        volumes: [],
       };
       switch (parameters.kind) {
         case "points":
@@ -165,6 +167,20 @@ export async function readExportSnapshot(
                 : [];
           } else {
             snapshot.surfaces = await dbInstance.surfaces
+              .where("datasetId")
+              .equals(datasetId)
+              .toArray();
+          }
+          break;
+        case "volume-records":
+          if (parameters.runId !== undefined) {
+            const volume = await dbInstance.volumes.get(parameters.runId);
+            snapshot.volumes =
+              volume !== undefined && volume.datasetId === datasetId
+                ? [volume]
+                : [];
+          } else {
+            snapshot.volumes = await dbInstance.volumes
               .where("datasetId")
               .equals(datasetId)
               .toArray();

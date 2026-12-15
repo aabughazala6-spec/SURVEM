@@ -47,6 +47,7 @@ import ReportPanel from "../../../../../components/ReportPanel";
 import ReviewPanel from "../../../../../components/ReviewPanel";
 import StakeoutPanel from "../../../../../components/StakeoutPanel";
 import SurfacePanel from "../../../../../components/SurfacePanel";
+import VolumePanel from "../../../../../components/VolumePanel";
 import TraversePanel from "../../../../../components/TraversePanel";
 import {
   selectActiveDataset,
@@ -327,6 +328,13 @@ export default function DatasetWorkspacePage({
             surface history marked and refuse new surfaces
             (PS-16 D-208). */}
         <SurfacePanel />
+      </div>
+
+      <div className="report-no-print mt-6">
+        {/* No freeze prop: archived datasets/projects show the
+            volume history marked and refuse new volumes
+            (PS-17 D-225). */}
+        <VolumePanel />
       </div>
 
 

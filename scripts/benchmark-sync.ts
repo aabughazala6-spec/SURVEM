@@ -138,6 +138,7 @@ async function prepare(
       reviewRecords: [],
       stakeoutRuns: [],
       surfaces: [],
+      volumes: [],
     },
     audit: [],
     auditFetched: false,

@@ -29,6 +29,7 @@ export const EXPORT_KIND_LABELS: Record<ExportKind, string> = {
   "stakeout-runs": "Stakeout deviations",
   "surface-triangles": "Surface triangles",
   "surface-contours": "Surface contours",
+  "volume-records": "Volume records",
 };
 
 export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {

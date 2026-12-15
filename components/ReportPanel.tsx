@@ -67,6 +67,7 @@ export default function ReportPanel() {
   const levelingRuns = useSurvemStore((s) => s.reportLevelingRuns);
   const stakeoutRuns = useSurvemStore((s) => s.reportStakeoutRuns);
   const surfaces = useSurvemStore((s) => s.reportSurfaces);
+  const volumes = useSurvemStore((s) => s.reportVolumes);
   const sourceRunsLoaded = useSurvemStore((s) => s.reportSourceRunsLoaded);
   const sourceRunsHasMore = useSurvemStore((s) => s.reportSourceRunsHasMore);
   const setReportType = useSurvemStore((s) => s.setReportType);
@@ -125,7 +126,9 @@ export default function ReportPanel() {
             ? stakeoutRuns
             : inputs.reportType === "surface"
               ? surfaces
-              : [];
+              : inputs.reportType === "volume"
+                ? volumes
+                : [];
   const needsSource = inputs.reportType !== "coordinate-table";
 
   return (

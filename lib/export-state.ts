@@ -64,6 +64,8 @@ export interface ExportStateData {
   exportStakeoutRuns: ExportSourceRunOption[];
   /** Selectable surfaces of the active dataset (PS-16). */
   exportSurfaces: ExportSourceRunOption[];
+  /** Selectable volumes of the active dataset (PS-17). */
+  exportVolumes: ExportSourceRunOption[];
   /** True once the source-run options have been loaded. */
   exportSourceRunsLoaded: boolean;
   /** True when older traverse runs exist beyond the loaded page. */
@@ -76,6 +78,8 @@ export interface ExportStateData {
   exportStakeoutRunsHasMore: boolean;
   /** True when older surfaces exist beyond the loaded page. */
   exportSurfacesHasMore: boolean;
+  /** True when older volumes exist beyond the loaded page. */
+  exportVolumesHasMore: boolean;
 }
 
 export interface ExportStateActions {
@@ -144,12 +148,14 @@ export function initialExportData(): ExportStateData {
     exportLevelingRuns: [],
     exportStakeoutRuns: [],
     exportSurfaces: [],
+    exportVolumes: [],
     exportSourceRunsLoaded: false,
     exportTraverseRunsHasMore: false,
     exportQaRunsHasMore: false,
     exportLevelingRunsHasMore: false,
     exportStakeoutRunsHasMore: false,
     exportSurfacesHasMore: false,
+    exportVolumesHasMore: false,
   };
 }
 

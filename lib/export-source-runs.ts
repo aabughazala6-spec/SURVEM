@@ -24,6 +24,7 @@ import { listQaRuns } from "./qa-runs";
 import type { SurvemState } from "./store";
 import { listStakeoutRuns } from "./stakeout-runs";
 import { listSurfaces } from "./surface-records";
+import { listVolumes } from "./volume-records";
 import { listTraverseRuns } from "./traverse-apply";
 import type { ValidationResult } from "./validation";
 
@@ -74,11 +75,11 @@ export function createExportSourceRunActions(
 
   async function loadPage(
     context: ExportSourceRunContext,
-    offsets: { traverse: number; qa: number; leveling: number; stakeout: number; surface: number },
-    only: { traverse: boolean; qa: boolean; leveling: boolean; stakeout: boolean; surface: boolean },
-  ): Promise<{ traverse: RunPage; qa: RunPage; leveling: RunPage; stakeout: RunPage; surface: RunPage }> {
+    offsets: { traverse: number; qa: number; leveling: number; stakeout: number; surface: number; volume: number },
+    only: { traverse: boolean; qa: boolean; leveling: boolean; stakeout: boolean; surface: boolean; volume: boolean },
+  ): Promise<{ traverse: RunPage; qa: RunPage; leveling: RunPage; stakeout: RunPage; surface: RunPage; volume: RunPage }> {
     const actor = get().actingUserId;
-    const [traverse, qa, leveling, stakeout, surface] = await Promise.all([
+    const [traverse, qa, leveling, stakeout, surface, volume] = await Promise.all([
       only.traverse
         ? listTraverseRuns(
             context.projectId,
@@ -144,8 +145,31 @@ export function createExportSourceRunActions(
               : result,
           )
         : Promise.resolve(null),
+      only.volume
+        ? listVolumes(
+            context.projectId,
+            context.datasetId,
+            { ...page, offset: offsets.volume },
+            dbInstance,
+            actor,
+          ).then((result) =>
+            result.ok
+              ? {
+                  ok: true as const,
+                  value: result.value
+                    .filter(
+                      (view) => view.volume.datasetId === context.datasetId,
+                    )
+                    .map((view) => ({
+                      id: view.volume.id,
+                      name: `${new Date(view.volume.createdAt).toISOString()} (${view.volume.method}, ${view.volume.purpose}, net ${view.volume.results.netM3})`,
+                    })),
+                }
+              : result,
+          )
+        : Promise.resolve(null),
     ]);
-    return { traverse, qa, leveling, stakeout, surface };
+    return { traverse, qa, leveling, stakeout, surface, volume };
   }
 
   function errorsOf(pages: {
@@ -154,8 +178,9 @@ export function createExportSourceRunActions(
     leveling: RunPage;
     stakeout: RunPage;
     surface: RunPage;
+    volume: RunPage;
   }): string[] {
-    return [pages.traverse, pages.qa, pages.leveling, pages.stakeout, pages.surface].flatMap((result) =>
+    return [pages.traverse, pages.qa, pages.leveling, pages.stakeout, pages.surface, pages.volume].flatMap((result) =>
       result !== null && !result.ok ? result.errors : [],
     );
   }
@@ -170,19 +195,21 @@ export function createExportSourceRunActions(
           exportLevelingRuns: [],
           exportStakeoutRuns: [],
           exportSurfaces: [],
+          exportVolumes: [],
           exportTraverseRunsHasMore: false,
           exportQaRunsHasMore: false,
           exportLevelingRunsHasMore: false,
           exportStakeoutRunsHasMore: false,
           exportSurfacesHasMore: false,
+          exportVolumesHasMore: false,
           exportSourceRunsLoaded: true,
         });
         return;
       }
       const pages = await loadPage(
         context,
-        { traverse: 0, qa: 0, leveling: 0, stakeout: 0, surface: 0 },
-        { traverse: true, qa: true, leveling: true, stakeout: true, surface: true },
+        { traverse: 0, qa: 0, leveling: 0, stakeout: 0, surface: 0, volume: 0 },
+        { traverse: true, qa: true, leveling: true, stakeout: true, surface: true, volume: true },
       );
       if (!isCurrent(context)) return; // stale context (m6)
       const errors = errorsOf(pages);
@@ -192,11 +219,13 @@ export function createExportSourceRunActions(
         exportLevelingRuns: pageOf(pages.leveling) ?? [],
         exportStakeoutRuns: pageOf(pages.stakeout) ?? [],
         exportSurfaces: pageOf(pages.surface) ?? [],
+        exportVolumes: pageOf(pages.volume) ?? [],
         exportTraverseRunsHasMore: hasMorePage(pages.traverse, false),
         exportQaRunsHasMore: hasMorePage(pages.qa, false),
         exportLevelingRunsHasMore: hasMorePage(pages.leveling, false),
         exportStakeoutRunsHasMore: hasMorePage(pages.stakeout, false),
         exportSurfacesHasMore: hasMorePage(pages.surface, false),
+        exportVolumesHasMore: hasMorePage(pages.volume, false),
         exportSourceRunsLoaded: true,
         ...(errors.length > 0 ? { exportError: errors.join("; ") } : {}),
       });
@@ -211,7 +240,8 @@ export function createExportSourceRunActions(
         !state.exportQaRunsHasMore &&
         !state.exportLevelingRunsHasMore &&
         !state.exportStakeoutRunsHasMore &&
-        !state.exportSurfacesHasMore
+        !state.exportSurfacesHasMore &&
+        !state.exportVolumesHasMore
       ) {
         return;
       }
@@ -225,6 +255,7 @@ export function createExportSourceRunActions(
             leveling: state.exportLevelingRuns.length,
             stakeout: state.exportStakeoutRuns.length,
             surface: state.exportSurfaces.length,
+            volume: state.exportVolumes.length,
           },
           {
             traverse: state.exportTraverseRunsHasMore,
@@ -232,6 +263,7 @@ export function createExportSourceRunActions(
             leveling: state.exportLevelingRunsHasMore,
             stakeout: state.exportStakeoutRunsHasMore,
             surface: state.exportSurfacesHasMore,
+            volume: state.exportVolumesHasMore,
           },
         );
         if (!isCurrent(context)) return; // stale context (m6)
@@ -254,6 +286,10 @@ export function createExportSourceRunActions(
             get().exportSurfaces,
             pageOf(pages.surface),
           ),
+          exportVolumes: appendPage(
+            get().exportVolumes,
+            pageOf(pages.volume),
+          ),
           exportTraverseRunsHasMore: hasMorePage(
             pages.traverse,
             get().exportTraverseRunsHasMore,
@@ -273,6 +309,10 @@ export function createExportSourceRunActions(
           exportSurfacesHasMore: hasMorePage(
             pages.surface,
             get().exportSurfacesHasMore,
+          ),
+          exportVolumesHasMore: hasMorePage(
+            pages.volume,
+            get().exportVolumesHasMore,
           ),
           ...(errors.length > 0 ? { exportError: errors.join("; ") } : {}),
         });

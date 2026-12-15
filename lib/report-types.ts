@@ -22,6 +22,7 @@ import type { QaIssue, QaRun } from "./qa-types";
 import type { ApprovalMark } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
+import type { VolumeRecord } from "./volume-types";
 import type { TraverseRun } from "./traverse-types";
 import type { DatasetStatus, DatasetType, SurveyPoint } from "./types";
 
@@ -45,6 +46,8 @@ export const REPORT_TYPES = [
   "stakeout",
   // PS-16 D-207: surface summary from a saved surface.
   "surface",
+  // PS-17 D-224: quantities from a saved volume.
+  "volume",
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
@@ -223,6 +226,8 @@ export interface ReportSnapshot {
   stakeoutRun?: StakeoutRun | null;
   /** Saved surface (PS-16 D-207). Absent/null otherwise. */
   surface?: SurfaceRecord | null;
+  /** Saved volume (PS-17 D-224). Absent/null otherwise. */
+  volume?: VolumeRecord | null;
   /** Approval mark at snapshot time (PS-14 D-171); the app
    *  layer always sets it. Absent = unapproved (pure layer). */
   approval?: ApprovalMark;

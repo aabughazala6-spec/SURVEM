@@ -78,6 +78,7 @@ function freshRunWithIssues(issueTotal: number): ComputedQaRun {
       traverseRuns: 0, levelingRuns: 0,
       stakeoutRuns: 0,
       surfaces: 0,
+      volumes: 0,
       archivedPoints: 0,
       archivedObservations: 0,
     },

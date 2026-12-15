@@ -21,6 +21,8 @@ import type { SurvemDb } from "./db";
 import type { ExportRecord } from "./export-types";
 import type { ReportRecord } from "./report-types";
 import type { StakeoutRun } from "./stakeout-types";
+import type { VolumeRecord } from "./volume-types";
+import { crossValidateVolumeMarks } from "./sync-pull-volume";
 import { UNAPPROVED_APPROVAL_MARK } from "./review-state";
 import type { ApprovalMark, ReviewRecord } from "./review-types";
 import { fromCloudRecord } from "./sync-convert";
@@ -429,6 +431,16 @@ export async function applyPull(
           ? run
           : { ...run, designApproval: approval };
       }) as LocalSyncRecord[];
+    }
+    if (records.volumes !== undefined) {
+      // PS-17 D-219: base/comparison approval marks verify
+      // against the decision records (stakeout m1 pattern).
+      records.volumes = crossValidateVolumeMarks(
+        records.volumes as VolumeRecord[],
+        cloud,
+        local,
+        report,
+      );
     }
     await applyPulledDataset(dbInstance, dataset, records);
     report.pulled.datasets += 1;

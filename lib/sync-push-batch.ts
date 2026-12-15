@@ -26,6 +26,11 @@ import {
   type LocalProjectData,
 } from "./sync-local";
 import type { PushBatch, PushPlanItem, SyncPlan } from "./sync-planner";
+import {
+  auditMissingTableReason,
+  auditRecordEntity,
+  auditRecordHeldReason,
+} from "./sync-push-audit-hold";
 import type { SyncReport, SyncRunOptions } from "./sync-report";
 import {
   SYNC_CLOUD_TABLES,
@@ -64,6 +69,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "reviewRecords",
   "stakeoutRuns",
   "surfaces",
+  "volumes",
 ]);
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
@@ -210,27 +216,13 @@ export async function pushGenericBatch(
     }
     if (entity === "auditLog") {
       const entry = record as AuditEntry;
-      if (
-        (ctx.cloud.reviewRecordsTableMissing === true &&
-          entry.action.startsWith("review.")) ||
-        (ctx.cloud.stakeoutRunsTableMissing === true &&
-          entry.action === "stakeout.save") ||
-        (ctx.cloud.surfacesTableMissing === true &&
-          entry.action === "surface.save")
-      ) {
-        // P-07 M4: review audit rows are held WITH the review
-        // intents while 0007 is pending — an audit row naming a
-        // decision the cloud cannot hold yet must not land
-        // alone (and 0007's audit trigger would refuse it).
-        helpers.hold(
-          entity,
-          item,
-          entry.action === "stakeout.save"
-            ? "cloud stakeout_runs table does not exist yet (migration 0008 has not been applied — owner step); stakeout audit rows stay pending with the stakeout run entries"
-            : entry.action === "surface.save"
-              ? "cloud surfaces table does not exist yet (migration 0009 has not been applied — owner step); surface audit rows stay pending with the surface entries"
-              : "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review audit rows stay pending with the review decision entries",
-        );
+      const missingReason = auditMissingTableReason(entry, ctx.cloud);
+      if (missingReason !== null) {
+        // P-07 M4: audit rows are held WITH their record
+        // intents while the migration is pending — an audit
+        // row naming a record the cloud cannot hold yet must
+        // not land alone (the audit trigger would refuse it).
+        helpers.hold(entity, item, missingReason);
         continue;
       }
       if (entry.localOnly === true || entry.actorId === LOCAL_USER_ID) {
@@ -249,32 +241,21 @@ export async function pushGenericBatch(
         );
         continue;
       }
-      const auditRecordEntity =
-        entry.action === "stakeout.save"
-          ? "stakeoutRuns"
-          : entry.action === "surface.save"
-            ? "surfaces"
-            : entry.action.startsWith("review.")
-              ? "reviewRecords"
-              : null;
+      const recordEntity = auditRecordEntity(entry);
       if (
-        auditRecordEntity !== null &&
+        recordEntity !== null &&
         entry.recordId !== undefined &&
-        helpers.cloudByEntity.get(auditRecordEntity)?.has(entry.recordId) !==
+        helpers.cloudByEntity.get(recordEntity)?.has(entry.recordId) !==
           true &&
-        !ctx.confirmed.has(`${auditRecordEntity}:${entry.recordId}`)
+        !ctx.confirmed.has(`${recordEntity}:${entry.recordId}`)
       ) {
-        // P-07 M6/B1: the decision record itself is held (its
-        // submission/QA has not landed); its audit row holds
-        // with it — 0007's audit trigger requires the record.
+        // P-07 M6/B1: the record itself is held (its
+        // prerequisites have not landed); its audit row holds
+        // with it — the audit trigger requires the record.
         helpers.hold(
           entity,
           item,
-          auditRecordEntity === "stakeoutRuns"
-            ? `stakeout audit row held: run record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`
-            : auditRecordEntity === "surfaces"
-              ? `surface audit row held: surface record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`
-              : `review audit row held: decision record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`,
+          auditRecordHeldReason(recordEntity, entry.recordId),
         );
         continue;
       }

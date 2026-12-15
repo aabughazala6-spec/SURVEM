@@ -222,7 +222,7 @@ describe("B4: idempotent re-push against live-shaped refusals", () => {
       id: crypto.randomUUID(), datasetId: dataset.id, name: "QA-B4",
       datasetVersion: 1, crs: TEST_CRS_ID, units: { distance: "metres" },
       parameters: DEFAULT_QA_PARAMETERS,
-      examined: { points: 1, observations: 1, traverseRuns: 0, levelingRuns: 0, stakeoutRuns: 0, surfaces: 0, archivedPoints: 0, archivedObservations: 0 },
+      examined: { points: 1, observations: 1, traverseRuns: 0, levelingRuns: 0, stakeoutRuns: 0, surfaces: 0, volumes: 0, archivedPoints: 0, archivedObservations: 0 },
       checkResults: [], verdict: "pass",
       issueCounts: { error: 0, warning: 0, info: 0 },
       createdBy: ADMIN, createdAt: stamp, computedAt: stamp,

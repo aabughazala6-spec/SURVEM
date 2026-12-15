@@ -72,8 +72,8 @@ describe("runQaQc — evaluation (read-only, D-60/D-61)", () => {
       observations: 0,
       traverseRuns: 0,
       levelingRuns: 0,
-      stakeoutRuns: 0, surfaces: 0,
-      archivedPoints: 0,
+      stakeoutRuns: 0, surfaces: 0, volumes: 0,
+            archivedPoints: 0,
       archivedObservations: 0,
     });
     expect(run.issueCounts).toEqual({ error: 0, warning: 0, info: 0 });
@@ -254,8 +254,8 @@ describe("runQaQc — evaluation (read-only, D-60/D-61)", () => {
       observations: 0,
       traverseRuns: 0,
       levelingRuns: 0,
-      stakeoutRuns: 0, surfaces: 0,
-      archivedPoints: 0,
+      stakeoutRuns: 0, surfaces: 0, volumes: 0,
+            archivedPoints: 0,
       archivedObservations: 0,
     });
     // unit-crs always runs — it examines the dataset itself.

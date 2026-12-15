@@ -71,6 +71,7 @@ describe("m6 — older source runs reachable from the form", () => {
         levelingRuns={[]}
         stakeoutRuns={[]}
         surfaces={[]}
+        volumes={[]}
         sourceRunsLoaded
         sourceRunsHasMore={false}
         onLoadMoreSourceRuns={onLoadMore}
@@ -95,6 +96,7 @@ describe("m6 — older source runs reachable from the form", () => {
         levelingRuns={[]}
         stakeoutRuns={[]}
         surfaces={[]}
+        volumes={[]}
         sourceRunsLoaded
         sourceRunsHasMore
         onLoadMoreSourceRuns={onLoadMore}

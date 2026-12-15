@@ -90,8 +90,8 @@ function qaRun(datasetId: string, name: string): QaRun {
       points: 2,
       observations: 1,
       traverseRuns: 1, levelingRuns: 0,
-      stakeoutRuns: 0, surfaces: 0,
-      archivedPoints: 0,
+      stakeoutRuns: 0, surfaces: 0, volumes: 0,
+            archivedPoints: 0,
       archivedObservations: 0,
     },
     checkResults: QA_CHECK_IDS.map((checkId) => ({
@@ -410,7 +410,7 @@ describe("export acceptance — dataset isolation (AC-03)", () => {
       { kind: "points", count: 2, marker: "A1" },
       { kind: "observations", count: 1, marker: "A-OBS" },
       { kind: "traverse-runs", count: 5, marker: "A-TRAVERSE" },
-      { kind: "qa-runs", count: 12, marker: "A-QA" }, // 12 checks, PS-16 D-206
+      { kind: "qa-runs", count: 13, marker: "A-QA" }, // 13 checks, PS-17 D-223
       { kind: "qa-issues", count: 1, marker: "A-QA" },
       { kind: "leveling-runs", count: 3, marker: "A-LEVELING" },
     ] as const;

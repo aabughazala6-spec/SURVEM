@@ -16,6 +16,7 @@ import type {
   PointStatus,
   ProjectStatus,
 } from "../types";
+import type { VolumeMethod, VolumePurpose } from "../volume-types";
 import type { MessageKey } from "./en";
 
 export const PROJECT_STATUS_KEYS: Record<ProjectStatus, MessageKey> = {
@@ -149,6 +150,7 @@ export const QA_CHECK_KEYS: Record<QaCheckId, MessageKey> = {
   "leveling-closure": "qa.check.leveling-closure",
   "asbuilt-deviation": "qa.check.asbuilt-deviation",
   "surface-coverage": "qa.check.surface-coverage",
+  "volume-consistency": "qa.check.volume-consistency",
 };
 
 export const QA_VERDICT_KEYS: Record<QaVerdict, MessageKey> = {
@@ -188,6 +190,7 @@ export const EXPORT_KIND_KEYS: Record<ExportKind, MessageKey> = {
   "stakeout-runs": "export.kind.stakeout-runs",
   "surface-triangles": "export.kind.surface-triangles",
   "surface-contours": "export.kind.surface-contours",
+  "volume-records": "export.kind.volume-records",
 };
 
 export const EXPORT_FORMAT_KEYS: Record<ExportFormat, MessageKey> = {
@@ -224,6 +227,7 @@ export const ENTITY_KEYS: Record<SyncEntity, MessageKey> = {
   reviewRecords: "common.entity.reviewRecords",
   stakeoutRuns: "common.entity.stakeoutRuns",
   surfaces: "common.entity.surfaces",
+  volumes: "common.entity.volumes",
   auditLog: "common.entity.auditLog",
 };
 
@@ -273,7 +277,43 @@ export const REPORT_TYPE_KEYS: Record<ReportType, MessageKey> = {
   leveling: "report.type.leveling",
   stakeout: "report.type.stakeout",
   surface: "report.type.surface",
+  volume: "report.type.volume",
 };
+
+/** Volume method (PS-17 D-212/D-213). */
+export const VOLUME_METHOD_KEYS: Record<VolumeMethod, MessageKey> = {
+  "two-surface": "volume.method.two-surface",
+  "datum-plane": "volume.method.datum-plane",
+};
+
+/** Volume purpose (PS-17 D-217, documentary). */
+export const VOLUME_PURPOSE_KEYS: Record<VolumePurpose, MessageKey> = {
+  "cut-fill": "volume.purpose.cut-fill",
+  stockpile: "volume.purpose.stockpile",
+  progress: "volume.purpose.progress",
+};
+
+/** Volume quantity rows (PS-17 report section). */
+export const VOLUME_QUANTITY_KEYS = {
+  cut: "volume.quantity.cut",
+  fill: "volume.quantity.fill",
+  net: "volume.quantity.net",
+} as const;
+
+/** Volume area rows (PS-17 D-214). */
+export const VOLUME_AREA_KEYS = {
+  intersection: "volume.area.intersection",
+  baseHull: "volume.area.baseHull",
+  comparisonHull: "volume.area.comparisonHull",
+  outsideBase: "volume.area.outsideBase",
+  outsideComparison: "volume.area.outsideComparison",
+} as const;
+
+/** Stored approval-mark status (PS-14 mark, PS-17 report). */
+export const APPROVAL_STATUS_KEYS = {
+  approved: "volume.approvalStatus.approved",
+  unapproved: "volume.approvalStatus.unapproved",
+} as const;
 
 export const REPORT_LANGUAGE_KEYS: Record<ReportLanguage, MessageKey> = {
   ar: "report.language.ar",

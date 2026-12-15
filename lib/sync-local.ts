@@ -21,6 +21,7 @@ import type { ReportRecord } from "./report-types";
 import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
+import type { VolumeRecord } from "./volume-types";
 import type { ImportSession } from "./import-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import { fromCloudRecord } from "./sync-convert";
@@ -62,6 +63,7 @@ export const DATASET_SCOPED_ENTITIES = [
   "reviewRecords",
   "stakeoutRuns",
   "surfaces",
+  "volumes",
 ] as const;
 export type DatasetScopedEntity = (typeof DATASET_SCOPED_ENTITIES)[number];
 
@@ -90,6 +92,7 @@ function emptyScoped(): Record<DatasetScopedEntity, LocalSyncRecord[]> {
     reviewRecords: [],
     stakeoutRuns: [],
     surfaces: [],
+    volumes: [],
   };
 }
 
@@ -133,7 +136,7 @@ export async function loadLocalProject(
       );
       return parts.flat();
     };
-    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports, reviewRecords, stakeoutRuns, surfaces] =
+    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports, reviewRecords, stakeoutRuns, surfaces, volumes] =
       await Promise.all([
         byDataset<SurveyPoint>(dbInstance.points),
         byDataset<Observation>(dbInstance.observations),
@@ -147,6 +150,7 @@ export async function loadLocalProject(
         byDataset<ReviewRecord>(dbInstance.reviewRecords),
         byDataset<StakeoutRun>(dbInstance.stakeoutRuns),
         byDataset<SurfaceRecord>(dbInstance.surfaces),
+        byDataset<VolumeRecord>(dbInstance.volumes),
       ]);
     scoped.points = points;
     scoped.observations = observations;
@@ -160,6 +164,7 @@ export async function loadLocalProject(
     scoped.reviewRecords = reviewRecords;
     scoped.stakeoutRuns = stakeoutRuns;
     scoped.surfaces = surfaces;
+    scoped.volumes = volumes;
   }
   return { project, datasets, memberships, scoped, audit, outbox, state };
 }
@@ -279,6 +284,7 @@ export async function applyPulledDataset(
       dbInstance.reviewRecords,
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
+      dbInstance.volumes,
     ],
     async () => {
       await dbInstance.datasets.put(dataset);
@@ -302,6 +308,7 @@ export async function applyPulledDataset(
       await put(dbInstance.reviewRecords, records.reviewRecords);
       await put(dbInstance.stakeoutRuns, records.stakeoutRuns);
       await put(dbInstance.surfaces, records.surfaces);
+      await put(dbInstance.volumes, records.volumes);
     },
   );
 }
@@ -481,6 +488,7 @@ export type {
   ReviewRecord,
   StakeoutRun,
   SurfaceRecord,
+  VolumeRecord,
   ImportSession,
   Observation,
   QaIssue,

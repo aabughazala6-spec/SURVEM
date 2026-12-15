@@ -56,6 +56,10 @@ import {
   createSurfaceState,
   initialSurfaceData,
 } from "./surface-store";
+import {
+  createVolumeState,
+  initialVolumeData,
+} from "./volume-store";
 import { createSyncState, initialSyncData } from "./sync-store";
 import {
   createTraverseState,
@@ -76,6 +80,7 @@ export function initialFeatureData() {
     ...initialReviewData(),
     ...initialStakeoutData(),
     ...initialSurfaceData(),
+    ...initialVolumeData(),
     ...initialMapData(),
     ...initialCrsData(),
     ...initialSyncData(),
@@ -103,6 +108,7 @@ export function createFeatureSlices(
     ...createReviewState(dbInstance, set, get),
     ...createStakeoutState(dbInstance, set, get),
     ...createSurfaceState(dbInstance, set, get),
+    ...createVolumeState(dbInstance, set, get),
     ...createMapState(dbInstance, set, get),
     ...createCrsState(dbInstance, set, get),
     ...createSyncState(dbInstance, set, get),

@@ -20,6 +20,10 @@ import {
   surfaceDependentLabel,
   surfaceHoldReason,
 } from "./sync-push-surface-hold";
+import {
+  volumeDependentLabel,
+  volumeHoldReason,
+} from "./sync-push-volume-hold";
 import type { LocalSyncRecord, SyncEntity } from "./sync-types";
 
 type Hold = (
@@ -44,6 +48,16 @@ const TABLE_HOLDS: Array<{
     missing: (cloud) => cloud.surfacesTableMissing === true,
     reason:
       "cloud surfaces table does not exist yet (migration 0009 has not been applied — owner step); surface entries stay pending locally",
+  },
+  {
+    entity: "volumes",
+    // A volume also holds while surfaces are missing: its
+    // surface references cannot land cloud-side (0010 FK).
+    missing: (cloud) =>
+      cloud.volumesTableMissing === true ||
+      cloud.surfacesTableMissing === true,
+    reason:
+      "cloud volumes table does not exist yet (migration 0010 has not been applied — owner step); volume entries stay pending locally",
   },
   {
     entity: "reviewRecords",
@@ -80,6 +94,11 @@ export function applyMissingTableHolds(
   }
   let current = batch;
   const dependentHolds = [
+    {
+      missing: cloud.volumesTableMissing === true,
+      label: volumeDependentLabel,
+      reason: volumeHoldReason,
+    },
     {
       missing: cloud.surfacesTableMissing === true,
       label: surfaceDependentLabel,

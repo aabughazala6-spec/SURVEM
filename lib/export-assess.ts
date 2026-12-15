@@ -18,6 +18,7 @@ import {
   surfaceContourCount,
   surfaceRepresentabilityProblems,
 } from "./export-surface";
+import { volumeRepresentabilityProblems } from "./export-volume";
 import { exportWarnings } from "./export-warnings";
 import {
   countLoneSurrogateCells,
@@ -108,6 +109,8 @@ function eligibilityProblems(
             : parameters.kind === "surface-triangles" ||
                 parameters.kind === "surface-contours"
               ? (snapshot.surfaces ?? [])
+              : parameters.kind === "volume-records"
+                ? (snapshot.volumes ?? [])
               : snapshot.qaRuns;
     if (!pool.some((run) => run.id === parameters.runId)) {
       problems.push({
@@ -313,6 +316,8 @@ function representabilityProblems(
         parameters.contourIntervalM,
         selection.kind,
       );
+    case "volume-records":
+      return volumeRepresentabilityProblems(selection.volumes);
     case "qa-runs": {
       const bad = selection.runs
         .filter(

@@ -13,6 +13,7 @@
  */
 import type { Observation, SurveyPoint } from "./types";
 import type { SurfaceRecord } from "./surface-types";
+import type { VolumeRecord } from "./volume-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { LevelingRun } from "./leveling-types";
 import type { TraverseRun } from "./traverse-types";
@@ -48,6 +49,7 @@ export type ExportSelection =
   | { kind: "stakeout-runs"; runs: StakeoutRun[] }
   | { kind: "surface-triangles"; surfaces: SurfaceRecord[] }
   | { kind: "surface-contours"; surfaces: SurfaceRecord[] }
+  | { kind: "volume-records"; volumes: VolumeRecord[] }
   | {
       kind: "qa-issues";
       /** Runs in file order, each with its issues in stored order. */
@@ -131,6 +133,13 @@ export function selectExportRecords(
         ? { kind: "surface-triangles", surfaces }
         : { kind: "surface-contours", surfaces };
     }
+    case "volume-records": {
+      // No name on a volume: file order is (createdAt, id).
+      const volumes = [...(snapshot.volumes ?? [])]
+        .filter((v) => parameters.runId === undefined || v.id === parameters.runId)
+        .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      return { kind: "volume-records", volumes };
+    }
     case "qa-issues": {
       const runs = snapshot.qaRuns
         .filter((r) => parameters.runId === undefined || r.id === parameters.runId)
@@ -182,6 +191,8 @@ export function selectionRecordCount(selection: ExportSelection): number {
         (sum, surface) => sum + surface.triangles.length,
         0,
       );
+    case "volume-records":
+      return selection.volumes.length;
     case "surface-contours":
       // Contour polylines are computed, not stored (D-201):
       // the assessment fills the exact count after generating
@@ -367,7 +378,8 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
     kind === "leveling-runs" ||
     kind === "stakeout-runs" ||
     kind === "surface-triangles" ||
-    kind === "surface-contours";
+    kind === "surface-contours" ||
+    kind === "volume-records";
   if (parameters.runId !== undefined && !runKind) {
     problems.push({
       code: "invalid-export-combination",

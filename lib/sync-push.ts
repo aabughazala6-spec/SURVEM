@@ -51,6 +51,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "reviewRecords",
   "stakeoutRuns",
   "surfaces",
+  "volumes",
 ]);
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
@@ -94,6 +95,7 @@ export async function executePush(
     "reviewRecords",
     "stakeoutRuns",
     "surfaces",
+    "volumes",
   ] as const) {
     cloudByEntity.set(entity, cloudRowsById(ctx.cloud.scoped[entity]));
   }

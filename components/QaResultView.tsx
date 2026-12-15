@@ -114,6 +114,7 @@ export default function QaResultView({
           levelingRuns: run.examined.levelingRuns ?? 0,
           stakeoutRuns: run.examined.stakeoutRuns ?? 0,
           surfaces: run.examined.surfaces ?? 0,
+          volumes: run.examined.volumes ?? 0,
           archivedPoints: run.examined.archivedPoints,
           archivedObservations: run.examined.archivedObservations,
         })}

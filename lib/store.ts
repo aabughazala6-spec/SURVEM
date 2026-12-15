@@ -86,6 +86,7 @@ import type { ReportState } from "./report-store";
 import type { ReviewSliceState } from "./review-store";
 import type { StakeoutSliceState } from "./stakeout-store";
 import type { SurfaceSliceState } from "./surface-store";
+import type { VolumeSliceState } from "./volume-store";
 import type { SyncState } from "./sync-store";
 import {
   createFeatureSlices,
@@ -116,6 +117,7 @@ export interface SurvemState
     ReviewSliceState,
     StakeoutSliceState,
     SurfaceSliceState,
+    VolumeSliceState,
     MapState,
     CrsState,
     SyncState {
@@ -253,7 +255,7 @@ export function createSurvemStore(
           get().clearReport();
           get().clearReview();
           get().clearStakeout();
-          get().clearSurface();
+          get().clearSurface(); get().clearVolume();
           get().clearMap();
           get().clearCrs();
         },
@@ -305,7 +307,7 @@ export function createSurvemStore(
           get().clearReport();
           get().clearReview();
           get().clearStakeout();
-          get().clearSurface();
+          get().clearSurface(); get().clearVolume();
           get().clearMap();
           get().clearCrs();
           await get().loadPoints(0, false);
@@ -367,7 +369,7 @@ export function createSurvemStore(
             get().clearReport();
             get().clearReview();
           get().clearStakeout();
-          get().clearSurface();
+          get().clearSurface(); get().clearVolume();
             get().clearMap();
             get().clearCrs();
           }

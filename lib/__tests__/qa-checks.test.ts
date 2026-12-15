@@ -426,8 +426,8 @@ describe("aggregation, skips, determinism (D-53, AC-02, AC-06)", () => {
       observations: 0,
       traverseRuns: 0,
       levelingRuns: 0,
-      stakeoutRuns: 0, surfaces: 0,
-      archivedPoints: 0,
+      stakeoutRuns: 0, surfaces: 0, volumes: 0,
+            archivedPoints: 0,
       archivedObservations: 0,
     });
     // §5.3 degenerate table: empty = ALL checks skipped (P-07 m1 —
@@ -452,7 +452,7 @@ describe("aggregation, skips, determinism (D-53, AC-02, AC-06)", () => {
       snapshot({ points: [point()] }),
       only("unit-crs"),
     );
-    expect(evaluation.checkResults).toHaveLength(12); // PS-16 D-206
+    expect(evaluation.checkResults).toHaveLength(13); // PS-17 D-223
     const disabled = evaluation.checkResults.filter(
       (r) => r.checkId !== "unit-crs",
     );

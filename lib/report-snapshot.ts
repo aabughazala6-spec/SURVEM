@@ -41,6 +41,7 @@ export async function readReportSnapshot(
       dbInstance.reviewRecords,
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
+      dbInstance.volumes,
     ],
     async () =>
       readReportSnapshotInTransaction(
@@ -152,6 +153,25 @@ export async function readReportSnapshotInTransaction(
           : await dbInstance.surfaces.get(parameters.sourceRecordId);
       if (surface !== undefined && surface.datasetId === datasetId) {
         snapshot.surface = surface;
+      }
+      break;
+    }
+    case "volume": {
+      const volume =
+        parameters.sourceRecordId === null
+          ? undefined
+          : await dbInstance.volumes.get(parameters.sourceRecordId);
+      if (
+        volume !== undefined &&
+        volume.datasetId === datasetId &&
+        volume.projectId === projectId
+      ) {
+        snapshot.volume = volume;
+        // D-219/D-224: the header approval mark is the BASE
+        // approval stored on the volume, not the dataset's
+        // current mark (stakeout D-184 pattern); the
+        // comparison mark rides in the summary.
+        snapshot.approval = volume.baseApproval;
       }
       break;
     }

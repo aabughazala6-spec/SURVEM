@@ -25,6 +25,7 @@ import {
 import type { Observation, SurveyPoint } from "./types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
+import type { VolumeRecord } from "./volume-types";
 import type { DatasetType } from "./types";
 import type { TraverseRun } from "./traverse-types";
 
@@ -55,6 +56,8 @@ export const QA_CHECK_IDS = [
   "asbuilt-deviation",
   // PS-16 D-206: latest-surface coverage, appended.
   "surface-coverage",
+  // PS-17 D-223: latest-volume consistency, appended.
+  "volume-consistency",
 ] as const;
 export type QaCheckId = (typeof QA_CHECK_IDS)[number];
 
@@ -86,6 +89,7 @@ export const QA_AFFECTED_KINDS = [
   "levelingRun",
   "stakeoutRun",
   "surface",
+  "volume",
   "dataset",
 ] as const;
 export type QaAffectedKind = (typeof QA_AFFECTED_KINDS)[number];
@@ -257,6 +261,14 @@ export interface QaDatasetSnapshot {
   /** Latest surface for this dataset (PS-16 D-206);
    *  null/absent = none stored. */
   latestSurface?: SurfaceRecord | null;
+  /** Latest volume touching this dataset, either side
+   *  (PS-17 D-223); null/absent = none stored. */
+  latestVolume?: VolumeRecord | null;
+  /** Current version of the latest volume's base dataset
+   *  (D-223 stale judgement); null/absent when unreadable. */
+  volumeBaseDatasetVersion?: number | null;
+  /** Current version of the comparison dataset (D-223). */
+  volumeComparisonDatasetVersion?: number | null;
   /** Ids of archived points — for observation-consistency (§5.2). */
   archivedPointIds: readonly string[];
   /** Archived counts for the examined context (D-64). */
@@ -322,6 +334,13 @@ export interface QaExamined {
    * — readers treat absence as not-examined (AC-10 pattern).
    */
   surfaces: number;
+  /**
+   * Volumes examined (PS-17 D-223): 1 when a latest volume
+   * was judged, 0 otherwise. Absent on stored pre-PS-17
+   * runs — readers treat absence as not-examined (AC-10
+   * pattern).
+   */
+  volumes: number;
   archivedPoints: number;
   archivedObservations: number;
 }

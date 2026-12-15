@@ -288,8 +288,8 @@ describe("tabular records (observations / traverse / QA)", () => {
         points: 10,
         observations: 0,
         traverseRuns: 0, levelingRuns: 0,
-        stakeoutRuns: 0, surfaces: 0,
-        archivedPoints: 0,
+        stakeoutRuns: 0, surfaces: 0, volumes: 0,
+              archivedPoints: 0,
         archivedObservations: 0,
       },
       checkResults: [

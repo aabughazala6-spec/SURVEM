@@ -77,6 +77,9 @@ export interface SyncPreview {
   /** Cloud surfaces table absent (migration 0009 pending,
    *  PS-16): sync proceeds, surface intents hold. */
   surfacesTableMissing: boolean;
+  /** Cloud volumes table absent (migration 0010 pending,
+   *  PS-17): sync proceeds, volume intents hold. */
+  volumesTableMissing: boolean;
 }
 
 /**
@@ -138,6 +141,8 @@ export async function previewSyncProject(
           fetched.value.stakeoutRunsTableMissing === true,
         surfacesTableMissing:
           fetched.value.surfacesTableMissing === true,
+        volumesTableMissing:
+          fetched.value.volumesTableMissing === true,
       },
     };
   } catch (caught) {
@@ -216,6 +221,11 @@ export async function executeSyncProject(
     if (cloud.surfacesTableMissing === true) {
       report.notes.push(
         "cloud surfaces table does not exist yet (migration 0009 has not been applied — owner step): sync proceeds for all other records and surface entries are held pending (PS-16 deployment order: apply 0009 before this code goes live)",
+      );
+    }
+    if (cloud.volumesTableMissing === true) {
+      report.notes.push(
+        "cloud volumes table does not exist yet (migration 0010 has not been applied — owner step): sync proceeds for all other records and volume entries are held pending (PS-17 deployment order: apply 0010 before this code goes live)",
       );
     }
     if (cloud.reportsTableMissing === true) {

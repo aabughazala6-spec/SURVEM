@@ -45,6 +45,7 @@ import {
 } from "./qa-types";
 import { readLatestStakeoutRun } from "./stakeout-runs";
 import { readLatestSurface } from "./surface-records";
+import { readLatestVolumeForDataset } from "./volume-records";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
 import type { ValidationResult } from "./validation";
@@ -144,6 +145,7 @@ async function runQaQcImpl(
       dbInstance.levelingRuns,
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
+      dbInstance.volumes,
     ],
     async (): Promise<ValidationResult<ComputedQaRun>> => {
       // Evaluation is a read: any assigned member (D-60, the named
@@ -225,12 +227,40 @@ async function runQaQcImpl(
       const latestSurface = await readLatestSurface(
         dbInstance, datasetId,
       );
+      // PS-17 D-223: latest volume touching this dataset,
+      // same snapshot, with both sides' current versions
+      // for the stale judgement.
+      const latestVolume = await readLatestVolumeForDataset(
+        dbInstance, datasetId,
+      );
+      const volumeBaseDataset =
+        latestVolume === null
+          ? undefined
+          : await dbInstance.datasets.get(latestVolume.baseDatasetId);
+      const volumeComparisonDataset =
+        latestVolume === null ||
+        latestVolume.comparisonDatasetId === null
+          ? undefined
+          : await dbInstance.datasets.get(
+              latestVolume.comparisonDatasetId,
+            );
       const snapshot: QaDatasetSnapshot = {
         datasetCrs: dataset.crs?.id ?? null,
         datasetType: dataset.type,
         datasetVersion: dataset.version,
         latestStakeoutRun,
         latestSurface,
+        latestVolume,
+        volumeBaseDatasetVersion:
+          volumeBaseDataset !== undefined &&
+          volumeBaseDataset.projectId === projectId
+            ? volumeBaseDataset.version
+            : null,
+        volumeComparisonDatasetVersion:
+          volumeComparisonDataset !== undefined &&
+          volumeComparisonDataset.projectId === projectId
+            ? volumeComparisonDataset.version
+            : null,
         stakeoutDesignDatasetVersion:
           designDataset !== undefined &&
           designDataset.projectId === projectId

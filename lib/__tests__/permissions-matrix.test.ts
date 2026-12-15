@@ -105,6 +105,8 @@ describe("the §6.3 matrix as data", () => {
       computeLeveling: ["admin", "engineer", "field"],
       computeStakeout: ["admin", "engineer", "field"], // PS-15 D-187
       computeSurface: ["admin", "engineer", "field"], // PS-16 D-205
+      computeVolume: ["admin", "engineer", "field"], // PS-17 D-222
+      viewVolume: ["admin", "engineer", "field"], // PS-17 D-222
       saveLevelingRun: ["admin", "engineer"],
       applyLeveling: ["admin", "engineer"],
       viewLevelingRun: ["admin", "engineer", "field"],
@@ -116,6 +118,7 @@ describe("the §6.3 matrix as data", () => {
       saveQaRun: ["admin", "engineer"],
       saveStakeoutRun: ["admin", "engineer"], // PS-15 D-187
       saveSurface: ["admin", "engineer"], // PS-16 D-205
+      saveVolume: ["admin", "engineer"], // PS-17 D-222
       resolveQaIssue: ["admin", "engineer"],
       viewQaRun: ["admin", "engineer", "field"],
       // PS-07 §6.5 extension (decided 2026-12-13, D-72): preview

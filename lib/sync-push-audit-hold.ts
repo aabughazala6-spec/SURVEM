@@ -1,0 +1,72 @@
+/**
+ * Audit-row push holds — PS-14 P-07 M4/M6 pattern,
+ * extended by PS-15/16/17.
+ *
+ * An audit row naming a record the cloud cannot hold yet
+ * (its migration pending) or has not received yet (the
+ * record itself held) stays pending WITH the record —
+ * landing alone would fail the audit-consistency trigger
+ * and misstate history. Extracted from
+ * lib/sync-push-batch.ts by the 500-line rule when PS-17
+ * added the volume.save hold; messages byte-identical.
+ */
+import type { CloudProjectSnapshot } from "./sync-fetch";
+import type { AuditEntry, SyncEntity } from "./sync-types";
+
+/** Hold reason when the audit row's table migration is
+ *  pending, or null when it may push. */
+export function auditMissingTableReason(
+  entry: AuditEntry,
+  cloud: CloudProjectSnapshot,
+): string | null {
+  if (entry.action === "stakeout.save") {
+    return cloud.stakeoutRunsTableMissing === true
+      ? "cloud stakeout_runs table does not exist yet (migration 0008 has not been applied — owner step); stakeout audit rows stay pending with the stakeout run entries"
+      : null;
+  }
+  if (entry.action === "surface.save") {
+    return cloud.surfacesTableMissing === true
+      ? "cloud surfaces table does not exist yet (migration 0009 has not been applied — owner step); surface audit rows stay pending with the surface entries"
+      : null;
+  }
+  if (entry.action === "volume.save") {
+    return cloud.volumesTableMissing === true
+      ? "cloud volumes table does not exist yet (migration 0010 has not been applied — owner step); volume audit rows stay pending with the volume entries"
+      : null;
+  }
+  if (entry.action.startsWith("review.")) {
+    return cloud.reviewRecordsTableMissing === true
+      ? "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review audit rows stay pending with the review decision entries"
+      : null;
+  }
+  return null;
+}
+
+/** Entity whose record an audit row names, for the
+ *  record-landed check; null for other actions. */
+export function auditRecordEntity(
+  entry: AuditEntry,
+): SyncEntity | null {
+  if (entry.action === "stakeout.save") return "stakeoutRuns";
+  if (entry.action === "surface.save") return "surfaces";
+  if (entry.action === "volume.save") return "volumes";
+  if (entry.action.startsWith("review.")) return "reviewRecords";
+  return null;
+}
+
+/** Hold reason while the named record has not landed. */
+export function auditRecordHeldReason(
+  entity: SyncEntity,
+  recordId: string,
+): string {
+  if (entity === "stakeoutRuns") {
+    return `stakeout audit row held: run record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
+  }
+  if (entity === "surfaces") {
+    return `surface audit row held: surface record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
+  }
+  if (entity === "volumes") {
+    return `volume audit row held: volume record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
+  }
+  return `review audit row held: decision record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
+}

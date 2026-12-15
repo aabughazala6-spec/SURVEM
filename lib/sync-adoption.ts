@@ -253,6 +253,7 @@ export async function adoptProject(
       dbInstance.reviewRecords,
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
+      dbInstance.volumes,
       dbInstance.syncOutbox,
       dbInstance.auditLog,
       dbInstance.syncState,
@@ -317,6 +318,8 @@ export async function adoptProject(
             resolvedBy?: string;
             approval?: { approvedBy?: string | null };
             designApproval?: { approvedBy?: string | null };
+            baseApproval?: { approvedBy?: string | null };
+            comparisonApproval?: { approvedBy?: string | null } | null;
             parameters?: { approval?: { approvedBy?: string | null } };
           };
           let changed = false;
@@ -345,6 +348,20 @@ export async function adoptProject(
             };
             changed = true;
           }
+          if (row.baseApproval?.approvedBy === LOCAL_USER_ID) {
+            next.baseApproval = {
+              ...row.baseApproval,
+              approvedBy: actorId,
+            };
+            changed = true;
+          }
+          if (row.comparisonApproval?.approvedBy === LOCAL_USER_ID) {
+            next.comparisonApproval = {
+              ...row.comparisonApproval,
+              approvedBy: actorId,
+            };
+            changed = true;
+          }
           if (row.parameters?.approval?.approvedBy === LOCAL_USER_ID) {
             next.parameters = {
               ...row.parameters,
@@ -361,46 +378,24 @@ export async function adoptProject(
           }
         }
       };
-      await rewriteCreatedBy("points", dbInstance.points, fresh.scoped.points);
-      await rewriteCreatedBy(
-        "observations",
-        dbInstance.observations,
-        fresh.scoped.observations,
-      );
-      await rewriteCreatedBy("imports", dbInstance.imports, fresh.scoped.imports);
-      await rewriteCreatedBy(
-        "traverses",
-        dbInstance.traverses,
-        fresh.scoped.traverses,
-      );
-      await rewriteCreatedBy(
-        "levelingRuns",
-        dbInstance.levelingRuns,
-        fresh.scoped.levelingRuns,
-      );
-      await rewriteCreatedBy("qaRuns", dbInstance.qaRuns, fresh.scoped.qaRuns);
-      await rewriteCreatedBy(
-        "qaIssues",
-        dbInstance.qaIssues,
-        fresh.scoped.qaIssues,
-      );
-      await rewriteCreatedBy("exports", dbInstance.exports, fresh.scoped.exports);
-      await rewriteCreatedBy("reports", dbInstance.reports, fresh.scoped.reports);
-      await rewriteCreatedBy(
-        "reviewRecords",
-        dbInstance.reviewRecords,
-        fresh.scoped.reviewRecords,
-      );
-      await rewriteCreatedBy(
-        "stakeoutRuns",
-        dbInstance.stakeoutRuns,
-        fresh.scoped.stakeoutRuns,
-      );
-      await rewriteCreatedBy(
-        "surfaces",
-        dbInstance.surfaces,
-        fresh.scoped.surfaces,
-      );
+      const rewriteTables = [
+        ["points", dbInstance.points],
+        ["observations", dbInstance.observations],
+        ["imports", dbInstance.imports],
+        ["traverses", dbInstance.traverses],
+        ["levelingRuns", dbInstance.levelingRuns],
+        ["qaRuns", dbInstance.qaRuns],
+        ["qaIssues", dbInstance.qaIssues],
+        ["exports", dbInstance.exports],
+        ["reports", dbInstance.reports],
+        ["reviewRecords", dbInstance.reviewRecords],
+        ["stakeoutRuns", dbInstance.stakeoutRuns],
+        ["surfaces", dbInstance.surfaces],
+        ["volumes", dbInstance.volumes],
+      ] as const;
+      for (const [entity, table] of rewriteTables) {
+        await rewriteCreatedBy(entity, table, fresh.scoped[entity]);
+      }
 
       // Outbox intents authored by local-user become the
       // account's (the records they name now carry its identity).

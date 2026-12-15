@@ -27,6 +27,7 @@ import type { QaIssue, QaRun } from "./qa-types";
 import type { ApprovalMark } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
+import type { VolumeRecord } from "./volume-types";
 
 // ---------------------------------------------------------------------------
 // Format / content-kind enums — §4.2/§4.3 (D-65/D-66), closed
@@ -57,6 +58,8 @@ export const EXPORT_KINDS = [
   // PS-16 D-207: surface triangles tabular CSV/TXT; contours DXF.
   "surface-triangles",
   "surface-contours",
+  // PS-17 D-224: volume records tabular CSV/TXT.
+  "volume-records",
 ] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
@@ -208,6 +211,9 @@ export interface ExportSnapshot {
   /** All surfaces in the dataset (PS-16 D-207). Absent on
    *  pre-PS-16 snapshot constructors — read as empty. */
   surfaces?: readonly SurfaceRecord[];
+  /** All volumes of the dataset, base side (PS-17 D-224).
+   *  Absent on pre-PS-17 snapshot constructors — empty. */
+  volumes?: readonly VolumeRecord[];
   /**
    * Approval mark at snapshot time (PS-14 D-171). The
    * application layer always sets it, so generated files carry

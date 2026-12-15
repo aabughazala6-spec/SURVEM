@@ -144,7 +144,7 @@ describe("conflict copy + fingerprint", () => {
 describe("Dexie v10", () => {
   it("declares schema version 10 with levelingRuns", async () => {
     await db.open();
-    expect(db.verno).toBe(13); // PS-15 v13
+    expect(db.verno).toBe(15); // PS-17 v15
     expect(db.levelingRuns).toBeDefined();
   });
 });

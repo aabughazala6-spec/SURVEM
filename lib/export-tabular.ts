@@ -36,6 +36,7 @@ import {
   SURFACE_TRIANGLE_COLUMNS,
   surfaceTriangleRows,
 } from "./export-surface";
+import { VOLUME_RECORD_COLUMNS, volumeRecordRows } from "./export-volume";
 import {
   LEVELING_COLUMNS,
   levelingRows,
@@ -367,6 +368,8 @@ function tableFor(
     case "surface-contours":
       // DXF only (D-207) — parameterProblems refuses tabular.
       return { header: [], rows: [] };
+    case "volume-records":
+      return { header: [...VOLUME_RECORD_COLUMNS], rows: volumeRecordRows(selection.volumes) };
     case "qa-issues":
       return {
         header: [...QA_ISSUE_COLUMNS],

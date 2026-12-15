@@ -14,6 +14,11 @@ import type { ReportRecord } from "./report-types";
 import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
+import type { VolumeRecord } from "./volume-types";
+import {
+  volumeRecordFromCloud,
+  volumeRecordToCloud,
+} from "./sync-convert-volume";
 import {
   surfaceRecordFromCloud,
   surfaceRecordToCloud,
@@ -115,6 +120,10 @@ export {
   surfaceRecordToCloud,
 } from "./sync-convert-surface";
 export {
+  volumeRecordFromCloud,
+  volumeRecordToCloud,
+} from "./sync-convert-volume";
+export {
   exportRecordFromCloud,
   exportRecordToCloud,
   importSessionFromCloud,
@@ -167,6 +176,8 @@ export function toCloudRecord(
       return stakeoutRunToCloud(record as StakeoutRun);
     case "surfaces":
       return surfaceRecordToCloud(record as SurfaceRecord);
+    case "volumes":
+      return volumeRecordToCloud(record as VolumeRecord);
     case "auditLog":
       return auditEntryToCloud(record as AuditEntry);
     default:
@@ -213,6 +224,8 @@ export function fromCloudRecord(
       return stakeoutRunFromCloud(row);
     case "surfaces":
       return surfaceRecordFromCloud(row);
+    case "volumes":
+      return volumeRecordFromCloud(row);
     case "auditLog":
       return auditEntryFromCloud(row);
     default:

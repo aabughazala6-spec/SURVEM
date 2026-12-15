@@ -77,6 +77,9 @@ export type PermissionOperation =
   | "computeSurface"
   | "saveSurface"
   | "viewSurface"
+  | "computeVolume"
+  | "saveVolume"
+  | "viewVolume"
   | "viewMap"
   | "viewConverted"
   | "syncProject"
@@ -206,6 +209,14 @@ export const PERMISSION_MATRIX: Record<
   computeSurface: ["admin", "engineer", "field"],
   saveSurface: ["admin", "engineer"],
   viewSurface: ["admin", "engineer", "field"],
+  // PS-17 extension (decided 2026-12-15, D-222): computing
+  // a volume and reading its stored records is any assigned
+  // member (compute writes nothing); saving a volume is a
+  // write, admin/engineer only. Field neither saves nor
+  // pushes (D-121 stands).
+  computeVolume: ["admin", "engineer", "field"],
+  saveVolume: ["admin", "engineer"],
+  viewVolume: ["admin", "engineer", "field"],
   // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map is
   // a read surface over data every member already sees in the
   // table, and nothing leaves the system from it (no file, no

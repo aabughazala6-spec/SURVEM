@@ -48,6 +48,7 @@ import {
 } from "./qa-checks-records";
 import { checkAsbuiltDeviation } from "./qa-checks-stakeout";
 import { checkSurfaceCoverage } from "./qa-checks-surface";
+import { checkVolumeConsistency } from "./qa-checks-volume";
 import { normalizeStationCode } from "./traverse";
 
 // ---------------------------------------------------------------------------
@@ -253,6 +254,7 @@ const CHECKS: Record<QaCheckId, CheckFn> = {
   "leveling-closure": checkLevelingClosure,
   "asbuilt-deviation": (snapshot) => checkAsbuiltDeviation(snapshot),
   "surface-coverage": (snapshot) => checkSurfaceCoverage(snapshot),
+  "volume-consistency": (snapshot) => checkVolumeConsistency(snapshot),
 };
 
 /**
@@ -321,6 +323,7 @@ export function runQaChecks(
       levelingRuns: snapshot.levelingRuns.length,
       stakeoutRuns: snapshot.latestStakeoutRun ? 1 : 0,
       surfaces: snapshot.latestSurface ? 1 : 0,
+      volumes: snapshot.latestVolume ? 1 : 0,
       archivedPoints: snapshot.archivedCounts.points,
       archivedObservations: snapshot.archivedCounts.observations,
     },

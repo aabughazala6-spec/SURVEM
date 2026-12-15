@@ -29,6 +29,7 @@ import {
 } from "./report-types";
 import { buildStakeoutReportModel } from "./report-stakeout";
 import { buildSurfaceReportModel } from "./report-surface";
+import { buildVolumeReportModel } from "./report-volume";
 import type { TraverseRun } from "./traverse-types";
 import type { ApprovalMark } from "./review-types";
 import type { SurveyPoint } from "./types";
@@ -507,5 +508,9 @@ export function buildReportModel(
       return !snapshot.surface
         ? missing("surface")
         : buildSurfaceReportModel(snapshot, parameters, snapshot.surface);
+    case "volume":
+      return !snapshot.volume
+        ? missing("volume")
+        : buildVolumeReportModel(snapshot, parameters, snapshot.volume);
   }
 }

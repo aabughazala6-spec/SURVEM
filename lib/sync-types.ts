@@ -27,6 +27,7 @@ import type { ReportRecord } from "./report-types";
 import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
+import type { VolumeRecord } from "./volume-types";
 import type { TraverseRun } from "./traverse-types";
 import type {
   Dataset,
@@ -57,6 +58,7 @@ export const SYNC_ENTITIES = [
   "reviewRecords",
   "stakeoutRuns",
   "surfaces",
+  "volumes",
   "auditLog",
 ] as const;
 export type SyncEntity = (typeof SYNC_ENTITIES)[number];
@@ -78,6 +80,7 @@ export const SYNC_CLOUD_TABLES: Record<SyncEntity, string> = {
   reviewRecords: "review_records",
   stakeoutRuns: "stakeout_runs",
   surfaces: "surfaces",
+  volumes: "volumes",
   auditLog: "audit_log",
 };
 
@@ -108,6 +111,9 @@ export const SYNC_PUSH_ORDER: readonly SyncEntity[] = [
   "stakeoutRuns",
   // PS-16: after stakeoutRuns; audit rows still last.
   "surfaces",
+  // PS-17: after surfaces (a volume names two surfaces the
+  // 0010 trigger verifies); audit rows still last.
+  "volumes",
   "auditLog",
 ];
 
@@ -128,6 +134,7 @@ export type LocalSyncRecord =
   | ReviewRecord
   | StakeoutRun
   | SurfaceRecord
+  | VolumeRecord
   | AuditEntry;
 
 // ---------------------------------------------------------------------------
@@ -175,6 +182,7 @@ export const AUDIT_ACTIONS = [
   "review.reject",
   "stakeout.save",
   "surface.save",
+  "volume.save",
   "sync.push",
   "sync.pull",
   "sync.force-push",
