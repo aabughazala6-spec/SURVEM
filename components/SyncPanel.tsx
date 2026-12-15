@@ -244,6 +244,11 @@ export default function SyncPanel() {
               {t("sync.reportsTableMissing")}
             </p>
           )}
+          {preview.reviewRecordsTableMissing && (
+            <p className="mt-1 text-amber-300">
+              {t("sync.reviewRecordsTableMissing")}
+            </p>
+          )}
           {preview.firstSyncScanRecords > 0 && (
             <p className="mt-1 text-amber-300">
               {t("sync.firstSyncScan", { count: preview.firstSyncScanRecords })}

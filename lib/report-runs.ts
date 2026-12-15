@@ -273,6 +273,8 @@ async function generateReportImpl(
     datasetVersion: built.value.datasetVersion,
     crs: built.value.crs,
     archivedDataset: built.value.archivedDataset,
+    // PS-14 D-171: approval mark stored on the register record.
+    approval: built.value.model.header.approval,
     contentHash: built.value.contentHash,
     recordCount: built.value.model.recordCount,
     createdBy: actor,
@@ -290,6 +292,7 @@ async function generateReportImpl(
       dbInstance.qaRuns,
       dbInstance.qaIssues,
       dbInstance.reports,
+      dbInstance.reviewRecords,
       dbInstance.syncOutbox,
       dbInstance.auditLog,
     ],

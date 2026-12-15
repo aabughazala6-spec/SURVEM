@@ -250,6 +250,7 @@ export async function adoptProject(
       dbInstance.qaIssues,
       dbInstance.exports,
       dbInstance.reports,
+      dbInstance.reviewRecords,
       dbInstance.syncOutbox,
       dbInstance.auditLog,
       dbInstance.syncState,
@@ -309,7 +310,12 @@ export async function adoptProject(
         records: readonly { id: string }[],
       ) => {
         for (const record of records) {
-          const row = record as { createdBy?: string; resolvedBy?: string };
+          const row = record as {
+            createdBy?: string;
+            resolvedBy?: string;
+            approval?: { approvedBy?: string | null };
+            parameters?: { approval?: { approvedBy?: string | null } };
+          };
           let changed = false;
           const next = { ...record } as Record<string, unknown>;
           if (row.createdBy === LOCAL_USER_ID) {
@@ -318,6 +324,25 @@ export async function adoptProject(
           }
           if (row.resolvedBy === LOCAL_USER_ID) {
             next.resolvedBy = actorId;
+            changed = true;
+          }
+          // P-07 M7: approval marks name their approver; a
+          // local-user approval adopted by the account must
+          // rewrite approvedBy too (reports.approval and
+          // exports.parameters.approval), or the mark stops
+          // verifying against the rewritten review record.
+          if (row.approval?.approvedBy === LOCAL_USER_ID) {
+            next.approval = { ...row.approval, approvedBy: actorId };
+            changed = true;
+          }
+          if (row.parameters?.approval?.approvedBy === LOCAL_USER_ID) {
+            next.parameters = {
+              ...row.parameters,
+              approval: {
+                ...row.parameters.approval,
+                approvedBy: actorId,
+              },
+            };
             changed = true;
           }
           if (changed) {
@@ -351,6 +376,11 @@ export async function adoptProject(
       );
       await rewriteCreatedBy("exports", dbInstance.exports, fresh.scoped.exports);
       await rewriteCreatedBy("reports", dbInstance.reports, fresh.scoped.reports);
+      await rewriteCreatedBy(
+        "reviewRecords",
+        dbInstance.reviewRecords,
+        fresh.scoped.reviewRecords,
+      );
 
       // Outbox intents authored by local-user become the
       // account's (the records they name now carry its identity).

@@ -75,6 +75,19 @@ export default function ExportRecordsList({
               <p className="mt-1 text-neutral-400">
                 {exportRecordSummary(t, record)}
               </p>
+              {record.parameters.approval !== undefined && (
+                <p
+                  className={`mt-1 font-semibold ${
+                    record.parameters.approval.status === "approved"
+                      ? "text-emerald-300"
+                      : "text-red-400"
+                  }`}
+                >
+                  {record.parameters.approval.status === "approved"
+                    ? t("review.status.approved")
+                    : t("report.unapprovedMark")}
+                </p>
+              )}
             </li>
           ))}
         </ul>

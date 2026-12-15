@@ -13,6 +13,7 @@ import { arPanelsB } from "./ar-panels-b";
 import { arErrors } from "./ar-errors";
 import { arErrorsB } from "./ar-errors-b";
 import { arReports } from "./ar-reports";
+import { arReview } from "./ar-review";
 import type { Messages } from "./en";
 
 export const ar: Messages = {
@@ -22,4 +23,5 @@ export const ar: Messages = {
   ...arErrors,
   ...arErrorsB,
   ...arReports,
+  ...arReview,
 };

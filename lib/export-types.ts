@@ -24,6 +24,7 @@ import type { CrsId, CrsValidationStatus } from "./crs-types";
 import type { LevelingRun } from "./leveling-types";
 import type { TraverseRun } from "./traverse-types";
 import type { QaIssue, QaRun } from "./qa-types";
+import type { ApprovalMark } from "./review-types";
 
 // ---------------------------------------------------------------------------
 // Format / content-kind enums — §4.2/§4.3 (D-65/D-66), closed
@@ -101,6 +102,15 @@ export interface ExportParameters {
    * produce the file.
    */
   conversion?: ExportConversionContext;
+  /**
+   * Approval context recorded with the export (PS-14 D-171),
+   * filled by the application layer from the decision records
+   * at snapshot time — the conversion-context pattern: callers
+   * never set this, normalization strips any supplied value,
+   * and the stored record proves whether the file left
+   * approved or marked unapproved. Absent on pre-PS-14 records.
+   */
+  approval?: ApprovalMark;
 }
 
 /**
@@ -177,6 +187,15 @@ export interface ExportSnapshot {
   qaIssues: readonly QaIssue[];
   /** All leveling runs in the dataset (PS-12 D-148). */
   levelingRuns: readonly LevelingRun[];
+  /**
+   * Approval mark at snapshot time (PS-14 D-171). The
+   * application layer always sets it, so generated files carry
+   * the approval/unapproved header line. Absent only for
+   * direct pure-writer calls (declared legacy shape: no header
+   * line, PS-07 bytes) — never for a file that leaves through
+   * generateExport.
+   */
+  approval?: ApprovalMark;
 }
 
 /**

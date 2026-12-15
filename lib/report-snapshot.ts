@@ -15,6 +15,7 @@ import Dexie from "dexie";
 import type { SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
 import { orderQaIssues } from "./qa-issues";
+import { readApprovalMark } from "./review-records";
 import type { ReportParameters, ReportSnapshot } from "./report-types";
 import type { Dataset } from "./types";
 import type { ValidationResult } from "./validation";
@@ -37,6 +38,7 @@ export async function readReportSnapshot(
       dbInstance.levelingRuns,
       dbInstance.qaRuns,
       dbInstance.qaIssues,
+      dbInstance.reviewRecords,
     ],
     async () =>
       readReportSnapshotInTransaction(
@@ -87,6 +89,8 @@ export async function readReportSnapshotInTransaction(
     qaIssues: [],
     traverseRun: null,
     levelingRun: null,
+    // PS-14 D-171: approval mark from the same snapshot.
+    approval: await readApprovalMark(dbInstance, datasetId, dataset.version),
   };
   switch (parameters.reportType) {
     case "coordinate-table":

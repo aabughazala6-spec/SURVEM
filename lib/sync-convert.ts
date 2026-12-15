@@ -11,6 +11,11 @@
 
 import type { ExportRecord } from "./export-types";
 import type { ReportRecord } from "./report-types";
+import type { ReviewRecord } from "./review-types";
+import {
+  reviewRecordFromCloud,
+  reviewRecordToCloud,
+} from "./sync-convert-review";
 import {
   reportRecordFromCloud,
   reportRecordToCloud,
@@ -88,6 +93,10 @@ export {
   reportRecordToCloud,
 } from "./sync-convert-reports";
 export {
+  reviewRecordFromCloud,
+  reviewRecordToCloud,
+} from "./sync-convert-review";
+export {
   exportRecordFromCloud,
   exportRecordToCloud,
   importSessionFromCloud,
@@ -134,6 +143,8 @@ export function toCloudRecord(
       return exportRecordToCloud(record as ExportRecord);
     case "reports":
       return reportRecordToCloud(record as ReportRecord);
+    case "reviewRecords":
+      return reviewRecordToCloud(record as ReviewRecord);
     case "auditLog":
       return auditEntryToCloud(record as AuditEntry);
     default:
@@ -174,6 +185,8 @@ export function fromCloudRecord(
       return exportRecordFromCloud(row);
     case "reports":
       return reportRecordFromCloud(row);
+    case "reviewRecords":
+      return reviewRecordFromCloud(row);
     case "auditLog":
       return auditEntryFromCloud(row);
     default:

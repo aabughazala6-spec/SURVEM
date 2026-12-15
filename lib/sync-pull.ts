@@ -18,6 +18,10 @@
  */
 
 import type { SurvemDb } from "./db";
+import type { ExportRecord } from "./export-types";
+import type { ReportRecord } from "./report-types";
+import { UNAPPROVED_APPROVAL_MARK } from "./review-state";
+import type { ApprovalMark, ReviewRecord } from "./review-types";
 import { fromCloudRecord } from "./sync-convert";
 import type { CloudProjectSnapshot } from "./sync-fetch";
 import { projectFingerprint } from "./sync-fingerprint";
@@ -61,6 +65,44 @@ export interface PullOptions {
   actorId?: string;
   /** False for pull-over-local resolution (extras superseded). */
   createExtraIntents?: boolean;
+}
+
+
+/**
+ * P-07 M5: an approved mark is displayed as approved only when
+ * the review record it names actually exists in the pulled +
+ * local record set and matches the proof field-for-field
+ * (dataset, version, actor, time, QA verdict, self-approval).
+ * A fabricated or unverifiable proof is DOWNGRADED to the
+ * declared unapproved mark with a report note — never shown
+ * as approved, never silently kept. (When 0007 is pending the
+ * cloud cannot carry marks at all; a mark arriving anyway is
+ * unverifiable by construction and downgrades the same way.)
+ */
+function crossValidateMark(
+  mark: ApprovalMark | undefined,
+  datasetId: string,
+  reviewById: Map<string, ReviewRecord>,
+  report: SyncReport,
+  carrier: string,
+): ApprovalMark | undefined {
+  if (mark === undefined || mark.status !== "approved") return mark;
+  const record =
+    mark.recordId === null ? undefined : reviewById.get(mark.recordId);
+  const matches =
+    record !== undefined &&
+    record.transition === "approved" &&
+    record.datasetId === datasetId &&
+    record.datasetVersion === mark.datasetVersion &&
+    record.createdBy === mark.approvedBy &&
+    record.createdAt === mark.approvedAt &&
+    record.qaVerdict === mark.qaVerdict &&
+    record.selfApproval === mark.selfApproval;
+  if (matches) return mark;
+  report.notes.push(
+    `${carrier}: approval mark names review record ${mark.recordId ?? "(none)"} which does not verify against the decision records — downgraded to UNAPPROVED, never displayed as approved (P-07 M5)`,
+  );
+  return { ...UNAPPROVED_APPROVAL_MARK };
 }
 
 export async function applyPull(
@@ -279,6 +321,61 @@ export async function applyPull(
           }
         }
       }
+    }
+    // P-07 M5 cross-validation + M4 local-mark preservation.
+    const reviewById = new Map<string, ReviewRecord>();
+    for (const record of (records.reviewRecords ?? []) as ReviewRecord[]) {
+      reviewById.set(record.id, record);
+    }
+    for (const record of local.scoped.reviewRecords as ReviewRecord[]) {
+      if (record.datasetId === dataset.id && !reviewById.has(record.id)) {
+        reviewById.set(record.id, record);
+      }
+    }
+    if (records.reports !== undefined) {
+      records.reports = (records.reports as ReportRecord[]).map((record) => {
+        let approval = crossValidateMark(
+          record.approval, dataset.id, reviewById, report,
+          `reports record ${record.id}`,
+        );
+        if (approval === undefined) {
+          // Pre-0007 cloud row (no approval column): preserve a
+          // local mark for the same record instead of letting
+          // the pull erase it (P-07 M4).
+          const localRecord = (local.scoped.reports as ReportRecord[]).find(
+            (candidate) => candidate.id === record.id,
+          );
+          if (localRecord?.approval !== undefined) {
+            approval = crossValidateMark(
+              localRecord.approval, dataset.id, reviewById, report,
+              `reports record ${record.id} (preserved local mark)`,
+            );
+            report.notes.push(
+              `reports record ${record.id}: cloud row carries no approval mark (pre-0007); the local mark is preserved`,
+            );
+          }
+        }
+        return approval === record.approval
+          ? record
+          : { ...record, ...(approval !== undefined ? { approval } : {}) };
+      }) as LocalSyncRecord[];
+    }
+    if (records.exports !== undefined) {
+      records.exports = (records.exports as ExportRecord[]).map((record) => {
+        const approval = crossValidateMark(
+          record.parameters.approval, dataset.id, reviewById, report,
+          `exports record ${record.id}`,
+        );
+        return approval === record.parameters.approval
+          ? record
+          : {
+              ...record,
+              parameters: {
+                ...record.parameters,
+                ...(approval !== undefined ? { approval } : {}),
+              },
+            };
+      }) as LocalSyncRecord[];
     }
     await applyPulledDataset(dbInstance, dataset, records);
     report.pulled.datasets += 1;

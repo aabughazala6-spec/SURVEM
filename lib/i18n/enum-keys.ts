@@ -216,6 +216,7 @@ export const ENTITY_KEYS: Record<SyncEntity, MessageKey> = {
   qaIssues: "common.entity.qaIssues",
   exports: "common.entity.exports",
   reports: "common.entity.reports",
+  reviewRecords: "common.entity.reviewRecords",
   auditLog: "common.entity.auditLog",
 };
 

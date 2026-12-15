@@ -28,6 +28,7 @@ import {
   formatConvertedAxes,
   resolveExportConversion,
 } from "./export-convert";
+import { approvalHeaderLine } from "./review-state";
 import type { ExportConversionContext } from "./export-types";
 import {
   formatExportNumber,
@@ -208,6 +209,10 @@ export function serializeKmlExport(
     `recordCount: ${assessment.recordCount}` +
     (conversion.kind === "converted"
       ? `; ${conversionHeaderLine(conversion.context)}`
+      : "") +
+    // PS-14 D-171 approval/unapproved header segment.
+    (snapshot.approval !== undefined
+      ? `; ${approvalHeaderLine(snapshot.approval, snapshot.datasetVersion)}`
       : "");
   const lines: string[] = [
     `<?xml version="1.0" encoding="UTF-8"?>`,

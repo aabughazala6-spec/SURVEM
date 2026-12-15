@@ -49,6 +49,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "qaRuns",
   "exports",
   "reports",
+  "reviewRecords",
 ]);
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
@@ -89,6 +90,7 @@ export async function executePush(
     "qaIssues",
     "exports",
     "reports",
+    "reviewRecords",
   ] as const) {
     cloudByEntity.set(entity, cloudRowsById(ctx.cloud.scoped[entity]));
   }
@@ -205,6 +207,19 @@ export async function executePush(
     // PS-13 P-07 M1: migration 0006 not applied yet — hold
     // report intents by name (they stay pending, nothing is
     // cleared or rewritten) while every other entity syncs.
+    if (
+      batch.entity === "reviewRecords" &&
+      ctx.cloud.reviewRecordsTableMissing === true
+    ) {
+      for (const item of batch.items) {
+        hold(
+          "reviewRecords",
+          item,
+          "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review decision entries stay pending locally",
+        );
+      }
+      continue;
+    }
     if (batch.entity === "reports" && ctx.cloud.reportsTableMissing === true) {
       for (const item of batch.items) {
         hold(

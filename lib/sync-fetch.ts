@@ -59,6 +59,11 @@ export interface CloudProjectSnapshot {
    *  (migration 0006 pending, PS-13 P-07 M1): scoped.reports
    *  is empty-by-absence, not empty-by-content. */
   reportsTableMissing?: boolean;
+  /** True when the cloud `review_records` table does not exist
+   *  yet (migration 0007 pending, PS-14 deployment order — the
+   *  PS-13 M1 pattern): scoped.reviewRecords is
+   *  empty-by-absence, not empty-by-content. */
+  reviewRecordsTableMissing?: boolean;
 }
 
 /** PostgREST/Postgres "table does not exist" (0006 pending). */
@@ -94,6 +99,7 @@ function emptyScoped(): Record<DatasetScopedEntity, CloudRow[]> {
     qaIssues: [],
     exports: [],
     reports: [],
+    reviewRecords: [],
   };
 }
 
@@ -136,6 +142,7 @@ export async function fetchCloudProject(
   ];
   const scoped = emptyScoped();
   let reportsTableMissing = false;
+  let reviewRecordsTableMissing = false;
   if (datasetIds.length > 0) {
     for (const entity of DATASET_SCOPED_ENTITIES) {
       const result = await selectAll(client, SYNC_CLOUD_TABLES[entity], [
@@ -148,6 +155,17 @@ export async function fetchCloudProject(
         if (entity === "reports" && isMissingTableError(result.error)) {
           reportsTableMissing = true;
           scoped.reports = [];
+          continue;
+        }
+        // PS-14: same declared degradation for review_records
+        // while migration 0007 is pending (apply 0007 before
+        // this code goes live, spec §10.4).
+        if (
+          entity === "reviewRecords" &&
+          isMissingTableError(result.error)
+        ) {
+          reviewRecordsTableMissing = true;
+          scoped.reviewRecords = [];
           continue;
         }
         return result;
@@ -186,6 +204,9 @@ export async function fetchCloudProject(
       auditFetched: includeAudit && project !== null && auditError === undefined,
       ...(auditError !== undefined ? { auditError } : {}),
       ...(reportsTableMissing ? { reportsTableMissing: true } : {}),
+      ...(reviewRecordsTableMissing
+        ? { reviewRecordsTableMissing: true }
+        : {}),
     },
   };
 }

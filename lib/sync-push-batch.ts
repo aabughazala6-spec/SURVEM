@@ -61,6 +61,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "qaRuns",
   "exports",
   "reports",
+  "reviewRecords",
 ]);
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
@@ -207,6 +208,21 @@ export async function pushGenericBatch(
     }
     if (entity === "auditLog") {
       const entry = record as AuditEntry;
+      if (
+        ctx.cloud.reviewRecordsTableMissing === true &&
+        entry.action.startsWith("review.")
+      ) {
+        // P-07 M4: review audit rows are held WITH the review
+        // intents while 0007 is pending — an audit row naming a
+        // decision the cloud cannot hold yet must not land
+        // alone (and 0007's audit trigger would refuse it).
+        helpers.hold(
+          entity,
+          item,
+          "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review audit rows stay pending with the review decision entries",
+        );
+        continue;
+      }
       if (entry.localOnly === true || entry.actorId === LOCAL_USER_ID) {
         helpers.hold(
           entity,
@@ -220,6 +236,23 @@ export async function pushGenericBatch(
           entity,
           item,
           `audit row actor is ${entry.actorId}; cloud policy requires actor = the signed-in user, so only its author can push it`,
+        );
+        continue;
+      }
+      if (
+        entry.action.startsWith("review.") &&
+        entry.recordId !== undefined &&
+        helpers.cloudByEntity.get("reviewRecords")?.has(entry.recordId) !==
+          true &&
+        !ctx.confirmed.has(`reviewRecords:${entry.recordId}`)
+      ) {
+        // P-07 M6/B1: the decision record itself is held (its
+        // submission/QA has not landed); its audit row holds
+        // with it — 0007's audit trigger requires the record.
+        helpers.hold(
+          entity,
+          item,
+          `review audit row held: decision record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`,
         );
         continue;
       }
@@ -238,6 +271,26 @@ export async function pushGenericBatch(
       continue;
     }
 
+    if (
+      entity === "reports" &&
+      ctx.cloud.reviewRecordsTableMissing === true &&
+      "approval" in row
+    ) {
+      // P-07 M4: reports.approval arrives with migration 0007;
+      // emitting it pre-0007 fails the whole batch with an
+      // unknown-column error. Omit the column and sync the
+      // register row. Declared consequence: reports are
+      // immutable (no update policy), so this cloud row can
+      // never receive the mark later — other devices read its
+      // absence as pre-PS-14 (never as approved), while the
+      // local mark is preserved across pulls (sync-pull).
+      const { approval: _omitted, ...withoutApproval } = row;
+      void _omitted;
+      row = withoutApproval;
+      report.notes.push(
+        `reports record ${item.recordId}: approval mark not sent — cloud reports.approval column does not exist yet (migration 0007 pending); the register row syncs without it, the local mark is preserved, and other devices read the absence as pre-PS-14, never as approved`,
+      );
+    }
     if (entity === "memberships") {
       const cloudMember = ctx.cloud.memberships.find(
         (candidate) => String(candidate.user_id) === membership.userId,
@@ -276,6 +329,46 @@ export async function pushGenericBatch(
       continue;
     }
 
+    if (entity === "reviewRecords") {
+      // P-07 M6: a decision whose submission (or QA evidence)
+      // has not landed cloud-side yet is HELD BY NAME, never a
+      // whole-batch FK failure. The submitter/QA creator pushes
+      // first; this decision then lands on a later sync. An
+      // orphan (submission nowhere) holds the same way instead
+      // of blocking every other record in the batch.
+      const review = record as {
+        transition?: string;
+        submissionId?: string | null;
+        qaRunId?: string | null;
+      };
+      if (review.transition !== "submitted") {
+        const landed = (entityName: string, id: string | null | undefined) =>
+          id !== null && id !== undefined &&
+          (helpers.cloudByEntity.get(entityName as SyncEntity)?.has(id) ===
+            true ||
+            ctx.confirmed.has(`${entityName}:${id}`) ||
+            inserts.some((entry) => entry.item.recordId === id));
+        if (!landed("reviewRecords", review.submissionId)) {
+          helpers.hold(
+            entity,
+            item,
+            `review decision ${item.recordId} held: its submission ${review.submissionId ?? "(none)"} has not landed in the cloud yet — the submitter must sync first; the decision stays pending, nothing else is blocked`,
+          );
+          continue;
+        }
+        if (
+          review.transition === "approved" &&
+          !landed("qaRuns", review.qaRunId)
+        ) {
+          helpers.hold(
+            entity,
+            item,
+            `review approval ${item.recordId} held: its QA evidence run ${review.qaRunId ?? "(none)"} has not landed in the cloud yet — the QA creator must sync first; the approval stays pending, nothing else is blocked`,
+          );
+          continue;
+        }
+      }
+    }
     const existing = helpers.cloudByEntity.get(entity)?.get(item.recordId);
     if (existing !== undefined && cloudRowsEqual(row, existing)) {
       await clearIntents(ctx.dbInstance, item.outboxIds);
@@ -305,6 +398,7 @@ export async function pushGenericBatch(
       (entity === "qaRuns" ||
         entity === "exports" ||
         entity === "reports" ||
+        entity === "reviewRecords" ||
         entity === "auditLog")
     ) {
       helpers.hold(
@@ -362,11 +456,42 @@ export async function pushGenericBatch(
 
   if (inserts.length > 0) {
     if (helpers.cancelled()) return { stopped: true };
+    if (entity === "reviewRecords") {
+      // Submissions land before the decisions that name them
+      // (FK order inside the batch, P-07 M6).
+      inserts.sort((a, b) => {
+        const rank = (entry: { row: CloudRow }) =>
+          entry.row.transition === "submitted" ? 0 : 1;
+        return rank(a) - rank(b);
+      });
+    }
     const insertRows = inserts.map((entry) => entry.row);
-    const result =
+    let result =
       entity === "auditLog"
         ? await insertAuditRows(ctx.client, insertRows)
         : await ctx.client.upsertRows(table, insertRows);
+    if (
+      !result.ok &&
+      entity === "reports" &&
+      (result.error.code === "42703" || result.error.code === "PGRST204") &&
+      insertRows.some((row) => "approval" in row)
+    ) {
+      // P-07 M4 belt-and-braces: the approval column is missing
+      // even though review_records exists (partial 0007 apply).
+      // Retry once without the column, declared — never fail
+      // the whole register push on it.
+      report.notes.push(
+        "cloud reports.approval column does not exist yet (migration 0007 partially applied); report rows pushed without approval marks — local marks are preserved, other devices read the absence as pre-PS-14, never as approved",
+      );
+      result = await ctx.client.upsertRows(
+        table,
+        insertRows.map((row) => {
+          const { approval: _omitted, ...rest } = row;
+          void _omitted;
+          return rest;
+        }),
+      );
+    }
     if (!result.ok) {
       return helpers.failBatch(
         entity,

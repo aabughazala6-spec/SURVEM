@@ -28,6 +28,7 @@ import {
   type ReportSummaryEntry,
 } from "./report-types";
 import type { TraverseRun } from "./traverse-types";
+import type { ApprovalMark } from "./review-types";
 import type { SurveyPoint } from "./types";
 
 /** Metres, 3 dp (D-29); -0 normalized so "-0.000" never prints. */
@@ -97,6 +98,14 @@ interface SourceContext {
   computedAt: number;
 }
 
+/** Unapproved mark when the snapshot carries none (pure layer). */
+const UNAPPROVED_MARK: ApprovalMark = {
+  status: "unapproved", recordId: null, approvedBy: null,
+  approvedAt: null, datasetVersion: null, qaVerdict: null,
+  selfApproval: false, previousVersionApproval: false,
+  previousVersion: null,
+};
+
 function header(
   snapshot: ReportSnapshot,
   parameters: ReportParameters,
@@ -113,6 +122,7 @@ function header(
     organizationName: parameters.organizationName ?? null,
     sourceName: source?.name ?? null,
     sourceComputedAt: source?.computedAt ?? null,
+    approval: snapshot.approval ?? UNAPPROVED_MARK,
   };
 }
 
@@ -136,6 +146,25 @@ function baseModel(
   // archiving or dataset movement cannot break regeneration.
   const effectiveCrs = source !== null ? source.crs : snapshot.crs;
   if (effectiveCrs === null) warnings.push("undeclared-crs");
+  // PS-14 D-171/D-170: unapproved is a declared warning.
+  const approval = snapshot.approval ?? UNAPPROVED_MARK;
+  if (approval.status === "unapproved") {
+    warnings.push(
+      approval.previousVersionApproval
+        ? "approval-previous-version"
+        : "unapproved",
+    );
+  } else if (
+    source !== null &&
+    approval.datasetVersion !== source.datasetVersion
+  ) {
+    // Run-source tension, declared in the hashed model
+    // (P-07 minor): the approval covers the CURRENT dataset
+    // version at generation; a run report's content/header
+    // bind the source run's version. The approval never
+    // certifies the source version, and the report says so.
+    warnings.push("approval-source-version-differs");
+  }
   return {
     reportType: parameters.reportType,
     language: parameters.language,

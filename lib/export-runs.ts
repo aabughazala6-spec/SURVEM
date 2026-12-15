@@ -61,6 +61,8 @@ import {
 import { normalizeExportParameters } from "./export-shared";
 import { readExportSnapshot } from "./export-snapshot";
 import { resolveActingUserId } from "./permissions";
+import { readApprovalMark } from "./review-records";
+import type { ApprovalMark } from "./review-types";
 import { withStorageErrors } from "./storage-errors";
 import { writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
@@ -94,6 +96,8 @@ export interface ExportPreview {
   conversion: ExportConversionContext | null;
   /** True when target equals dataset CRS — declared no-conversion. */
   conversionIdentity: boolean;
+  /** Approval mark the file would carry (PS-14 D-171). */
+  approval: ApprovalMark;
   /** Deterministic file name (D-76). */
   fileName: string;
   assessment: ExportAssessment;
@@ -174,6 +178,7 @@ async function previewExportImpl(
       conversion:
         conversion.kind === "converted" ? conversion.context : null,
       conversionIdentity: conversion.kind === "identity",
+      approval: snapshot.approval as ApprovalMark,
       fileName,
       assessment,
     },
@@ -258,10 +263,14 @@ async function generateExportImpl(
     datasetId,
     format: parameters.format,
     kind: parameters.kind,
-    parameters:
-      conversion.kind === "converted"
-        ? { ...parameters, conversion: conversion.context }
-        : parameters,
+    parameters: {
+      ...parameters,
+      ...(conversion.kind === "converted"
+        ? { conversion: conversion.context }
+        : {}),
+      // PS-14 D-171: recorded approval context, app-filled.
+      approval: snapshot.approval as ApprovalMark,
+    },
     datasetVersion: dataset.version,
     crs: dataset.crs?.id ?? null,
     fileName,
@@ -282,11 +291,14 @@ async function generateExportImpl(
   // design (D-71). No version bump (D-73).
   const written = await dbInstance.transaction(
     "rw",
-    dbInstance.exports,
-    dbInstance.datasets,
-    dbInstance.memberships,
-    dbInstance.syncOutbox,
-    dbInstance.auditLog,
+    [
+      dbInstance.exports,
+      dbInstance.datasets,
+      dbInstance.memberships,
+      dbInstance.reviewRecords,
+      dbInstance.syncOutbox,
+      dbInstance.auditLog,
+    ],
     async (): Promise<ValidationResult<ExportRecord>> => {
       const membership = await requireMembershipInTransaction(
         dbInstance,
@@ -310,6 +322,20 @@ async function generateExportImpl(
             `dataset version changed from ${dataset.version} to ${current.version} since the export snapshot — preview again before generating`,
           ],
         };
+      }
+      // PS-14 D-171: the approval mark must still be the
+      // snapshot's — a decision landing between snapshot and
+      // issuance would make the header lie. Moved = re-preview.
+      const currentMark = await readApprovalMark(
+        dbInstance,
+        datasetId,
+        current.version,
+      );
+      if (
+        JSON.stringify(currentMark) !==
+        JSON.stringify(snapshot.approval)
+      ) {
+        return { ok: false, errors: [EXPORT_PREVIEW_STALE_MESSAGE] };
       }
       await dbInstance.exports.add(record);
       await writeSyncHook(dbInstance, {

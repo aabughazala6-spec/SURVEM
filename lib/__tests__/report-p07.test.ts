@@ -272,6 +272,7 @@ describe("B1 fingerprint upgrade", () => {
         qaIssues: [],
         exports: [],
         reports: [],
+        reviewRecords: [],
       },
       audit: [],
       outbox: [],

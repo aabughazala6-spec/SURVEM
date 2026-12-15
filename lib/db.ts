@@ -113,6 +113,7 @@ import type { ImportSession } from "./import-types";
 import type { LevelingRun } from "./leveling-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import type { ReportRecord } from "./report-types";
+import type { ReviewRecord } from "./review-types";
 import type {
   AuditEntry,
   ProjectSyncState,
@@ -140,6 +141,7 @@ export class SurvemDb extends Dexie {
   qaIssues!: Table<QaIssue, string>;
   exports!: Table<ExportRecord, string>;
   reports!: Table<ReportRecord, string>;
+  reviewRecords!: Table<ReviewRecord, string>;
   syncOutbox!: Table<SyncOutboxEntry, string>;
   auditLog!: Table<AuditEntry, string>;
   syncState!: Table<ProjectSyncState, string>;
@@ -369,6 +371,35 @@ export class SurvemDb extends Dexie {
         "id, runId, datasetId, [runId+severity], [datasetId+status]",
       exports: "id, datasetId, createdAt, [datasetId+createdAt]",
       reports: "id, datasetId, createdAt, [datasetId+createdAt]",
+      syncOutbox:
+        "id, projectId, datasetId, entity, createdAt, [projectId+createdAt], [projectId+entity]",
+      auditLog:
+        "id, projectId, datasetId, actorId, action, at, [projectId+at], [entity+recordId]",
+      syncState: "id, projectId, updatedAt",
+    });
+    // Schema v12 (PS-14 P-03, spec §4, D-174): additive only —
+    // the new `reviewRecords` table (decision records,
+    // ReportRecord pattern). Every v11 table and index stays
+    // exactly as declared. No upgrade function: a new empty
+    // table moves no data.
+    this.version(12).stores({
+      projects: "id, status, createdAt",
+      datasets: "id, projectId, status, [projectId+name], createdAt",
+      memberships:
+        "id, projectId, userId, [projectId+userId], [userId+projectId], createdAt",
+      points:
+        "id, datasetId, code, status, createdAt, [datasetId+code], [datasetId+status], [datasetId+createdAt], [datasetId+status+createdAt]",
+      observations:
+        "id, datasetId, pointId, targetCode, status, createdAt, [datasetId+pointId], [datasetId+targetCode], [datasetId+createdAt], [datasetId+status+createdAt]",
+      imports: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+      traverses: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+      levelingRuns: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+      qaRuns: "id, datasetId, createdAt, [datasetId+createdAt]",
+      qaIssues:
+        "id, runId, datasetId, [runId+severity], [datasetId+status]",
+      exports: "id, datasetId, createdAt, [datasetId+createdAt]",
+      reports: "id, datasetId, createdAt, [datasetId+createdAt]",
+      reviewRecords: "id, datasetId, createdAt, [datasetId+createdAt]",
       syncOutbox:
         "id, projectId, datasetId, entity, createdAt, [projectId+createdAt], [projectId+entity]",
       auditLog:

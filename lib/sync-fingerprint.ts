@@ -23,6 +23,7 @@ export interface DatasetEntityCounts {
   qaIssues: number;
   exports: number;
   reports: number;
+  reviewRecords: number;
 }
 
 export const EMPTY_DATASET_COUNTS: DatasetEntityCounts = {
@@ -35,6 +36,7 @@ export const EMPTY_DATASET_COUNTS: DatasetEntityCounts = {
   qaIssues: 0,
   exports: 0,
   reports: 0,
+  reviewRecords: 0,
 };
 
 function fnv(text: string, seed: number): string {
@@ -50,7 +52,15 @@ function hash64(text: string): string {
   return `${fnv(text, 0x811c9dc5)}${fnv(text, 0x01000193)}`;
 }
 
-const VOLATILE_KEYS = new Set(["updatedAt", "syncedAt", "localOnly"]);
+// `approval` (PS-14 P-07 M4/M5): the mark is derived proof,
+// cross-validated on pull and legitimately different between
+// the cloud row and the local copy (pre-0007 omission,
+// fabricated-proof downgrade). Hashing it would fabricate a
+// both-sides conflict on every sync after such a pull; the
+// decision records themselves are hashed in full.
+const VOLATILE_KEYS = new Set([
+  "updatedAt", "syncedAt", "localOnly", "approval",
+]);
 
 /** Sorted-key cache by record shape (50k same-shape records
  *  must not re-sort keys per record — AC-09 prepare bar). */
@@ -135,9 +145,13 @@ export function datasetFingerprint(
   counts: DatasetEntityCounts,
   contentHashes: readonly string[] = [],
 ): string {
-  const { reports, ...rest } = counts;
-  const effective: Record<string, number> =
-    reports > 0 ? { ...rest, reports } : { ...rest };
+  // PS-14 follows the reports rule from day one (B1):
+  // reviewRecords is omitted while zero, so a PS-13-era stored
+  // fingerprint stays comparable byte-for-byte.
+  const { reports, reviewRecords, ...rest } = counts;
+  const effective: Record<string, number> = { ...rest };
+  if (reports > 0) effective.reports = reports;
+  if (reviewRecords > 0) effective.reviewRecords = reviewRecords;
   return fingerprintOf(dataset, effective, [...contentHashes].sort());
 }
 
@@ -165,13 +179,21 @@ export function legacyDatasetFingerprints(
   // Sort once: filtering a sorted list stays sorted, and the
   // 50k prepare bar cannot pay a sort per formula era.
   const sorted = [...contentHashes].sort();
-  if (counts.reports === 0) {
-    const { reports: _reports, ...ps12Counts } = counts;
+  if (counts.reports === 0 && counts.reviewRecords === 0) {
+    const {
+      reports: _reports,
+      reviewRecords: _reviewRecords,
+      ...ps12Counts
+    } = counts;
     variants.push(
       fingerprintOf(
         dataset,
         ps12Counts,
-        sorted.filter((hash) => !hash.startsWith("reports:")),
+        sorted.filter(
+          (hash) =>
+            !hash.startsWith("reports:") &&
+            !hash.startsWith("reviewRecords:"),
+        ),
       ),
     );
     if (counts.levelingRuns === 0) {
@@ -183,6 +205,7 @@ export function legacyDatasetFingerprints(
           sorted.filter(
             (hash) =>
               !hash.startsWith("reports:") &&
+              !hash.startsWith("reviewRecords:") &&
               !hash.startsWith("levelingRuns:"),
           ),
         ),

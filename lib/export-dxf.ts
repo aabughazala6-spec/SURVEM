@@ -20,6 +20,7 @@ import {
   type ExportSnapshot,
 } from "./export-types";
 import { requireExportable } from "./export-assess";
+import { approvalHeaderLine } from "./review-state";
 import {
   dxfEscape,
   formatExportNumber,
@@ -77,6 +78,10 @@ function headerComments(
     `datasetVersion: ${snapshot.datasetVersion}`,
     `kind: ${parameters.kind}`,
     `recordCount: ${recordCount}`,
+    // PS-14 D-171 approval/unapproved header line.
+    ...(snapshot.approval !== undefined
+      ? [approvalHeaderLine(snapshot.approval, snapshot.datasetVersion)]
+      : []),
   ];
   return lines.map((line) => [999, commentText(line)] as const);
 }

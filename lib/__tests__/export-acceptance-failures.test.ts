@@ -282,8 +282,11 @@ describe("export acceptance — empty dataset per format (D-75)", () => {
       );
       expect(generatedText(generated)).toContain(testCase.marker);
       if (testCase.format === "xyz") {
-        expect(generatedText(generated)).toBe("");
-        expect(generated.bytes.byteLength).toBe(0);
+        // PS-14 D-171: even an empty XYZ carries the UNAPPROVED
+        // header line (declared byte change); no data rows.
+        expect(generatedText(generated)).toBe(
+          `# SURVEM UNAPPROVED (PS-14 D-171): dataset version ${versionBefore} has no current approval\r\n`,
+        );
       }
       if (testCase.format === "dxf") {
         expect(generatedText(generated)).not.toContain("0\r\nPOINT\r\n");

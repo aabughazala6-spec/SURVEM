@@ -27,6 +27,7 @@ import {
   type ExportSelection,
 } from "./export-shared";
 import { requireExportable } from "./export-assess";
+import { approvalHeaderLine } from "./review-state";
 import {
   LEVELING_COLUMNS,
   levelingRows,
@@ -378,6 +379,12 @@ export function serializeTabularExport(
   }
   const { assessment, selection } = requireExportable(snapshot, parameters);
   const conversion = resolveExportConversion(snapshot, parameters);
+  // PS-14 D-171: approval/unapproved header segment, present
+  // whenever the application layer supplied the mark.
+  const approvalSegment =
+    snapshot.approval !== undefined
+      ? approvalHeaderLine(snapshot.approval, snapshot.datasetVersion)
+      : null;
   let content: string;
   if (parameters.format === "xyz") {
     // Points only, no BOM (§5.2); elevation presence and
@@ -391,9 +398,13 @@ export function serializeTabularExport(
     // lines, so the file still re-imports.
     if (selection.kind === "leveling-runs") {
       // PS-12 D-148: code + adjusted elevation per station.
-      content = levelingXyzRows(selection.runs)
-        .map((row) => `${row}${CRLF}`)
-        .join("");
+      content =
+        (approvalSegment !== null
+          ? `# SURVEM ${approvalSegment}${CRLF}`
+          : "") +
+        levelingXyzRows(selection.runs)
+          .map((row) => `${row}${CRLF}`)
+          .join("");
       return {
         content,
         warnings: assessment.warnings,
@@ -424,10 +435,19 @@ export function serializeTabularExport(
         return `${point.code} ${first} ${second} ${formatExportNumber(point.elevation ?? 0)}${CRLF}`;
       })
       .join("");
+    const leadingParts: string[] = [];
+    if (conversion.kind === "converted") {
+      leadingParts.push(conversionHeaderLine(conversion.context));
+    }
+    if (approvalSegment !== null) leadingParts.push(approvalSegment);
+    if (conversion.kind === "converted") {
+      leadingParts.push(
+        `row format: code ${conversion.context.targetCrs === "EPSG:4326" ? "longitude latitude" : "easting northing"} elevation(metres)`,
+      );
+    }
     content =
-      conversion.kind === "converted"
-        ? `# SURVEM ${conversionHeaderLine(conversion.context)}; ` +
-          `row format: code ${conversion.context.targetCrs === "EPSG:4326" ? "longitude latitude" : "easting northing"} elevation(metres)${CRLF}${rows}`
+      leadingParts.length > 0
+        ? `# SURVEM ${leadingParts.join("; ")}${CRLF}${rows}`
         : rows;
   } else {
     const delimiter = parameters.format === "csv" ? "," : "\t";
@@ -439,9 +459,12 @@ export function serializeTabularExport(
     // comment line (§4.3); the import parser skips leading
     // `#` lines, so a converted CSV re-imports cleanly.
     const headerComment =
-      conversion.kind === "converted"
+      (conversion.kind === "converted"
         ? `# SURVEM ${conversionHeaderLine(conversion.context)}${CRLF}`
-        : "";
+        : "") +
+      (approvalSegment !== null
+        ? `# SURVEM ${approvalSegment}${CRLF}`
+        : "");
     content = `${BOM}${headerComment}${lines.join(CRLF)}${CRLF}`;
   }
   return {

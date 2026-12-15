@@ -15,6 +15,8 @@
  * migration carries matching CHECKs (0006) so the cloud refuses
  * the same shapes at write time.
  */
+import { validateApprovalMark } from "./review-state";
+import type { ApprovalMark } from "./review-types";
 import {
   normalizeReportParameters,
   reportParametersEqual,
@@ -175,6 +177,27 @@ function validatedHash(
   return hash;
 }
 
+/**
+ * PS-14 D-171 approval mark validation (P-07 M5): absent only
+ * on pre-PS-14 records; when present, full shape + consistency
+ * with the register record's own dataset version via the
+ * shared validator — a fabricated approved proof (version
+ * mismatch, proof remnants on unapproved, insane time) is
+ * refused by name here, and pull additionally cross-validates
+ * the named review record before display.
+ */
+function validatedApproval(
+  direction: "local" | "cloud",
+  id: string,
+  value: unknown,
+  recordDatasetVersion: number,
+): ApprovalMark | undefined {
+  if (value === undefined || value === null) return undefined;
+  const result = validateApprovalMark(value, recordDatasetVersion);
+  if (!result.ok) return fail(direction, id, result.problem);
+  return result.mark;
+}
+
 export function reportRecordToCloud(record: ReportRecord): CloudRow {
   const id = reqString("local", "reports", undefined, "id", record.id);
   const reportType = reqEnum(
@@ -213,6 +236,11 @@ export function reportRecordToCloud(record: ReportRecord): CloudRow {
     archived_dataset: reqBoolean(
       "local", "reports", id, "archivedDataset", record.archivedDataset,
     ),
+    approval:
+      validatedApproval(
+        "local", id, record.approval,
+        reqInteger("local", id, "datasetVersion", record.datasetVersion, 1),
+      ) ?? null,
     content_hash: validatedHash("local", id, record.contentHash),
     record_count: reqInteger("local", id, "recordCount", record.recordCount, 0),
     created_by: reqString("local", "reports", id, "createdBy", record.createdBy),
@@ -240,6 +268,11 @@ export function reportRecordFromCloud(value: unknown): ReportRecord {
       "a coordinate table has no source run and a run report always names one",
     );
   }
+  // Absent/null only from a pre-PS-14 row (0007 adds the column).
+  const approval = validatedApproval(
+    "cloud", id, row.approval,
+    reqInteger("cloud", id, "dataset_version", row.dataset_version, 1),
+  );
   return {
     id,
     datasetId: reqString("cloud", "reports", id, "dataset_id", row.dataset_id),
@@ -262,6 +295,7 @@ export function reportRecordFromCloud(value: unknown): ReportRecord {
       row.archived_dataset === undefined
         ? false
         : reqBoolean("cloud", "reports", id, "archived_dataset", row.archived_dataset),
+    ...(approval !== undefined ? { approval } : {}),
     contentHash: validatedHash("cloud", id, row.content_hash),
     recordCount: reqInteger("cloud", id, "record_count", row.record_count, 0),
     createdBy: reqString("cloud", "reports", id, "created_by", row.created_by),

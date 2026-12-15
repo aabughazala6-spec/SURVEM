@@ -277,6 +277,7 @@ export const enCore = {
   "common.entity.qaIssues": "qaIssues",
   "common.entity.exports": "exports",
   "common.entity.reports": "reports",
+  "common.entity.reviewRecords": "review records",
   "common.entity.auditLog": "auditLog",
   "common.validationStatus.reference-validated": "reference-validated",
   "common.validationStatus.ground-truth-validated": "ground-truth-validated",

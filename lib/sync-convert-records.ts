@@ -12,11 +12,19 @@
  * synced (D-22), only the session proof record.
  */
 
+import { CRS_IDS, CRS_VALIDATION_STATUSES } from "./crs-types";
+import {
+  normalizeExportParameters,
+  parameterProblems,
+} from "./export-shared";
 import {
   EXPORT_FORMATS,
   EXPORT_KINDS,
+  type ExportParameters,
   type ExportRecord,
 } from "./export-types";
+import { validateApprovalMark } from "./review-state";
+import { SyncError } from "./sync-types";
 import {
   IMPORT_FORMATS,
   IMPORT_STATUSES,
@@ -272,15 +280,115 @@ export function qaIssueFromCloud(value: unknown): QaIssue {
 
 // --- exports -------------------------------------------------------------------------
 
+const EXPORT_PARAMETER_KEYS = new Set([
+  "format", "kind", "includeArchived", "runId", "includeLabels",
+  "labelHeightM", "targetCrs", "conversion", "approval",
+]);
+
+/**
+ * Export parameters validation (P-07 M5): parameters used to
+ * pass through with zero validation, so a fabricated approval
+ * proof (or any garbage) rode the register unchallenged. Now:
+ * known keys only, typed fields, format/kind agreeing with the
+ * row, normalization a no-op (the record claims exactly the
+ * choices that produce a file), no parameter problems, the
+ * approval mark shape+consistency-checked against the record
+ * version, and the conversion context shape-checked. Pull
+ * additionally cross-validates the approval record itself.
+ */
+function validatedExportParameters(
+  direction: "local" | "cloud",
+  id: string,
+  value: unknown,
+  expected: { format: string; kind: string; datasetVersion: number },
+): ExportParameters {
+  const fail = (problem: string): never => {
+    throw new SyncError(
+      direction === "local" ? "invalid-local-record" : "invalid-cloud-record",
+      `exports record ${id} cannot sync: ${problem}`,
+      { entity: "exports", recordId: id },
+    );
+  };
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    fail("parameters must be an object");
+  }
+  const raw = value as Record<string, unknown>;
+  for (const key of Object.keys(raw)) {
+    if (!EXPORT_PARAMETER_KEYS.has(key)) {
+      fail(`parameters carries unknown key "${key}"`);
+    }
+  }
+  if (raw.format !== expected.format || raw.kind !== expected.kind) {
+    fail("parameters.format/kind disagree with the record format/kind");
+  }
+  if (typeof raw.includeArchived !== "boolean" ||
+      typeof raw.includeLabels !== "boolean") {
+    fail("parameters.includeArchived/includeLabels must be booleans");
+  }
+  if (typeof raw.labelHeightM !== "number" ||
+      !Number.isFinite(raw.labelHeightM)) {
+    fail("parameters.labelHeightM must be a finite number");
+  }
+  if (raw.runId !== undefined &&
+      (typeof raw.runId !== "string" || raw.runId.length === 0)) {
+    fail("parameters.runId must be a non-empty string");
+  }
+  if (raw.targetCrs !== undefined &&
+      !(CRS_IDS as readonly string[]).includes(raw.targetCrs as string)) {
+    fail("parameters.targetCrs is not a catalog CRS id");
+  }
+  const parameters = cloneJson<ExportParameters>(
+    direction, "exports", id, "parameters", raw as unknown as ExportParameters,
+  );
+  const normalized = normalizeExportParameters(parameters);
+  const { conversion, approval, ...rest } = parameters;
+  if (JSON.stringify(normalized) !== JSON.stringify(rest)) {
+    fail("parameters are not in normalized form (they do not match the choices that produce a file)");
+  }
+  const problems = parameterProblems(parameters);
+  if (problems.length > 0) {
+    fail(`parameters invalid: ${problems[0]?.message ?? "unknown"}`);
+  }
+  if (approval !== undefined) {
+    const checked = validateApprovalMark(approval, expected.datasetVersion);
+    if (!checked.ok) fail(checked.problem);
+    else parameters.approval = checked.mark;
+  }
+  if (conversion !== undefined) {
+    const c = conversion as unknown as Record<string, unknown>;
+    if (typeof c !== "object" || c === null ||
+        !(CRS_IDS as readonly string[]).includes(c.sourceCrs as string) ||
+        !(CRS_IDS as readonly string[]).includes(c.targetCrs as string) ||
+        typeof c.parameterSetVersion !== "string" ||
+        !(CRS_VALIDATION_STATUSES as readonly string[]).includes(
+          c.validationStatus as string,
+        ) ||
+        c.failedCount !== 0) {
+      fail("parameters.conversion is malformed");
+    }
+    if (parameters.targetCrs === undefined ||
+        c.targetCrs !== parameters.targetCrs) {
+      fail("parameters.conversion.targetCrs disagrees with parameters.targetCrs");
+    }
+  }
+  return parameters;
+}
+
+
 export function exportRecordToCloud(record: ExportRecord): CloudRow {
   const id = reqString("local", "exports", undefined, "id", record.id);
+  const format = reqEnum("local", "exports", id, "format", record.format, EXPORT_FORMATS);
+  const kind = reqEnum("local", "exports", id, "kind", record.kind, EXPORT_KINDS);
+  const datasetVersion = reqFiniteNumber("local", "exports", id, "datasetVersion", record.datasetVersion);
   return {
     id,
     dataset_id: reqString("local", "exports", id, "datasetId", record.datasetId),
-    format: reqEnum("local", "exports", id, "format", record.format, EXPORT_FORMATS),
-    kind: reqEnum("local", "exports", id, "kind", record.kind, EXPORT_KINDS),
-    parameters: cloneJson("local", "exports", id, "parameters", record.parameters),
-    dataset_version: reqFiniteNumber("local", "exports", id, "datasetVersion", record.datasetVersion),
+    format,
+    kind,
+    parameters: validatedExportParameters("local", id, record.parameters, {
+      format, kind, datasetVersion,
+    }),
+    dataset_version: datasetVersion,
     crs: record.crs,
     file_name: reqString("local", "exports", id, "fileName", record.fileName),
     file_hash: reqString("local", "exports", id, "fileHash", record.fileHash),
@@ -294,13 +402,18 @@ export function exportRecordToCloud(record: ExportRecord): CloudRow {
 export function exportRecordFromCloud(value: unknown): ExportRecord {
   const row = asCloudRow("exports", value);
   const id = reqString("cloud", "exports", undefined, "id", row.id);
+  const format = reqEnum("cloud", "exports", id, "format", row.format, EXPORT_FORMATS);
+  const kind = reqEnum("cloud", "exports", id, "kind", row.kind, EXPORT_KINDS);
+  const datasetVersion = reqFiniteNumber("cloud", "exports", id, "dataset_version", row.dataset_version);
   return {
     id,
     datasetId: reqString("cloud", "exports", id, "dataset_id", row.dataset_id),
-    format: reqEnum("cloud", "exports", id, "format", row.format, EXPORT_FORMATS),
-    kind: reqEnum("cloud", "exports", id, "kind", row.kind, EXPORT_KINDS),
-    parameters: cloneJson<ExportRecord["parameters"]>("cloud", "exports", id, "parameters", row.parameters as ExportRecord["parameters"]),
-    datasetVersion: reqFiniteNumber("cloud", "exports", id, "dataset_version", row.dataset_version),
+    format,
+    kind,
+    parameters: validatedExportParameters("cloud", id, row.parameters, {
+      format, kind, datasetVersion,
+    }),
+    datasetVersion,
     crs: row.crs === null || row.crs === undefined
       ? null
       : reqString("cloud", "exports", id, "crs", row.crs),

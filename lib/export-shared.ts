@@ -199,7 +199,9 @@ export function normalizeExportParameters(
   // the application layer from the file actually produced; a
   // caller-supplied value never survives normalization, so a
   // record cannot claim parameters that did not produce it.
-  const { conversion: _supplied, ...rest } = parameters;
+  // Same for the approval mark (PS-14 D-171): computed by the
+  // application layer from the decision records, never caller-set.
+  const { conversion: _supplied, approval: _approval, ...rest } = parameters;
   return {
     ...rest,
     includeArchived: archivedApplies ? parameters.includeArchived : false,

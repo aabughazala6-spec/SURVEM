@@ -106,7 +106,7 @@ function exampleIssue(overrides: Partial<QaIssue> = {}): QaIssue {
 describe("Dexie schema v7 (qaRuns + qaIssues tables)", () => {
   it("declares the current schema version with qaRuns and qaIssues tables", async () => {
     await testDb.open();
-    expect(testDb.verno).toBe(11); // PS-13 v11
+    expect(testDb.verno).toBe(12); // PS-14 v12
     expect(testDb.qaRuns).toBeDefined();
     expect(testDb.qaIssues).toBeDefined();
     await testDb.qaRuns.add(exampleRun());
@@ -164,7 +164,7 @@ describe("Dexie schema v7 (qaRuns + qaIssues tables)", () => {
     const upgraded = new SurvemDb(dbName);
     await upgraded.open();
     try {
-      expect(upgraded.verno).toBe(11); // PS-13 v11
+      expect(upgraded.verno).toBe(12); // PS-14 v12
       const dataset = await upgraded.datasets.get(
         "00000000-0000-4000-8000-000000000021",
       );

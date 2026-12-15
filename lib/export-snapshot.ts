@@ -10,6 +10,7 @@ import type { SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
 import type { ExportParameters, ExportSnapshot } from "./export-types";
 import { orderQaIssues } from "./qa-issues";
+import { readApprovalMark } from "./review-records";
 import type { Dataset, Observation, SurveyPoint } from "./types";
 import type { ValidationResult } from "./validation";
 
@@ -53,6 +54,7 @@ export async function readExportSnapshot(
       dbInstance.qaRuns,
       dbInstance.qaIssues,
       dbInstance.levelingRuns,
+      dbInstance.reviewRecords,
     ],
     async (): Promise<
       ValidationResult<{ dataset: Dataset; snapshot: ExportSnapshot }>
@@ -87,6 +89,12 @@ export async function readExportSnapshot(
               .toArray();
 
       const snapshot: ExportSnapshot = {
+        // PS-14 D-171: approval mark from the same snapshot.
+        approval: await readApprovalMark(
+          dbInstance,
+          datasetId,
+          dataset.version,
+        ),
         datasetName: dataset.name,
         datasetVersion: dataset.version,
         crs: dataset.crs ?? null,

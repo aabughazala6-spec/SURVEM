@@ -102,7 +102,12 @@ describe("CRS review fixes (PS-09 P-08)", () => {
     );
     expect(plain.ok).toBe(true);
     if (!plain.ok) return;
-    expect(generatedText(plain.value).startsWith("#")).toBe(false);
+    // PS-14 D-171 declared byte change: unconverted XYZ now carries
+    // the UNAPPROVED header line (no conversion context).
+    expect(generatedText(plain.value).startsWith(
+      "# SURVEM UNAPPROVED (PS-14 D-171):",
+    )).toBe(true);
+    expect(generatedText(plain.value)).not.toContain("converted export");
     expect(plain.value.record.fileName).not.toContain("-to-epsg");
     expect(plain.value.record.fileName).not.toBe(converted.value.record.fileName);
     // Two targets never collide either.
@@ -218,7 +223,9 @@ describe("CRS review fixes (PS-09 P-08)", () => {
     expect(text).toContain(
       "sigmaE/sigmaN/sigmaH as recorded in source CRS (EPSG:32636), metres, not transformed",
     );
-    const headerLine = text.split("\r\n")[1]?.replace(/^\uFEFF/, "") ?? "";
+    // PS-14 D-171: line 0 = UNAPPROVED mark, line 1 = conversion
+    // context, line 2 = column header.
+    const headerLine = text.split("\r\n")[2]?.replace(/^\uFEFF/, "") ?? "";
     expect(headerLine).toContain("code,longitude,latitude,elevation");
     expect(headerLine).toContain("sigmaE_source_metres");
     expect(headerLine).not.toContain("easting");

@@ -67,6 +67,10 @@ export type PermissionOperation =
   | "viewExport"
   | "generateReport"
   | "viewReport"
+  | "submitReview"
+  | "reviewDataset"
+  | "approveDataset"
+  | "viewReview"
   | "viewMap"
   | "viewConverted"
   | "syncProject"
@@ -168,6 +172,18 @@ export const PERMISSION_MATRIX: Record<
   // information every assigned member may see (viewExport pattern).
   generateReport: ["admin", "engineer"],
   viewReport: ["admin", "engineer", "field"],
+  // PS-14 extension (decided 2026-12-15, D-166): no new roles —
+  // separation of duties on the existing matrix. Submitting,
+  // rejecting (reviewDataset) and approving (approveDataset)
+  // are writes, admin/engineer only; Field reads the state and
+  // history (viewReview, the viewReport pattern). The
+  // submitter-cannot-approve rule (D-167) is a workflow guard
+  // in lib/review-state.ts, not a matrix row: it depends on who
+  // submitted, which the matrix cannot see.
+  submitReview: ["admin", "engineer"],
+  reviewDataset: ["admin", "engineer"],
+  approveDataset: ["admin", "engineer"],
+  viewReview: ["admin", "engineer", "field"],
   // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map is
   // a read surface over data every member already sees in the
   // table, and nothing leaves the system from it (no file, no

@@ -44,6 +44,7 @@ import PointsTable from "../../../../../components/PointsTable";
 import LevelingPanel from "../../../../../components/LevelingPanel";
 import QaPanel from "../../../../../components/QaPanel";
 import ReportPanel from "../../../../../components/ReportPanel";
+import ReviewPanel from "../../../../../components/ReviewPanel";
 import TraversePanel from "../../../../../components/TraversePanel";
 import {
   selectActiveDataset,
@@ -303,6 +304,13 @@ export default function DatasetWorkspacePage({
         {/* No freeze prop: an archived dataset still reports and
             records, marked (PS-13 D-161). */}
         <ReportPanel />
+      </div>
+
+      <div className="report-no-print mt-6">
+        {/* No freeze prop: an archived dataset shows its review
+            history marked and refuses new transitions (PS-14
+            D-176). */}
+        <ReviewPanel />
       </div>
 
 

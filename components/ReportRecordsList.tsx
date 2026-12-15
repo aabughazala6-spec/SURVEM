@@ -94,6 +94,33 @@ export default function ReportRecordsList({
                   </>
                 )}
               </p>
+              {record.approval !== undefined && (
+                <p
+                  className={`mt-1 font-semibold ${
+                    record.approval.status === "approved"
+                      ? "text-emerald-300"
+                      : "text-red-400"
+                  }`}
+                >
+                  {record.approval.status === "approved"
+                    ? t("report.approval.approved", {
+                        by: record.approval.approvedBy ?? "",
+                        when:
+                          record.approval.approvedAt === null
+                            ? ""
+                            : formatDateTime(
+                                locale,
+                                record.approval.approvedAt,
+                              ),
+                        version: record.approval.datasetVersion ?? "",
+                        verdict:
+                          record.approval.qaVerdict === null
+                            ? ""
+                            : t(`qa.verdict.${record.approval.qaVerdict}`),
+                      })
+                    : t("report.unapprovedMark")}
+                </p>
+              )}
               {record.archivedDataset === true && (
                 <p className="mt-1 font-semibold text-red-400">
                   {t("report.recordArchived")}

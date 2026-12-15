@@ -32,12 +32,14 @@ import { arErrorsB } from "../ar-errors-b";
 import { arPanelsA } from "../ar-panels-a";
 import { arPanelsB } from "../ar-panels-b";
 import { arReports } from "../ar-reports";
+import { arReview } from "../ar-review";
 import { enCore } from "../en-core";
 import { enErrors } from "../en-errors";
 import { enErrorsB } from "../en-errors-b";
 import { enPanelsA } from "../en-panels-a";
 import { enPanelsB } from "../en-panels-b";
 import { enReports } from "../en-reports";
+import { enReview } from "../en-review";
 import { en, type MessageKey } from "../en";
 
 const ROOT = join(__dirname, "..", "..", "..");
@@ -142,8 +144,8 @@ describe("dictionary parity (FR-04)", () => {
 
   it("no key is defined in two dictionary parts (no shadowing)", () => {
     for (const parts of [
-      [enCore, enPanelsA, enPanelsB, enErrors, enErrorsB, enReports],
-      [arCore, arPanelsA, arPanelsB, arErrors, arErrorsB, arReports],
+      [enCore, enPanelsA, enPanelsB, enErrors, enErrorsB, enReports, enReview],
+      [arCore, arPanelsA, arPanelsB, arErrors, arErrorsB, arReports, arReview],
     ]) {
       const seen = new Set<string>();
       for (const part of parts) {

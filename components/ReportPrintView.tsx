@@ -106,6 +106,35 @@ export default function ReportPrintView({
       value: datasetStatusLabel(t, generated.currentDatasetStatus),
     },
     {
+      // PS-14 D-171/D-173 approval proof or declared mark.
+      label: t("report.print.approval"),
+      value:
+        header.approval.status === "approved"
+          ? t("report.approval.approved", {
+              by: header.approval.approvedBy ?? "",
+              when:
+                header.approval.approvedAt === null
+                  ? ""
+                  : formatDateTime(
+                      model.language,
+                      header.approval.approvedAt,
+                    ),
+              version: header.approval.datasetVersion ?? "",
+              verdict:
+                header.approval.qaVerdict === null
+                  ? ""
+                  : t(`qa.verdict.${header.approval.qaVerdict}`),
+            }) +
+            (header.approval.selfApproval
+              ? ` • ${t("report.approval.selfApproval")}`
+              : "")
+          : header.approval.previousVersionApproval
+            ? t("report.approval.previousVersion", {
+                version: header.approval.previousVersion ?? "",
+              })
+            : t("report.approval.unapproved"),
+    },
+    {
       label: t("report.print.generatedAt"),
       value: formatDateTime(model.language, record.createdAt),
     },
@@ -138,6 +167,11 @@ export default function ReportPrintView({
       {record.archivedDataset === true && (
         <p className="mt-1 text-center font-bold text-red-700">
           {t("report.archivedMark")}
+        </p>
+      )}
+      {header.approval.status === "unapproved" && (
+        <p className="mt-1 text-center font-bold text-red-700">
+          {t("report.unapprovedMark")}
         </p>
       )}
 
@@ -250,6 +284,37 @@ export default function ReportPrintView({
         );
       })}
 
+      {header.approval.status === "approved" ? (
+        // PS-14 D-173: the recorded system approval replaces
+        // the paper signature block when present.
+        <div className="report-signature mt-10 text-sm">
+          <p className="font-semibold">
+            {t("report.approvalBlock.title")}
+          </p>
+          <p className="mt-2">
+            <Bidi>
+              {t("report.approval.approved", {
+                by: header.approval.approvedBy ?? "",
+                when:
+                  header.approval.approvedAt === null
+                    ? ""
+                    : formatDateTime(
+                        model.language,
+                        header.approval.approvedAt,
+                      ),
+                version: header.approval.datasetVersion ?? "",
+                verdict:
+                  header.approval.qaVerdict === null
+                    ? ""
+                    : t(`qa.verdict.${header.approval.qaVerdict}`),
+              })}
+              {header.approval.selfApproval
+                ? ` • ${t("report.approval.selfApproval")}`
+                : ""}
+            </Bidi>
+          </p>
+        </div>
+      ) : (
       <div className="report-signature mt-10 grid grid-cols-3 gap-6 text-sm">
         {(
           [
@@ -272,6 +337,7 @@ export default function ReportPrintView({
           </div>
         ))}
       </div>
+      )}
     </article>
   );
 }

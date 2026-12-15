@@ -18,6 +18,7 @@
 import type { SurvemDb } from "./db";
 import type { ExportRecord } from "./export-types";
 import type { ReportRecord } from "./report-types";
+import type { ReviewRecord } from "./review-types";
 import type { ImportSession } from "./import-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import { fromCloudRecord } from "./sync-convert";
@@ -56,6 +57,7 @@ export const DATASET_SCOPED_ENTITIES = [
   "qaIssues",
   "exports",
   "reports",
+  "reviewRecords",
 ] as const;
 export type DatasetScopedEntity = (typeof DATASET_SCOPED_ENTITIES)[number];
 
@@ -81,6 +83,7 @@ function emptyScoped(): Record<DatasetScopedEntity, LocalSyncRecord[]> {
     qaIssues: [],
     exports: [],
     reports: [],
+    reviewRecords: [],
   };
 }
 
@@ -124,7 +127,7 @@ export async function loadLocalProject(
       );
       return parts.flat();
     };
-    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports] =
+    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports, reviewRecords] =
       await Promise.all([
         byDataset<SurveyPoint>(dbInstance.points),
         byDataset<Observation>(dbInstance.observations),
@@ -135,6 +138,7 @@ export async function loadLocalProject(
         byDataset<QaIssue>(dbInstance.qaIssues),
         byDataset<ExportRecord>(dbInstance.exports),
         byDataset<ReportRecord>(dbInstance.reports),
+        byDataset<ReviewRecord>(dbInstance.reviewRecords),
       ]);
     scoped.points = points;
     scoped.observations = observations;
@@ -145,6 +149,7 @@ export async function loadLocalProject(
     scoped.qaIssues = qaIssues;
     scoped.exports = exports;
     scoped.reports = reports;
+    scoped.reviewRecords = reviewRecords;
   }
   return { project, datasets, memberships, scoped, audit, outbox, state };
 }
@@ -259,6 +264,7 @@ export async function applyPulledDataset(
       dbInstance.qaIssues,
       dbInstance.exports,
       dbInstance.reports,
+      dbInstance.reviewRecords,
     ],
     async () => {
       await dbInstance.datasets.put(dataset);
@@ -279,6 +285,7 @@ export async function applyPulledDataset(
       await put(dbInstance.qaIssues, records.qaIssues);
       await put(dbInstance.exports, records.exports);
       await put(dbInstance.reports, records.reports);
+      await put(dbInstance.reviewRecords, records.reviewRecords);
     },
   );
 }
@@ -455,6 +462,7 @@ function canonicalRow(row: Record<string, unknown>): string {
 export type {
   ExportRecord,
   ReportRecord,
+  ReviewRecord,
   ImportSession,
   Observation,
   QaIssue,

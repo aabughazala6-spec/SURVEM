@@ -287,9 +287,13 @@ describe("export acceptance — PS-03 round-trip (AC-06)", () => {
     const generated = must(
       await generateExport(project.id, source.id, params(), db, ADMIN_ID),
     );
+    // PS-14 D-171: the file leads with the UNAPPROVED comment
+    // line; the import parser skips leading `#` lines, and the
+    // header is the first non-comment line.
     const headerLine = generatedText(generated)
       .replace(/^\uFEFF/, "")
-      .split("\r\n")[0];
+      .split("\r\n")
+      .find((line) => !line.startsWith("#")) ?? "";
     const detected = detectMapping(headerLine.split(","));
     expect(detected.missing).toEqual([]);
 

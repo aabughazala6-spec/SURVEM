@@ -332,7 +332,10 @@ export function parseImportFile(
   // SURVEM converted-export line is skipped there.
   text =
     format === "xyz"
-      ? text.replace(/^# SURVEM converted export:[^\r\n]*(?:\r\n|\n|\r)/, "")
+      ? text.replace(
+          /^# SURVEM (?:converted export:|UNAPPROVED|approval:)[^\r\n]*(?:\r\n|\n|\r)/,
+          "",
+        )
       : text.replace(/^(?:#[^\r\n]*(?:\r\n|\n|\r))+/, "");
 
   let scanned: ScannedRow[];

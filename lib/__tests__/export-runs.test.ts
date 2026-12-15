@@ -157,7 +157,22 @@ describe("generateExport (D-71/D-73/D-76/D-77)", () => {
     expect(record.datasetId).toBe(dataset.id);
     expect(record.format).toBe("csv");
     expect(record.kind).toBe("points");
-    expect(record.parameters).toEqual(params());
+    // PS-14 D-171: parameters carry the recorded approval mark.
+    expect(record.parameters).toEqual({
+      ...params(),
+      approval: {
+        status: "unapproved",
+        recordId: null,
+        approvedBy: null,
+        approvedAt: null,
+        datasetVersion: null,
+        qaVerdict: null,
+        selfApproval: false,
+        previousVersionApproval: false,
+        previousVersion: null,
+      },
+    });
+    expect(content).toContain("# SURVEM UNAPPROVED (PS-14 D-171)");
     expect(record.datasetVersion).toBe(versionBefore);
     expect(record.crs).toBe("EPSG:22992");
     expect(record.fileName).toBe(`Dataset-A-points-v${versionBefore}.csv`);

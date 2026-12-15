@@ -14,7 +14,10 @@ import type { LocalSyncRecord } from "./sync-types";
 import type { Dataset, Observation } from "./types";
 import type { LevelingRun } from "./leveling-types";
 import type { QaIssue } from "./qa-types";
+import type { ExportRecord } from "./export-types";
 import type { ReportRecord } from "./report-types";
+import { UNAPPROVED_APPROVAL_MARK } from "./review-state";
+import type { ApprovalMark, ReviewRecord } from "./review-types";
 
 /**
  * Save the declared conflict copy (§5.4, M3) before a
@@ -108,16 +111,85 @@ export async function saveConflictCopy(
   // copy set, so the copy's register points at its own runs.
   // (The copy set is the whole dataset, so an unmapped source
   // means the run itself was already missing locally.)
+  // P-07 M7 drop-don't-dangle: an approval mark whose review
+  // record is not in the copy set is downgraded to the declared
+  // unapproved mark (never naming the original dataset's
+  // decision); a mapped one names the copy's own record.
+  // A decision survives the copy only when its submission and
+  // QA evidence are also copied (below); a mark naming a
+  // dropped decision downgrades too.
+  const survivingReviewIds = new Set<string>();
+  for (const record of copied.reviewRecords ?? []) {
+    const review = record as ReviewRecord;
+    if (review.transition === "submitted") {
+      survivingReviewIds.add(review.id);
+      continue;
+    }
+    const submissionMapped =
+      review.submissionId !== null &&
+      (records.reviewRecords ?? []).some(
+        (candidate) => candidate.id === review.submissionId,
+      );
+    const qaMapped =
+      review.qaRunId === null ||
+      (records.qaRuns ?? []).some(
+        (candidate) => candidate.id === review.qaRunId,
+      );
+    if (submissionMapped && qaMapped) survivingReviewIds.add(review.id);
+  }
+  const remapMark = (mark: ApprovalMark | undefined): ApprovalMark | undefined => {
+    if (mark === undefined || mark.status !== "approved") return mark;
+    const mapped =
+      mark.recordId === null ? undefined : idMap.get(mark.recordId);
+    return mapped === undefined || !survivingReviewIds.has(mapped)
+      ? { ...UNAPPROVED_APPROVAL_MARK }
+      : { ...mark, recordId: mapped };
+  };
   copied.reports = (copied.reports ?? []).map((record) => {
     const report = record as ReportRecord;
-    if (report.sourceRecordId === null) return report;
-    const mapped = idMap.get(report.sourceRecordId);
-    if (mapped === undefined) return report;
+    const approval = remapMark(report.approval);
+    const mapped =
+      report.sourceRecordId === null
+        ? null
+        : (idMap.get(report.sourceRecordId) ?? null);
     return {
       ...report,
       sourceRecordId: mapped,
       parameters: { ...report.parameters, sourceRecordId: mapped },
+      ...(approval !== undefined ? { approval } : {}),
     };
+  });
+  copied.exports = (copied.exports ?? []).map((record) => {
+    const exported = record as ExportRecord;
+    const approval = remapMark(exported.parameters.approval);
+    if (approval === exported.parameters.approval) return exported;
+    return {
+      ...exported,
+      parameters: {
+        ...exported.parameters,
+        ...(approval !== undefined ? { approval } : {}),
+      },
+    };
+  });
+  // Review records (PS-14): decision history copies with the
+  // dataset; submission and QA references remap to the copied
+  // rows when present, so the copy's derived state is its own.
+  copied.reviewRecords = (copied.reviewRecords ?? []).flatMap((record) => {
+    const review = record as ReviewRecord;
+    if (review.transition === "submitted") return [review];
+    const submissionId =
+      review.submissionId === null
+        ? null
+        : idMap.get(review.submissionId);
+    const qaRunId =
+      review.qaRunId === null ? null : idMap.get(review.qaRunId);
+    // P-07 M7 drop-don't-dangle: a decision whose submission
+    // (or QA evidence) is not in the copy set is dropped from
+    // the copy rather than left pointing at the original
+    // dataset's records. The copy is a declared local snapshot;
+    // the original history is untouched.
+    if (submissionId === undefined || qaRunId === undefined) return [];
+    return [{ ...review, submissionId, qaRunId }];
   });
   copied.qaIssues = (copied.qaIssues ?? []).map((record) => {
     const issue = record as QaIssue;
@@ -137,6 +209,7 @@ export async function saveConflictCopy(
       dbInstance.qaIssues,
       dbInstance.exports,
       dbInstance.reports,
+      dbInstance.reviewRecords,
       dbInstance.syncState,
     ],
     async () => {
@@ -158,6 +231,7 @@ export async function saveConflictCopy(
       await add(dbInstance.qaIssues, copied.qaIssues);
       await add(dbInstance.exports, copied.exports);
       await add(dbInstance.reports, copied.reports);
+      await add(dbInstance.reviewRecords, copied.reviewRecords);
       const state = ensureSyncState(
         dataset.projectId,
         await dbInstance.syncState.get(dataset.projectId),

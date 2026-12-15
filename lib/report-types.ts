@@ -19,6 +19,7 @@
  */
 import type { LevelingRun } from "./leveling-types";
 import type { QaIssue, QaRun } from "./qa-types";
+import type { ApprovalMark } from "./review-types";
 import type { TraverseRun } from "./traverse-types";
 import type { DatasetStatus, DatasetType, SurveyPoint } from "./types";
 
@@ -129,6 +130,15 @@ export interface ReportHeader {
   sourceName: string | null;
   /** Source run compute time (epoch ms, stored); null coordinate. */
   sourceComputedAt: number | null;
+  /**
+   * Approval mark at generation (PS-14 D-171/D-173), inside
+   * the hashed model: the system approval proof (actor/time/
+   * version/QA verdict) or the declared unapproved state.
+   * Judged against the dataset's current version at
+   * generation, shown with its version explicitly (a run
+   * report's content version may differ — M4).
+   */
+  approval: ApprovalMark;
 }
 
 /** One label/value line. `label` is a stable key the print view
@@ -199,6 +209,9 @@ export interface ReportSnapshot {
   qaIssues: readonly QaIssue[];
   traverseRun: TraverseRun | null;
   levelingRun: LevelingRun | null;
+  /** Approval mark at snapshot time (PS-14 D-171); the app
+   *  layer always sets it. Absent = unapproved (pure layer). */
+  approval?: ApprovalMark;
 }
 
 // ---------------------------------------------------------------------------
@@ -235,6 +248,13 @@ export interface ReportRecord {
    *  PS-13 P-07 M3): stored on the record itself so the
    *  register can mark it forever, even after unarchiving. */
   archivedDataset: boolean;
+  /**
+   * Approval mark at generation (PS-14 D-171), stored on the
+   * register record so the register proves approved/unapproved
+   * forever. Absent on pre-PS-14 records (generated before
+   * approval existed — shown as such, never as approved).
+   */
+  approval?: ApprovalMark;
   /** SHA-256 of the canonical content model, 64 hex (D-162). */
   contentHash: string;
   recordCount: number;
