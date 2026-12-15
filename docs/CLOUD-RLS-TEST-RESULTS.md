@@ -1537,3 +1537,74 @@ directly in the fresh database). Proof project
 `cc8d6af2-cabe-4ce8-b03d-cb3f6dfcfadb`, check
 `6f9850ab-6698-4a32-a91b-8ab5f4146bf2` remain live
 documented.
+
+## Run 12 — PS-20 Drone/LiDAR/Point Cloud live (2026-12-15)
+
+Migration 0012 applied via dashboard in 10 chunks
+(owner-approved); `point_clouds`/`cloud_products` live
+(anon SELECT 401 code 42501 on both). Email confirmation
+OFF for the test window with Ahmed's explicit approval
+(re-enable is the parent's closing step). Mini matrix +
+app-engine sync proof, throwaway passwords generated
+per process, never recorded or printed.
+
+### Mini RLS matrix: 44/44 PASS
+
+- Signups/sign-ins 4/4 (`*-ps20r12-test@example.invalid`);
+  project, engineer+field memberships, point-cloud
+  (EPSG:32636), field-type, geographic point-cloud
+  (EPSG:4326) datasets, other project + dataset setup PASS.
+- Cloud insert: engineer 201, admin 201; field 403,
+  outsider 403 (RLS).
+- Wrong dataset type 400 (D-270); CRS mismatch 400
+  (D-281); classCounts sum lie 400; unclassified lie 400
+  (D-277); geographic grid decimation 400
+  (`cloud-geographic-crs`), geographic none-decimation
+  cloud 201; cross-project cloud 400.
+- Products: DTM valid 201; field 403; outsider 403;
+  unclassified_warning lie 400 (derived, D-277);
+  original_hash mismatch 400 (FR-06); geographic product
+  400 (`cloud-geographic-crs`); cross-section valid 201;
+  cross-project product 400.
+- Audit: cloud.import fake 400 / real 201; cloud.derive
+  fake 400 / real 201 (D-280 binding).
+- Anon: SELECT point_clouds 401 (42501), SELECT
+  cloud_products 401 (42501), RPC `is_dataset_member`
+  401 (42501). Field SELECT cloud row 200; outsider
+  SELECT [].
+- Live data remains documented, never deleted: matrix
+  project `624f3d24-ee69-4db0-a5c1-613daafb3aae`, other
+  project `6af02860-d94c-4b1d-936a-026c841c85d4`, cloud
+  dataset `ceb323a4-d83f-4aa2-8886-64f19ee06d48`, field
+  dataset `e476aae1-7ed9-479f-b6d4-b19a5c11fb3d`, geo
+  dataset `99fab4ef-0be2-4775-81b9-33d3f6f4eed4`, other
+  dataset `455c365f-0f2d-4918-9113-9c1937b1c51a`, cloud
+  `c8f8133d-2d3a-4aa9-a27c-6212c437e10b`, admin cloud
+  `9b97da1c-6616-49a3-891b-720a00e7bee4`, geo cloud
+  `11bcb5c6-a157-42af-b471-da9ee955ba1a`, DTM product
+  `34a100c7-7033-4b6c-be47-f30e012662ba`, section product
+  `8ad2fa7f-0889-4036-9e77-573df0c8d37a`.
+
+### Sync proof (live, temporary test deleted after)
+
+One account (`admin-ps20r12sync-test@example.invalid`),
+app modules end to end: local project + point-cloud
+dataset (EPSG:32636), small 3x3 XYZ cloud parsed and
+imported locally (9 points, class 2), DTM derived
+(cells 100..104) and saved. Sync push completed, no
+holds/errors: projects 1, datasets 1, memberships 1,
+pointClouds 1, cloudProducts 1, audit 5, pendingAfter 0.
+Fresh database (project + membership shell only) pull:
+datasets 1, pointClouds 1, cloudProducts 1, audit 5;
+verified directly: cloud metadata present with
+`pointsLocalOnly: true` and the original SHA-256, DTM
+product cells identical, local cloud points 0 (points
+stay local-only, D-273a/D-279 declared). Pull status
+partial, pendingAfter 3, with one named audit-row error
+(P0001) on the fresh shell — counts verified directly in
+the fresh database. Proof project
+`9cd2a0a5-28ae-4f2e-8363-eec49635df7e`, dataset
+`24dd9a86-89b4-401b-9e17-a8df6e5751f3`, cloud
+`c0229912-bdc6-4561-b9ba-6a0df1cb72d6`, product
+`695233fe-4d9e-49af-aa90-d15bffcdeb7a` remain live
+documented.
