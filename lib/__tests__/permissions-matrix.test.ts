@@ -104,6 +104,7 @@ describe("the §6.3 matrix as data", () => {
       // evaluation/reads any member; save/apply admin/engineer.
       computeLeveling: ["admin", "engineer", "field"],
       computeStakeout: ["admin", "engineer", "field"], // PS-15 D-187
+      computeSurface: ["admin", "engineer", "field"], // PS-16 D-205
       saveLevelingRun: ["admin", "engineer"],
       applyLeveling: ["admin", "engineer"],
       viewLevelingRun: ["admin", "engineer", "field"],
@@ -114,6 +115,7 @@ describe("the §6.3 matrix as data", () => {
       runQaQc: ["admin", "engineer", "field"],
       saveQaRun: ["admin", "engineer"],
       saveStakeoutRun: ["admin", "engineer"], // PS-15 D-187
+      saveSurface: ["admin", "engineer"], // PS-16 D-205
       resolveQaIssue: ["admin", "engineer"],
       viewQaRun: ["admin", "engineer", "field"],
       // PS-07 §6.5 extension (decided 2026-12-13, D-72): preview
@@ -130,6 +132,7 @@ describe("the §6.3 matrix as data", () => {
       approveDataset: ["admin", "engineer"],
       viewReview: ["admin", "engineer", "field"],
       viewStakeoutRun: ["admin", "engineer", "field"], // PS-15 D-187
+      viewSurface: ["admin", "engineer", "field"], // PS-16 D-205
       // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map
       // is a read surface — any assigned member, Field included.
       viewMap: ["admin", "engineer", "field"],

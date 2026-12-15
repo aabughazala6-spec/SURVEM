@@ -81,6 +81,10 @@ export default function ExportPanel() {
   const exportStakeoutRunsHasMore = useSurvemStore(
     (s) => s.exportStakeoutRunsHasMore,
   );
+  const exportSurfaces = useSurvemStore((s) => s.exportSurfaces);
+  const exportSurfacesHasMore = useSurvemStore(
+    (s) => s.exportSurfacesHasMore,
+  );
   const exportSourceRunsLoaded = useSurvemStore(
     (s) => s.exportSourceRunsLoaded,
   );
@@ -98,6 +102,9 @@ export default function ExportPanel() {
   );
   const setExportTargetCrs = useSurvemStore(
     (s) => s.setExportTargetCrs,
+  );
+  const setExportContourInterval = useSurvemStore(
+    (s) => s.setExportContourInterval,
   );
   const loadExportRole = useSurvemStore((s) => s.loadExportRole);
   const loadExportRecords = useSurvemStore((s) => s.loadExportRecords);
@@ -185,6 +192,7 @@ export default function ExportPanel() {
             qaRuns={exportQaRuns}
             levelingRuns={exportLevelingRuns}
             stakeoutRuns={exportStakeoutRuns}
+            surfaces={exportSurfaces}
             sourceRunsLoaded={exportSourceRunsLoaded}
             sourceRunsHasMore={
               exportInputs.kind === "traverse-runs"
@@ -193,7 +201,10 @@ export default function ExportPanel() {
                   ? exportLevelingRunsHasMore
                   : exportInputs.kind === "stakeout-runs"
                     ? exportStakeoutRunsHasMore
-                    : exportQaRunsHasMore
+                    : exportInputs.kind === "surface-triangles" ||
+                        exportInputs.kind === "surface-contours"
+                      ? exportSurfacesHasMore
+                      : exportQaRunsHasMore
             }
             onLoadMoreSourceRuns={() =>
               void loadMoreExportSourceRuns()
@@ -206,6 +217,7 @@ export default function ExportPanel() {
             onIncludeLabels={setExportIncludeLabels}
             onLabelHeight={setExportLabelHeight}
             onTargetCrs={setExportTargetCrs}
+            onContourInterval={setExportContourInterval}
           />
 
           <button

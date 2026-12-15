@@ -25,6 +25,12 @@ import {
   dxfEscape,
   formatExportNumber,
 } from "./export-format";
+import {
+  SURFACE_CONTOUR_LAYERS,
+  surfaceContourExports,
+} from "./export-surface";
+import type { ContourPolyline } from "./surface-contour";
+import type { SurfaceRecord } from "./surface-types";
 
 const CRLF = "\r\n";
 
@@ -109,7 +115,10 @@ interface TableHandles {
   paperSpaceRecord: string;
 }
 
-function tablesSection(handles: Handles): { pairs: Pair[]; refs: TableHandles } {
+function tablesSection(
+  handles: Handles,
+  layers: ReadonlyArray<{ name: string; color: number }> = LAYERS,
+): { pairs: Pair[]; refs: TableHandles } {
   const pairs: Pair[] = [[0, "SECTION"], [2, "TABLES"]];
   const table = (
     name: string,
@@ -149,7 +158,7 @@ function tablesSection(handles: Handles): { pairs: Pair[]; refs: TableHandles } 
   ]);
   table(
     "LAYER",
-    LAYERS.map((layer) => ({
+    layers.map((layer) => ({
       name: layer.name,
       extra: [
         [62, String(layer.color)],
@@ -272,8 +281,49 @@ function labelEntity(
   ];
 }
 
+/** One contour polyline as LWPOLYLINE (PS-16 D-207): layer
+ *  splits major/minor, group 38 carries the level elevation,
+ *  XDATA carries lineage. Closed flag 70=1 when closed. */
+function contourEntity(
+  surface: SurfaceRecord,
+  polyline: ContourPolyline,
+  intervalM: number,
+  handles: Handles,
+  owner: string,
+): Pair[] {
+  const pairs: Pair[] = [
+    [0, "LWPOLYLINE"],
+    [5, handles.take()],
+    [330, owner],
+    [100, "AcDbEntity"],
+    [8, polyline.major ? "SURVEM_CONTOURS_MAJOR" : "SURVEM_CONTOURS"],
+    [100, "AcDbPolyline"],
+    [90, String(polyline.points.length)],
+    [70, polyline.closed ? "1" : "0"],
+    [38, formatExportNumber(polyline.level)],
+  ];
+  for (const point of polyline.points) {
+    pairs.push(
+      [10, formatExportNumber(point.easting)],
+      [20, formatExportNumber(point.northing)],
+    );
+  }
+  pairs.push(
+    [1001, "SURVEM"],
+    [1000, `surfaceId=${dxfEscape(surface.id)}`],
+    [1000, `level=${formatExportNumber(polyline.level)}`],
+    [1000, `major=${polyline.major ? "true" : "false"}`],
+    [1000, `closed=${polyline.closed ? "true" : "false"}`],
+    [1000, `contourIntervalM=${formatExportNumber(intervalM)}`],
+    [1000, `heightKind=${surface.heightKind}`],
+    [1000, `datasetVersion=${surface.datasetVersion}`],
+  );
+  return pairs;
+}
+
 /**
- * Serialize a DXF export (points only, projected metres only).
+ * Serialize a DXF export (points, or PS-16 surface contours;
+ * projected metres only).
  * Throws the first assessment problem as a named `ExportError`.
  */
 export function serializeDxfExport(
@@ -288,8 +338,18 @@ export function serializeDxfExport(
   }
   const { assessment, selection } = requireExportable(snapshot, parameters);
   const points = selection.kind === "points" ? selection.points : [];
+  const contourExports =
+    selection.kind === "surface-contours"
+      ? surfaceContourExports(
+          selection.surfaces,
+          parameters.contourIntervalM,
+        )
+      : null;
   const handles = new Handles();
-  const tables = tablesSection(handles);
+  const tables = tablesSection(
+    handles,
+    contourExports === null ? LAYERS : SURFACE_CONTOUR_LAYERS,
+  );
   const blocks = blocksSection(handles, tables.refs);
   const entities: Pair[] = [[0, "SECTION"], [2, "ENTITIES"]];
   for (const point of points) {
@@ -303,6 +363,21 @@ export function serializeDxfExport(
           tables.refs.modelSpaceRecord,
         ),
       );
+    }
+  }
+  if (contourExports !== null) {
+    for (const entry of contourExports) {
+      for (const polyline of entry.polylines) {
+        entities.push(
+          ...contourEntity(
+            entry.surface,
+            polyline,
+            parameters.contourIntervalM ?? 1,
+            handles,
+            tables.refs.modelSpaceRecord,
+          ),
+        );
+      }
     }
   }
   entities.push([0, "ENDSEC"], [0, "EOF"]);

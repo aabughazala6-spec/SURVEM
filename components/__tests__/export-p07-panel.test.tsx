@@ -70,6 +70,7 @@ describe("m6 — older source runs reachable from the form", () => {
         qaRuns={[{ id: "run-1", name: "QA-01" }]}
         levelingRuns={[]}
         stakeoutRuns={[]}
+        surfaces={[]}
         sourceRunsLoaded
         sourceRunsHasMore={false}
         onLoadMoreSourceRuns={onLoadMore}
@@ -81,6 +82,7 @@ describe("m6 — older source runs reachable from the form", () => {
         onIncludeLabels={() => undefined}
         onLabelHeight={() => undefined}
         onTargetCrs={() => undefined}
+        onContourInterval={() => undefined}
       />,
     );
     expect(screen.queryByText("Show older source runs")).toBeNull();
@@ -92,6 +94,7 @@ describe("m6 — older source runs reachable from the form", () => {
         qaRuns={[{ id: "run-1", name: "QA-01" }]}
         levelingRuns={[]}
         stakeoutRuns={[]}
+        surfaces={[]}
         sourceRunsLoaded
         sourceRunsHasMore
         onLoadMoreSourceRuns={onLoadMore}
@@ -103,6 +106,7 @@ describe("m6 — older source runs reachable from the form", () => {
         onIncludeLabels={() => undefined}
         onLabelHeight={() => undefined}
         onTargetCrs={() => undefined}
+        onContourInterval={() => undefined}
       />,
     );
     fireEvent.click(screen.getByText("Show older source runs"));

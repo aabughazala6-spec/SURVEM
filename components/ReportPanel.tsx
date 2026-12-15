@@ -66,6 +66,7 @@ export default function ReportPanel() {
   const qaRuns = useSurvemStore((s) => s.reportQaRuns);
   const levelingRuns = useSurvemStore((s) => s.reportLevelingRuns);
   const stakeoutRuns = useSurvemStore((s) => s.reportStakeoutRuns);
+  const surfaces = useSurvemStore((s) => s.reportSurfaces);
   const sourceRunsLoaded = useSurvemStore((s) => s.reportSourceRunsLoaded);
   const sourceRunsHasMore = useSurvemStore((s) => s.reportSourceRunsHasMore);
   const setReportType = useSurvemStore((s) => s.setReportType);
@@ -77,6 +78,9 @@ export default function ReportPanel() {
   const setReportOrientation = useSurvemStore((s) => s.setReportOrientation);
   const setReportOrganizationName = useSurvemStore(
     (s) => s.setReportOrganizationName,
+  );
+  const setReportContourInterval = useSurvemStore(
+    (s) => s.setReportContourInterval,
   );
   const loadReportRole = useSurvemStore((s) => s.loadReportRole);
   const loadReportRecords = useSurvemStore((s) => s.loadReportRecords);
@@ -119,7 +123,9 @@ export default function ReportPanel() {
           ? levelingRuns
           : inputs.reportType === "stakeout"
             ? stakeoutRuns
-            : [];
+            : inputs.reportType === "surface"
+              ? surfaces
+              : [];
   const needsSource = inputs.reportType !== "coordinate-table";
 
   return (
@@ -260,6 +266,22 @@ export default function ReportPanel() {
                   </select>
                 </label>
               </>
+            )}
+
+            {inputs.reportType === "surface" && (
+              <label className={labelClass}>
+                {t("surface.contourInterval")}
+                <input
+                  className={inputClass}
+                  value={inputs.contourIntervalM}
+                  disabled={working}
+                  inputMode="decimal"
+                  dir="ltr"
+                  onChange={(event) =>
+                    setReportContourInterval(event.target.value)
+                  }
+                />
+              </label>
             )}
 
             <label className={labelClass}>

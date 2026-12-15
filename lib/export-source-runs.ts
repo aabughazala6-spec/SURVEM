@@ -23,6 +23,7 @@ import { listLevelingRuns } from "./leveling-apply";
 import { listQaRuns } from "./qa-runs";
 import type { SurvemState } from "./store";
 import { listStakeoutRuns } from "./stakeout-runs";
+import { listSurfaces } from "./surface-records";
 import { listTraverseRuns } from "./traverse-apply";
 import type { ValidationResult } from "./validation";
 
@@ -73,11 +74,11 @@ export function createExportSourceRunActions(
 
   async function loadPage(
     context: ExportSourceRunContext,
-    offsets: { traverse: number; qa: number; leveling: number; stakeout: number },
-    only: { traverse: boolean; qa: boolean; leveling: boolean; stakeout: boolean },
-  ): Promise<{ traverse: RunPage; qa: RunPage; leveling: RunPage; stakeout: RunPage }> {
+    offsets: { traverse: number; qa: number; leveling: number; stakeout: number; surface: number },
+    only: { traverse: boolean; qa: boolean; leveling: boolean; stakeout: boolean; surface: boolean },
+  ): Promise<{ traverse: RunPage; qa: RunPage; leveling: RunPage; stakeout: RunPage; surface: RunPage }> {
     const actor = get().actingUserId;
-    const [traverse, qa, leveling, stakeout] = await Promise.all([
+    const [traverse, qa, leveling, stakeout, surface] = await Promise.all([
       only.traverse
         ? listTraverseRuns(
             context.projectId,
@@ -124,8 +125,27 @@ export function createExportSourceRunActions(
               : result,
           )
         : Promise.resolve(null),
+      only.surface
+        ? listSurfaces(
+            context.projectId,
+            context.datasetId,
+            { ...page, offset: offsets.surface },
+            dbInstance,
+            actor,
+          ).then((result) =>
+            result.ok
+              ? {
+                  ok: true as const,
+                  value: result.value.map((view) => ({
+                    id: view.surface.id,
+                    name: `${new Date(view.surface.createdAt).toISOString()} (${view.surface.summary.usedCount}, ${view.surface.heightKind})`,
+                  })),
+                }
+              : result,
+          )
+        : Promise.resolve(null),
     ]);
-    return { traverse, qa, leveling, stakeout };
+    return { traverse, qa, leveling, stakeout, surface };
   }
 
   function errorsOf(pages: {
@@ -133,8 +153,9 @@ export function createExportSourceRunActions(
     qa: RunPage;
     leveling: RunPage;
     stakeout: RunPage;
+    surface: RunPage;
   }): string[] {
-    return [pages.traverse, pages.qa, pages.leveling, pages.stakeout].flatMap((result) =>
+    return [pages.traverse, pages.qa, pages.leveling, pages.stakeout, pages.surface].flatMap((result) =>
       result !== null && !result.ok ? result.errors : [],
     );
   }
@@ -148,18 +169,20 @@ export function createExportSourceRunActions(
           exportQaRuns: [],
           exportLevelingRuns: [],
           exportStakeoutRuns: [],
+          exportSurfaces: [],
           exportTraverseRunsHasMore: false,
           exportQaRunsHasMore: false,
           exportLevelingRunsHasMore: false,
           exportStakeoutRunsHasMore: false,
+          exportSurfacesHasMore: false,
           exportSourceRunsLoaded: true,
         });
         return;
       }
       const pages = await loadPage(
         context,
-        { traverse: 0, qa: 0, leveling: 0, stakeout: 0 },
-        { traverse: true, qa: true, leveling: true, stakeout: true },
+        { traverse: 0, qa: 0, leveling: 0, stakeout: 0, surface: 0 },
+        { traverse: true, qa: true, leveling: true, stakeout: true, surface: true },
       );
       if (!isCurrent(context)) return; // stale context (m6)
       const errors = errorsOf(pages);
@@ -168,10 +191,12 @@ export function createExportSourceRunActions(
         exportQaRuns: pageOf(pages.qa) ?? [],
         exportLevelingRuns: pageOf(pages.leveling) ?? [],
         exportStakeoutRuns: pageOf(pages.stakeout) ?? [],
+        exportSurfaces: pageOf(pages.surface) ?? [],
         exportTraverseRunsHasMore: hasMorePage(pages.traverse, false),
         exportQaRunsHasMore: hasMorePage(pages.qa, false),
         exportLevelingRunsHasMore: hasMorePage(pages.leveling, false),
         exportStakeoutRunsHasMore: hasMorePage(pages.stakeout, false),
+        exportSurfacesHasMore: hasMorePage(pages.surface, false),
         exportSourceRunsLoaded: true,
         ...(errors.length > 0 ? { exportError: errors.join("; ") } : {}),
       });
@@ -185,7 +210,8 @@ export function createExportSourceRunActions(
         !state.exportTraverseRunsHasMore &&
         !state.exportQaRunsHasMore &&
         !state.exportLevelingRunsHasMore &&
-        !state.exportStakeoutRunsHasMore
+        !state.exportStakeoutRunsHasMore &&
+        !state.exportSurfacesHasMore
       ) {
         return;
       }
@@ -198,12 +224,14 @@ export function createExportSourceRunActions(
             qa: state.exportQaRuns.length,
             leveling: state.exportLevelingRuns.length,
             stakeout: state.exportStakeoutRuns.length,
+            surface: state.exportSurfaces.length,
           },
           {
             traverse: state.exportTraverseRunsHasMore,
             qa: state.exportQaRunsHasMore,
             leveling: state.exportLevelingRunsHasMore,
             stakeout: state.exportStakeoutRunsHasMore,
+            surface: state.exportSurfacesHasMore,
           },
         );
         if (!isCurrent(context)) return; // stale context (m6)
@@ -222,6 +250,10 @@ export function createExportSourceRunActions(
             get().exportStakeoutRuns,
             pageOf(pages.stakeout),
           ),
+          exportSurfaces: appendPage(
+            get().exportSurfaces,
+            pageOf(pages.surface),
+          ),
           exportTraverseRunsHasMore: hasMorePage(
             pages.traverse,
             get().exportTraverseRunsHasMore,
@@ -237,6 +269,10 @@ export function createExportSourceRunActions(
           exportStakeoutRunsHasMore: hasMorePage(
             pages.stakeout,
             get().exportStakeoutRunsHasMore,
+          ),
+          exportSurfacesHasMore: hasMorePage(
+            pages.surface,
+            get().exportSurfacesHasMore,
           ),
           ...(errors.length > 0 ? { exportError: errors.join("; ") } : {}),
         });

@@ -74,6 +74,9 @@ export type PermissionOperation =
   | "computeStakeout"
   | "saveStakeoutRun"
   | "viewStakeoutRun"
+  | "computeSurface"
+  | "saveSurface"
+  | "viewSurface"
   | "viewMap"
   | "viewConverted"
   | "syncProject"
@@ -195,6 +198,14 @@ export const PERMISSION_MATRIX: Record<
   computeStakeout: ["admin", "engineer", "field"],
   saveStakeoutRun: ["admin", "engineer"],
   viewStakeoutRun: ["admin", "engineer", "field"],
+  // PS-16 extension (decided 2026-12-15, D-205): computing,
+  // viewing and querying a surface is any assigned member
+  // (compute writes nothing); saving a surface is a write,
+  // admin/engineer only. Field neither saves nor pushes
+  // (D-121 stands).
+  computeSurface: ["admin", "engineer", "field"],
+  saveSurface: ["admin", "engineer"],
+  viewSurface: ["admin", "engineer", "field"],
   // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map is
   // a read surface over data every member already sees in the
   // table, and nothing leaves the system from it (no file, no

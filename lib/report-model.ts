@@ -28,6 +28,7 @@ import {
   type ReportSummaryEntry,
 } from "./report-types";
 import { buildStakeoutReportModel } from "./report-stakeout";
+import { buildSurfaceReportModel } from "./report-surface";
 import type { TraverseRun } from "./traverse-types";
 import type { ApprovalMark } from "./review-types";
 import type { SurveyPoint } from "./types";
@@ -477,42 +478,34 @@ export function buildReportModel(
   snapshot: ReportSnapshot,
   parameters: ReportParameters,
 ): ReportModel {
+  const missing = (what: string): never => {
+    throw new ReportError(
+      "report-source-not-found",
+      `${what} ${parameters.sourceRecordId ?? ""} not found in this dataset`,
+    );
+  };
   switch (parameters.reportType) {
     case "coordinate-table":
       return buildCoordinateModel(snapshot, parameters);
     case "qa":
-      if (snapshot.qaRun === null) {
-        throw new ReportError(
-          "report-source-not-found",
-          `QA run ${parameters.sourceRecordId ?? ""} not found in this dataset`,
-        );
-      }
-      return buildQaModel(snapshot, parameters, snapshot.qaRun);
+      return snapshot.qaRun === null
+        ? missing("QA run")
+        : buildQaModel(snapshot, parameters, snapshot.qaRun);
     case "traverse":
-      if (snapshot.traverseRun === null) {
-        throw new ReportError(
-          "report-source-not-found",
-          `traverse run ${parameters.sourceRecordId ?? ""} not found in this dataset`,
-        );
-      }
-      return buildTraverseModel(snapshot, parameters, snapshot.traverseRun);
+      return snapshot.traverseRun === null
+        ? missing("traverse run")
+        : buildTraverseModel(snapshot, parameters, snapshot.traverseRun);
     case "leveling":
-      if (snapshot.levelingRun === null) {
-        throw new ReportError(
-          "report-source-not-found",
-          `leveling run ${parameters.sourceRecordId ?? ""} not found in this dataset`,
-        );
-      }
-      return buildLevelingModel(snapshot, parameters, snapshot.levelingRun);
+      return snapshot.levelingRun === null
+        ? missing("leveling run")
+        : buildLevelingModel(snapshot, parameters, snapshot.levelingRun);
     case "stakeout":
-      if (!snapshot.stakeoutRun) {
-        throw new ReportError(
-          "report-source-not-found",
-          `stakeout run ${parameters.sourceRecordId ?? ""} not found in this dataset`,
-        );
-      }
-      return buildStakeoutReportModel(
-        snapshot, parameters, snapshot.stakeoutRun,
-      );
+      return !snapshot.stakeoutRun
+        ? missing("stakeout run")
+        : buildStakeoutReportModel(snapshot, parameters, snapshot.stakeoutRun);
+    case "surface":
+      return !snapshot.surface
+        ? missing("surface")
+        : buildSurfaceReportModel(snapshot, parameters, snapshot.surface);
   }
 }

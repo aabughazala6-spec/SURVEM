@@ -39,6 +39,8 @@ const RUN_KINDS: readonly ExportKind[] = [
   "qa-issues",
   "leveling-runs",
   "stakeout-runs",
+  "surface-triangles",
+  "surface-contours",
 ];
 
 export default function ExportForm({
@@ -48,6 +50,7 @@ export default function ExportForm({
   qaRuns,
   levelingRuns,
   stakeoutRuns,
+  surfaces,
   sourceRunsLoaded,
   sourceRunsHasMore,
   onLoadMoreSourceRuns,
@@ -59,6 +62,7 @@ export default function ExportForm({
   onIncludeLabels,
   onLabelHeight,
   onTargetCrs,
+  onContourInterval,
 }: {
   inputs: ExportFormInputs;
   /** Active dataset CRS descriptor; null when undeclared (D-68). */
@@ -67,6 +71,7 @@ export default function ExportForm({
   qaRuns: ExportSourceRunOption[];
   levelingRuns: ExportSourceRunOption[];
   stakeoutRuns: ExportSourceRunOption[];
+  surfaces: ExportSourceRunOption[];
   sourceRunsLoaded: boolean;
   /** Older source runs exist beyond the loaded page (P-07 m6). */
   sourceRunsHasMore: boolean;
@@ -79,6 +84,7 @@ export default function ExportForm({
   onIncludeLabels: (include: boolean) => void;
   onLabelHeight: (value: string) => void;
   onTargetCrs: (targetCrs: string) => void;
+  onContourInterval: (value: string) => void;
 }) {
   const { t, locale } = useT();
   const sourceRuns =
@@ -88,7 +94,10 @@ export default function ExportForm({
         ? levelingRuns
         : inputs.kind === "stakeout-runs"
           ? stakeoutRuns
-          : qaRuns;
+          : inputs.kind === "surface-triangles" ||
+              inputs.kind === "surface-contours"
+            ? surfaces
+            : qaRuns;
   const blocked = EXPORT_FORMATS.map((format) => ({
     format,
     reason: exportFormatBlockReason(format, inputs.kind, crs, inputs.targetCrs),
@@ -255,7 +264,28 @@ export default function ExportForm({
         </div>
       )}
 
-      {inputs.format === "dxf" && (
+      {inputs.kind === "surface-contours" && (
+        <div>
+          <label
+            htmlFor="export-contour-interval"
+            className="block text-sm text-neutral-300"
+          >
+            {t("surface.contourInterval")}
+          </label>
+          <input
+            id="export-contour-interval"
+            type="text"
+            dir="ltr"
+            inputMode="decimal"
+            className="mt-1 w-32 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            value={inputs.contourIntervalM}
+            disabled={disabled}
+            onChange={(event) => onContourInterval(event.target.value)}
+          />
+        </div>
+      )}
+
+      {inputs.format === "dxf" && inputs.kind === "points" && (
         <>
           <label className="flex items-center gap-2 text-sm text-neutral-300">
             <input

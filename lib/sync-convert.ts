@@ -13,6 +13,11 @@ import type { ExportRecord } from "./export-types";
 import type { ReportRecord } from "./report-types";
 import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
+import type { SurfaceRecord } from "./surface-types";
+import {
+  surfaceRecordFromCloud,
+  surfaceRecordToCloud,
+} from "./sync-convert-surface";
 import {
   stakeoutRunFromCloud,
   stakeoutRunToCloud,
@@ -106,6 +111,10 @@ export {
   stakeoutRunToCloud,
 } from "./sync-convert-stakeout";
 export {
+  surfaceRecordFromCloud,
+  surfaceRecordToCloud,
+} from "./sync-convert-surface";
+export {
   exportRecordFromCloud,
   exportRecordToCloud,
   importSessionFromCloud,
@@ -156,6 +165,8 @@ export function toCloudRecord(
       return reviewRecordToCloud(record as ReviewRecord);
     case "stakeoutRuns":
       return stakeoutRunToCloud(record as StakeoutRun);
+    case "surfaces":
+      return surfaceRecordToCloud(record as SurfaceRecord);
     case "auditLog":
       return auditEntryToCloud(record as AuditEntry);
     default:
@@ -200,6 +211,8 @@ export function fromCloudRecord(
       return reviewRecordFromCloud(row);
     case "stakeoutRuns":
       return stakeoutRunFromCloud(row);
+    case "surfaces":
+      return surfaceRecordFromCloud(row);
     case "auditLog":
       return auditEntryFromCloud(row);
     default:

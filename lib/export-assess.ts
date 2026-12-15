@@ -14,6 +14,10 @@ import {
 } from "./export-format";
 import { levelingRepresentabilityProblems } from "./export-leveling";
 import { stakeoutRepresentabilityProblems } from "./export-stakeout";
+import {
+  surfaceContourCount,
+  surfaceRepresentabilityProblems,
+} from "./export-surface";
 import { exportWarnings } from "./export-warnings";
 import {
   countLoneSurrogateCells,
@@ -101,7 +105,10 @@ function eligibilityProblems(
           ? snapshot.levelingRuns
           : parameters.kind === "stakeout-runs"
             ? (snapshot.stakeoutRuns ?? [])
-            : snapshot.qaRuns;
+            : parameters.kind === "surface-triangles" ||
+                parameters.kind === "surface-contours"
+              ? (snapshot.surfaces ?? [])
+              : snapshot.qaRuns;
     if (!pool.some((run) => run.id === parameters.runId)) {
       problems.push({
         code: "export-source-run-not-found",
@@ -299,6 +306,13 @@ function representabilityProblems(
       );
     case "stakeout-runs":
       return stakeoutRepresentabilityProblems(selection.runs);
+    case "surface-triangles":
+    case "surface-contours":
+      return surfaceRepresentabilityProblems(
+        selection.surfaces,
+        parameters.contourIntervalM,
+        selection.kind,
+      );
     case "qa-runs": {
       const bad = selection.runs
         .filter(
@@ -365,7 +379,20 @@ export function assessExport(
     return { errors: paramProblems, warnings: [], recordCount: 0, archivedCount: 0 };
   }
   const selection = selectExportRecords(snapshot, parameters);
-  const recordCount = selectionRecordCount(selection);
+  // Contour record count = computed polylines (D-201/D-207);
+  // an invalid interval already refused above, a level-cap
+  // refusal surfaces as representability, count stays 0 then.
+  let recordCount = selectionRecordCount(selection);
+  if (selection.kind === "surface-contours") {
+    try {
+      recordCount = surfaceContourCount(
+        selection.surfaces,
+        parameters.contourIntervalM,
+      );
+    } catch {
+      recordCount = 0;
+    }
+  }
   // Eligibility first: when the format cannot carry this CRS at
   // all, representability detail (e.g. projected coordinates out
   // of longitude range) is noise on top of the blocking reason.

@@ -24,6 +24,7 @@ import {
 } from "./leveling-types";
 import type { Observation, SurveyPoint } from "./types";
 import type { StakeoutRun } from "./stakeout-types";
+import type { SurfaceRecord } from "./surface-types";
 import type { DatasetType } from "./types";
 import type { TraverseRun } from "./traverse-types";
 
@@ -52,6 +53,8 @@ export const QA_CHECK_IDS = [
   "observation-consistency",
   "leveling-closure",
   "asbuilt-deviation",
+  // PS-16 D-206: latest-surface coverage, appended.
+  "surface-coverage",
 ] as const;
 export type QaCheckId = (typeof QA_CHECK_IDS)[number];
 
@@ -82,6 +85,7 @@ export const QA_AFFECTED_KINDS = [
   "traverseRun",
   "levelingRun",
   "stakeoutRun",
+  "surface",
   "dataset",
 ] as const;
 export type QaAffectedKind = (typeof QA_AFFECTED_KINDS)[number];
@@ -250,6 +254,9 @@ export interface QaDatasetSnapshot {
    *  absent when there is no run or the design dataset is
    *  not readable in the snapshot. */
   stakeoutDesignDatasetVersion?: number | null;
+  /** Latest surface for this dataset (PS-16 D-206);
+   *  null/absent = none stored. */
+  latestSurface?: SurfaceRecord | null;
   /** Ids of archived points — for observation-consistency (§5.2). */
   archivedPointIds: readonly string[];
   /** Archived counts for the examined context (D-64). */
@@ -309,6 +316,12 @@ export interface QaExamined {
    * readers treat absence as not-examined (AC-10 pattern).
    */
   stakeoutRuns: number;
+  /**
+   * Surfaces examined (PS-16 D-206): 1 when a latest surface
+   * was judged, 0 otherwise. Absent on stored pre-PS-16 runs
+   * — readers treat absence as not-examined (AC-10 pattern).
+   */
+  surfaces: number;
   archivedPoints: number;
   archivedObservations: number;
 }

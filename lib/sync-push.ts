@@ -50,6 +50,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "reports",
   "reviewRecords",
   "stakeoutRuns",
+  "surfaces",
 ]);
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
@@ -66,7 +67,7 @@ import {
   pushGenericBatch,
   type PushContext,
 } from "./sync-push-batch";
-import { stakeoutDependentLabel, stakeoutHoldReason } from "./sync-push-stakeout-hold";
+import { applyMissingTableHolds } from "./sync-push-missing-hold";
 export { flushOwnAuditRows, type PushContext } from "./sync-push-batch";
 export async function executePush(
   ctx: PushContext,
@@ -92,6 +93,7 @@ export async function executePush(
     "reports",
     "reviewRecords",
     "stakeoutRuns",
+    "surfaces",
   ] as const) {
     cloudByEntity.set(entity, cloudRowsById(ctx.cloud.scoped[entity]));
   }
@@ -207,57 +209,14 @@ export async function executePush(
     if (cancelled()) return { stopped: true };
     progress(`pushing ${batch.entity}`);
 
-    // PS-13 P-07 M1: migration 0006 not applied yet — hold
-    // report intents by name (they stay pending, nothing is
-    // cleared or rewritten) while every other entity syncs.
-    if (batch.entity === "stakeoutRuns" && ctx.cloud.stakeoutRunsTableMissing === true) {
-      for (const item of batch.items) {
-        hold(
-          "stakeoutRuns",
-          item,
-          "cloud stakeout_runs table does not exist yet (migration 0008 has not been applied — owner step); stakeout run entries stay pending locally",
-        );
-      }
-      continue;
-    }
-    // P-07 m4: hold 0008-dependent records by name
-    // (lib/sync-push-stakeout-hold.ts); rest pushes.
-    if (
-      ctx.cloud.stakeoutRunsTableMissing === true &&
-      ["qaIssues", "exports", "reports"].includes(batch.entity)
-    ) {
-      const remaining: PushPlanItem[] = [];
-      for (const item of batch.items) {
-        const what = stakeoutDependentLabel(
-          batch.entity,
-          localByEntity[batch.entity]?.get(item.recordId),
-        );
-        if (what === null) remaining.push(item);
-        else hold(batch.entity, item, stakeoutHoldReason(what));
-      }
-      if (remaining.length === 0) continue;
-      batch = { ...batch, items: remaining };
-    }
-    if (batch.entity === "reviewRecords" && ctx.cloud.reviewRecordsTableMissing === true) {
-      for (const item of batch.items) {
-        hold(
-          "reviewRecords",
-          item,
-          "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review decision entries stay pending locally",
-        );
-      }
-      continue;
-    }
-    if (batch.entity === "reports" && ctx.cloud.reportsTableMissing === true) {
-      for (const item of batch.items) {
-        hold(
-          "reports",
-          item,
-          "cloud reports table does not exist yet (migration 0006 has not been applied — owner step); report register entries stay pending locally",
-        );
-      }
-      continue;
-    }
+    // Missing-migration holds (PS-13 M1 pattern, PS-16
+    // D-204): held intents stay pending by name while every
+    // other entity syncs — lib/sync-push-missing-hold.ts.
+    const heldBatch = applyMissingTableHolds(
+      batch, ctx.cloud, localByEntity, hold,
+    );
+    if (heldBatch === null) continue;
+    batch = heldBatch;
 
     // --- membership deletes (the one delete, D-120) ---------------
     if (batch.operation === "membership-delete") {

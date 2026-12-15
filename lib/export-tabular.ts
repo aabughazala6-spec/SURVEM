@@ -33,6 +33,10 @@ import {
   stakeoutRows,
 } from "./export-stakeout";
 import {
+  SURFACE_TRIANGLE_COLUMNS,
+  surfaceTriangleRows,
+} from "./export-surface";
+import {
   LEVELING_COLUMNS,
   levelingRows,
   levelingXyzRows,
@@ -355,6 +359,14 @@ function tableFor(
         header: [...STAKEOUT_COLUMNS],
         rows: stakeoutRows(selection.runs),
       };
+    case "surface-triangles":
+      return {
+        header: [...SURFACE_TRIANGLE_COLUMNS],
+        rows: surfaceTriangleRows(selection.surfaces),
+      };
+    case "surface-contours":
+      // DXF only (D-207) — parameterProblems refuses tabular.
+      return { header: [], rows: [] };
     case "qa-issues":
       return {
         header: [...QA_ISSUE_COLUMNS],

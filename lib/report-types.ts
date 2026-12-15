@@ -21,6 +21,7 @@ import type { LevelingRun } from "./leveling-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import type { ApprovalMark } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
+import type { SurfaceRecord } from "./surface-types";
 import type { TraverseRun } from "./traverse-types";
 import type { DatasetStatus, DatasetType, SurveyPoint } from "./types";
 
@@ -42,6 +43,8 @@ export const REPORT_TYPES = [
   "leveling",
   // PS-15 D-188: as-built deviations from a saved stakeout run.
   "stakeout",
+  // PS-16 D-207: surface summary from a saved surface.
+  "surface",
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
@@ -81,6 +84,10 @@ export interface ReportParameters {
   orientation: ReportOrientation;
   /** Optional letterhead organization name (D-157), ≤120 chars. */
   organizationName?: string;
+  /** Surface report only: contour interval, metres (PS-16
+   *  D-201/D-207). Normalized to the 1.0 m default for the
+   *  surface type, removed for every other type. */
+  contourIntervalM?: number;
 }
 
 /** Declared parameter bounds (§5): outside = named error. */
@@ -214,6 +221,8 @@ export interface ReportSnapshot {
   levelingRun: LevelingRun | null;
   /** Saved stakeout run (PS-15 D-188). Absent/null otherwise. */
   stakeoutRun?: StakeoutRun | null;
+  /** Saved surface (PS-16 D-207). Absent/null otherwise. */
+  surface?: SurfaceRecord | null;
   /** Approval mark at snapshot time (PS-14 D-171); the app
    *  layer always sets it. Absent = unapproved (pure layer). */
   approval?: ApprovalMark;

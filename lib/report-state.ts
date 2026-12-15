@@ -30,6 +30,8 @@ export interface ReportFormInputs {
   includeArchived: boolean;
   orientation: ReportOrientation;
   organizationName: string;
+  /** Surface report contour interval, metres as text (D-201). */
+  contourIntervalM: string;
 }
 
 export interface ReportStateData {
@@ -49,6 +51,7 @@ export interface ReportStateData {
   reportQaRuns: ReportSourceRunOption[];
   reportLevelingRuns: ReportSourceRunOption[];
   reportStakeoutRuns: ReportSourceRunOption[];
+  reportSurfaces: ReportSourceRunOption[];
   reportSourceRunsLoaded: boolean;
   reportSourceRunsHasMore: boolean;
 }
@@ -60,6 +63,7 @@ export interface ReportStateActions {
   setReportIncludeArchived: (include: boolean) => void;
   setReportOrientation: (orientation: ReportOrientation) => void;
   setReportOrganizationName: (name: string) => void;
+  setReportContourInterval: (value: string) => void;
   loadReportRole: () => Promise<void>;
   loadReportRecords: () => Promise<void>;
   loadMoreReportRecords: () => Promise<void>;
@@ -107,6 +111,7 @@ export function initialReportData(): ReportStateData {
       includeArchived: false,
       orientation: "portrait",
       organizationName: readStoredOrganizationName(),
+      contourIntervalM: "1",
     },
     reportPreview: null,
     reportWorking: false,
@@ -122,6 +127,7 @@ export function initialReportData(): ReportStateData {
     reportQaRuns: [],
     reportLevelingRuns: [],
     reportStakeoutRuns: [],
+    reportSurfaces: [],
     reportSourceRunsLoaded: false,
     reportSourceRunsHasMore: false,
   };

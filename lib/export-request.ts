@@ -46,6 +46,8 @@ export interface ExportFormInputs {
    * the dataset CRS, no conversion.
    */
   targetCrs: string;
+  /** Contour interval text for surface-contours (PS-16 D-201). */
+  contourIntervalM: string;
 }
 
 /** Defaults from §4.3, as form inputs. */
@@ -59,6 +61,7 @@ export function initialExportInputs(): ExportFormInputs {
     includeLabels: d.includeLabels,
     labelHeightM: String(d.labelHeightM),
     targetCrs: "",
+    contourIntervalM: "1",
   };
 }
 
@@ -108,6 +111,9 @@ export function buildExportParameters(
       isCrsId(inputs.targetCrs)
         ? { targetCrs: inputs.targetCrs as CrsId }
         : {}),
+      ...(inputs.kind === "surface-contours"
+        ? { contourIntervalM: Number(inputs.contourIntervalM.trim()) }
+        : {}),
     },
   };
 }
@@ -126,7 +132,11 @@ export function exportFormatBlockReason(
   crs: CrsDescriptor | null,
   targetCrs: string = "",
 ): string | null {
-  if (
+  if (kind === "surface-contours") {
+    if (format !== "dxf") {
+      return `${format.toUpperCase()} export cannot carry surface contours; surface-contours exports DXF only`;
+    }
+  } else if (
     kind !== "points" &&
     format !== "csv" &&
     format !== "txt" &&

@@ -26,6 +26,7 @@ import type { QaIssue, QaRun } from "./qa-types";
 import type { ReportRecord } from "./report-types";
 import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
+import type { SurfaceRecord } from "./surface-types";
 import type { TraverseRun } from "./traverse-types";
 import type {
   Dataset,
@@ -55,6 +56,7 @@ export const SYNC_ENTITIES = [
   "reports",
   "reviewRecords",
   "stakeoutRuns",
+  "surfaces",
   "auditLog",
 ] as const;
 export type SyncEntity = (typeof SYNC_ENTITIES)[number];
@@ -75,6 +77,7 @@ export const SYNC_CLOUD_TABLES: Record<SyncEntity, string> = {
   reports: "reports",
   reviewRecords: "review_records",
   stakeoutRuns: "stakeout_runs",
+  surfaces: "surfaces",
   auditLog: "audit_log",
 };
 
@@ -103,6 +106,8 @@ export const SYNC_PUSH_ORDER: readonly SyncEntity[] = [
   // PS-15: after reviewRecords (a run's designApproval mark
   // names a review record the 0008 trigger verifies).
   "stakeoutRuns",
+  // PS-16: after stakeoutRuns; audit rows still last.
+  "surfaces",
   "auditLog",
 ];
 
@@ -122,6 +127,7 @@ export type LocalSyncRecord =
   | ReportRecord
   | ReviewRecord
   | StakeoutRun
+  | SurfaceRecord
   | AuditEntry;
 
 // ---------------------------------------------------------------------------
@@ -168,6 +174,7 @@ export const AUDIT_ACTIONS = [
   "review.approve",
   "review.reject",
   "stakeout.save",
+  "surface.save",
   "sync.push",
   "sync.pull",
   "sync.force-push",

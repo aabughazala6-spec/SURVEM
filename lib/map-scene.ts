@@ -29,6 +29,10 @@ import {
 import { gridLines, scaleBarFor } from "./map-grid";
 import { buildMapLabels } from "./map-labels";
 import {
+  buildSurfaceOverlayCommands,
+  type SurfaceMapOverlay,
+} from "./map-surface-overlay";
+import {
   MAX_UNDRAWABLE_CODES,
   isDrawablePoint,
   mapUnitsForCrs,
@@ -240,6 +244,8 @@ export interface BuildMapSceneInput {
   size: MapPanelSize;
   /** Shared table/map selection (D-83); null when none. */
   selectedPointId: string | null;
+  /** Surface contours/triangles overlay (PS-16 D-211). */
+  surfaceOverlay?: SurfaceMapOverlay | null;
 }
 
 function clampScreen(value: number): number {
@@ -329,6 +335,11 @@ export function buildMapScene(input: BuildMapSceneInput): MapScene {
   if (layers.showGrid) {
     commands.push(...gridLines(view, size));
   }
+  const overlay =
+    input.surfaceOverlay === undefined || input.surfaceOverlay === null
+      ? null
+      : buildSurfaceOverlayCommands(input.surfaceOverlay, view, size);
+  if (overlay !== null) commands.push(...overlay.commands);
   const batch = (
     status: "active" | "archived",
     points: ScenePoint[],
@@ -396,6 +407,12 @@ export function buildMapScene(input: BuildMapSceneInput): MapScene {
       outsideView: displayed.length - inFrame,
       labelsShown,
       labelsHidden,
+      ...(overlay === null
+        ? {}
+        : {
+            surfaceSegmentsDrawn: overlay.segmentsDrawn,
+            surfaceSegmentsHidden: overlay.segmentsHidden,
+          }),
     },
     zeroSize: false,
   };

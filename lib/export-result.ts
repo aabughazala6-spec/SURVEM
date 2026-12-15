@@ -27,6 +27,8 @@ export const EXPORT_KIND_LABELS: Record<ExportKind, string> = {
   "qa-issues": "QA issues",
   "leveling-runs": "Leveling stations",
   "stakeout-runs": "Stakeout deviations",
+  "surface-triangles": "Surface triangles",
+  "surface-contours": "Surface contours",
 };
 
 export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
@@ -82,7 +84,10 @@ export function formatExportParameters(
   } else if (parameters.targetCrs !== undefined) {
     parts.push(`target CRS ${parameters.targetCrs}`);
   }
-  if (parameters.format === "dxf") {
+  if (parameters.contourIntervalM !== undefined) {
+    parts.push(`contour interval ${parameters.contourIntervalM} m`);
+  }
+  if (parameters.format === "dxf" && parameters.kind === "points") {
     parts.push(
       parameters.includeLabels
         ? `labels ${parameters.labelHeightM} m`

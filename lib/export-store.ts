@@ -136,6 +136,8 @@ export function createExportState(
       patchInputs({ includeLabels }),
     setExportLabelHeight: (labelHeightM) => patchInputs({ labelHeightM }),
     setExportTargetCrs: (targetCrs) => patchInputs({ targetCrs }),
+    setExportContourInterval: (contourIntervalM) =>
+      patchInputs({ contourIntervalM }),
 
     loadExportRole: async () => {
       const { activeProjectId, actingUserId } = get();

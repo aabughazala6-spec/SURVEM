@@ -46,7 +46,7 @@ export const arPanelsB: { [K in keyof typeof enPanelsB]: string } = {
   "qa.resultTitle": "نتيجة QA — الحكم: {verdict}",
   "qa.notDeclared": "غير معلَن",
   "qa.resultMeta": "CRS {crs} • {staleness} • حُسب {time}",
-  "qa.examined": "فُحص: {points} نقطة، {observations} رصد، {runs} تشغيل ترافيرس، {levelingRuns} تشغيل ميزانية، {stakeoutRuns} تشغيل توقيع ({archivedPoints} نقطة مؤرشفة، {archivedObservations} رصد مؤرشف لم يُحكم عليه)",
+  "qa.examined": "فُحص: {points} نقطة، {observations} رصد، {runs} تشغيل ترافيرس، {levelingRuns} تشغيل ميزانية، {stakeoutRuns} تشغيل توقيع، {surfaces} سطح ({archivedPoints} نقطة مؤرشفة، {archivedObservations} رصد مؤرشف لم يُحكم عليه)",
   "qa.parametersLine": "المعاملات: {parameters}",
   "qa.issueCounts": "المشكلات: {error} خطأ، {warning} تحذير، {info} معلومة",
   "qa.skippedNote": "{count} فحص متخطى — الفحوص المتخطاة لم تُحسب ناجحة.",

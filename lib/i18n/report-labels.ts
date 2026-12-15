@@ -27,6 +27,7 @@ import {
   DELTA_H_UNAVAILABLE_KEYS,
   STAKEOUT_POINT_VERDICT_KEYS,
   STAKEOUT_VERDICT_KEYS,
+  SURFACE_EXCLUSION_REASON_KEYS,
 } from "./enum-keys";
 import { translatorFor, type Locale, type TranslateFn } from "./index";
 
@@ -46,6 +47,7 @@ const ENUM_GROUPS: Record<string, Record<string, MessageKey>> = {
   stakeoutVerdict: STAKEOUT_VERDICT_KEYS,
   stakeoutPointVerdict: STAKEOUT_POINT_VERDICT_KEYS,
   deltaHUnavailable: DELTA_H_UNAVAILABLE_KEYS,
+  surfaceExclusionReason: SURFACE_EXCLUSION_REASON_KEYS,
 };
 
 /** runStatus is shared by traverse/leveling with the same values. */

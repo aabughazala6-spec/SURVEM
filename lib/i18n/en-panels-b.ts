@@ -44,7 +44,7 @@ export const enPanelsB = {
   "qa.resultTitle": "QA result — verdict: {verdict}",
   "qa.notDeclared": "not declared",
   "qa.resultMeta": "CRS {crs} • {staleness} • computed {time}",
-  "qa.examined": "Examined: {points} points, {observations} observations, {runs} traverse runs, {levelingRuns} leveling runs, {stakeoutRuns} stakeout runs ({archivedPoints} archived points, {archivedObservations} archived observations not judged)",
+  "qa.examined": "Examined: {points} points, {observations} observations, {runs} traverse runs, {levelingRuns} leveling runs, {stakeoutRuns} stakeout runs, {surfaces} surfaces ({archivedPoints} archived points, {archivedObservations} archived observations not judged)",
   "qa.parametersLine": "Parameters: {parameters}",
   "qa.issueCounts": "Issues: {error} error, {warning} warning, {info} info",
   "qa.skippedNote": "{count} check(s) skipped — skipped checks were not counted as passed.",

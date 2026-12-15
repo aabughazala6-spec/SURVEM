@@ -113,6 +113,7 @@ export default function QaResultView({
           // Pre-PS-12 runs examined no leveling runs (AC-10).
           levelingRuns: run.examined.levelingRuns ?? 0,
           stakeoutRuns: run.examined.stakeoutRuns ?? 0,
+          surfaces: run.examined.surfaces ?? 0,
           archivedPoints: run.examined.archivedPoints,
           archivedObservations: run.examined.archivedObservations,
         })}

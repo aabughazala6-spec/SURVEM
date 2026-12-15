@@ -72,6 +72,16 @@ export function normalizeReportParameters(
       `organization name exceeds ${REPORT_PARAMETER_BOUNDS.organizationNameMaxLength} characters`,
     );
   }
+  const isSurface = raw.reportType === "surface";
+  const contourIntervalM = raw.contourIntervalM ?? 1;
+  if (
+    isSurface &&
+    (!Number.isFinite(contourIntervalM) || contourIntervalM <= 0)
+  ) {
+    throw invalid(
+      "contour interval must be finite and above 0 metres",
+    );
+  }
   return {
     reportType: raw.reportType,
     sourceRecordId: isCoordinate ? null : sourceRecordId,
@@ -81,6 +91,7 @@ export function normalizeReportParameters(
     ...(organizationName !== undefined && organizationName !== ""
       ? { organizationName }
       : {}),
+    ...(isSurface ? { contourIntervalM } : {}),
   };
 }
 
@@ -95,7 +106,8 @@ export function reportParametersEqual(
     a.language === b.language &&
     a.includeArchived === b.includeArchived &&
     a.orientation === b.orientation &&
-    (a.organizationName ?? null) === (b.organizationName ?? null)
+    (a.organizationName ?? null) === (b.organizationName ?? null) &&
+    (a.contourIntervalM ?? null) === (b.contourIntervalM ?? null)
   );
 }
 

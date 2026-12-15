@@ -325,6 +325,18 @@ export interface ScaleBarCommand {
   label: string;
 }
 
+/**
+ * One surface overlay polyline (PS-16 D-211): contour minor /
+ * major, or a TIN edge. Screen points in draw order; `closed`
+ * joins last to first. Drawn above the grid, below points.
+ */
+export interface SurfaceLineCommand {
+  type: "surface-line";
+  kind: "contour" | "contour-major" | "triangle";
+  closed: boolean;
+  points: ScreenPoint[];
+}
+
 /** Fixed north arrow — north is always up, no view rotation. */
 export interface NorthArrowCommand {
   type: "north-arrow";
@@ -332,6 +344,7 @@ export interface NorthArrowCommand {
 
 export type MapSceneCommand =
   | GridLineCommand
+  | SurfaceLineCommand
   | PointsCommand
   | LabelCommand
   | SelectedCommand
@@ -360,6 +373,10 @@ export interface MapSceneCounts extends MapCounts {
    * displayed point, since none can be labelled there.
    */
   labelsHidden: number;
+  /** Surface overlay segments drawn (PS-16 D-211 cap). */
+  surfaceSegmentsDrawn?: number;
+  /** Surface overlay segments past the cap, declared. */
+  surfaceSegmentsHidden?: number;
 }
 
 /**

@@ -25,6 +25,7 @@ export interface DatasetEntityCounts {
   reports: number;
   reviewRecords: number;
   stakeoutRuns: number;
+  surfaces: number;
 }
 
 export const EMPTY_DATASET_COUNTS: DatasetEntityCounts = {
@@ -39,6 +40,7 @@ export const EMPTY_DATASET_COUNTS: DatasetEntityCounts = {
   reports: 0,
   reviewRecords: 0,
   stakeoutRuns: 0,
+  surfaces: 0,
 };
 
 function fnv(text: string, seed: number): string {
@@ -153,11 +155,16 @@ export function datasetFingerprint(
   // PS-15 follows the same rule from day one (B1):
   // stakeoutRuns is omitted while zero, so a PS-14-era stored
   // fingerprint stays comparable byte-for-byte.
-  const { reports, reviewRecords, stakeoutRuns, ...rest } = counts;
+  // PS-16 follows the same rule from day one (B1): surfaces
+  // is omitted while zero, so a PS-15-era stored fingerprint
+  // stays comparable byte-for-byte.
+  const { reports, reviewRecords, stakeoutRuns, surfaces, ...rest } =
+    counts;
   const effective: Record<string, number> = { ...rest };
   if (reports > 0) effective.reports = reports;
   if (reviewRecords > 0) effective.reviewRecords = reviewRecords;
   if (stakeoutRuns > 0) effective.stakeoutRuns = stakeoutRuns;
+  if (surfaces > 0) effective.surfaces = surfaces;
   return fingerprintOf(dataset, effective, [...contentHashes].sort());
 }
 
@@ -188,12 +195,14 @@ export function legacyDatasetFingerprints(
   if (
     counts.reports === 0 &&
     counts.reviewRecords === 0 &&
-    counts.stakeoutRuns === 0
+    counts.stakeoutRuns === 0 &&
+    counts.surfaces === 0
   ) {
     const {
       reports: _reports,
       reviewRecords: _reviewRecords,
       stakeoutRuns: _stakeoutRuns,
+      surfaces: _surfaces,
       ...ps12Counts
     } = counts;
     variants.push(
@@ -204,7 +213,8 @@ export function legacyDatasetFingerprints(
           (hash) =>
             !hash.startsWith("reports:") &&
             !hash.startsWith("reviewRecords:") &&
-            !hash.startsWith("stakeoutRuns:"),
+            !hash.startsWith("stakeoutRuns:") &&
+            !hash.startsWith("surfaces:"),
         ),
       ),
     );
@@ -219,6 +229,7 @@ export function legacyDatasetFingerprints(
               !hash.startsWith("reports:") &&
               !hash.startsWith("reviewRecords:") &&
               !hash.startsWith("stakeoutRuns:") &&
+              !hash.startsWith("surfaces:") &&
               !hash.startsWith("levelingRuns:"),
           ),
         ),

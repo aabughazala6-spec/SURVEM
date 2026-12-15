@@ -211,6 +211,7 @@ export async function pullCloudProject(
         reports: [],
         reviewRecords: [],
         stakeoutRuns: [],
+        surfaces: [],
       },
       audit: [],
       outbox: [],

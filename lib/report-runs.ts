@@ -294,6 +294,7 @@ async function generateReportImpl(
       dbInstance.reports,
       dbInstance.reviewRecords,
       dbInstance.stakeoutRuns,
+      dbInstance.surfaces,
       dbInstance.syncOutbox,
       dbInstance.auditLog,
     ],

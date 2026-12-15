@@ -148,6 +148,7 @@ export const QA_CHECK_KEYS: Record<QaCheckId, MessageKey> = {
   "observation-consistency": "qa.check.observation-consistency",
   "leveling-closure": "qa.check.leveling-closure",
   "asbuilt-deviation": "qa.check.asbuilt-deviation",
+  "surface-coverage": "qa.check.surface-coverage",
 };
 
 export const QA_VERDICT_KEYS: Record<QaVerdict, MessageKey> = {
@@ -185,6 +186,8 @@ export const EXPORT_KIND_KEYS: Record<ExportKind, MessageKey> = {
   "qa-issues": "export.kind.qa-issues",
   "leveling-runs": "export.kind.leveling-runs",
   "stakeout-runs": "export.kind.stakeout-runs",
+  "surface-triangles": "export.kind.surface-triangles",
+  "surface-contours": "export.kind.surface-contours",
 };
 
 export const EXPORT_FORMAT_KEYS: Record<ExportFormat, MessageKey> = {
@@ -220,6 +223,7 @@ export const ENTITY_KEYS: Record<SyncEntity, MessageKey> = {
   reports: "common.entity.reports",
   reviewRecords: "common.entity.reviewRecords",
   stakeoutRuns: "common.entity.stakeoutRuns",
+  surfaces: "common.entity.surfaces",
   auditLog: "common.entity.auditLog",
 };
 
@@ -268,6 +272,7 @@ export const REPORT_TYPE_KEYS: Record<ReportType, MessageKey> = {
   traverse: "report.type.traverse",
   leveling: "report.type.leveling",
   stakeout: "report.type.stakeout",
+  surface: "report.type.surface",
 };
 
 export const REPORT_LANGUAGE_KEYS: Record<ReportLanguage, MessageKey> = {
@@ -312,4 +317,16 @@ export const DELTA_H_UNAVAILABLE_KEYS: Record<
     "stakeout.deltaHUnavailable.asbuilt-height-missing",
   "both-heights-missing": "stakeout.deltaHUnavailable.both-heights-missing",
   "height-kind-mismatch": "stakeout.deltaHUnavailable.height-kind-mismatch",
+};
+
+import type { SurfaceExclusionReason } from "../surface-types";
+
+export const SURFACE_EXCLUSION_REASON_KEYS: Record<
+  SurfaceExclusionReason,
+  MessageKey
+> = {
+  archived: "surface.exclusionReason.archived",
+  "no-elevation": "surface.exclusionReason.no-elevation",
+  "height-kind-mismatch": "surface.exclusionReason.height-kind-mismatch",
+  "duplicate-location": "surface.exclusionReason.duplicate-location",
 };

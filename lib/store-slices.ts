@@ -52,6 +52,10 @@ import {
   createStakeoutState,
   initialStakeoutData,
 } from "./stakeout-store";
+import {
+  createSurfaceState,
+  initialSurfaceData,
+} from "./surface-store";
 import { createSyncState, initialSyncData } from "./sync-store";
 import {
   createTraverseState,
@@ -71,6 +75,7 @@ export function initialFeatureData() {
     ...initialReportData(),
     ...initialReviewData(),
     ...initialStakeoutData(),
+    ...initialSurfaceData(),
     ...initialMapData(),
     ...initialCrsData(),
     ...initialSyncData(),
@@ -97,6 +102,7 @@ export function createFeatureSlices(
     ...createReportState(dbInstance, set, get),
     ...createReviewState(dbInstance, set, get),
     ...createStakeoutState(dbInstance, set, get),
+    ...createSurfaceState(dbInstance, set, get),
     ...createMapState(dbInstance, set, get),
     ...createCrsState(dbInstance, set, get),
     ...createSyncState(dbInstance, set, get),

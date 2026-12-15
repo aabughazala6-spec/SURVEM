@@ -88,9 +88,10 @@ describe("leveling-closure QA check (D-147)", () => {
     // PS-15 appended asbuilt-deviation after it (D-190); the
     // catalogue stays append-only, leveling-closure keeps its
     // position.
-    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 2]).toBe("leveling-closure");
-    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 1]).toBe("asbuilt-deviation");
-    expect(QA_CHECK_IDS).toHaveLength(11);
+    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 3]).toBe("leveling-closure");
+    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 2]).toBe("asbuilt-deviation");
+    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 1]).toBe("surface-coverage");
+    expect(QA_CHECK_IDS).toHaveLength(12);
   });
 
   it("no runs is a declared skip, never a claimed pass", () => {
@@ -203,7 +204,7 @@ describe("leveling-closure QA check (D-147)", () => {
       ADMIN_ID,
     );
     if (!evaluated.ok) throw new Error(evaluated.errors.join("; "));
-    expect(evaluated.value.checkResults).toHaveLength(11); // PS-15 D-190
+    expect(evaluated.value.checkResults).toHaveLength(12); // PS-16 D-206
     expect(evaluated.value.examined.levelingRuns).toBe(1);
     const result = evaluated.value.checkResults.find(
       (entry) => entry.checkId === "leveling-closure",

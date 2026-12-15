@@ -26,6 +26,7 @@ import type { TraverseRun } from "./traverse-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import type { ApprovalMark } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
+import type { SurfaceRecord } from "./surface-types";
 
 // ---------------------------------------------------------------------------
 // Format / content-kind enums — §4.2/§4.3 (D-65/D-66), closed
@@ -53,6 +54,9 @@ export const EXPORT_KINDS = [
   "leveling-runs",
   // PS-15 D-189: stakeout deviations, tabular CSV/TXT only.
   "stakeout-runs",
+  // PS-16 D-207: surface triangles tabular CSV/TXT; contours DXF.
+  "surface-triangles",
+  "surface-contours",
 ] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
@@ -114,6 +118,14 @@ export interface ExportParameters {
    * approved or marked unapproved. Absent on pre-PS-14 records.
    */
   approval?: ApprovalMark;
+  /**
+   * Contour interval in metres (PS-16 D-201/D-207):
+   * surface-contours kind only, default 1. Normalization
+   * removes it for every other kind and forces the default
+   * when absent, so the recorded parameters always name the
+   * interval that drew the file.
+   */
+  contourIntervalM?: number;
 }
 
 /**
@@ -193,6 +205,9 @@ export interface ExportSnapshot {
   /** All stakeout runs in the dataset (PS-15 D-189). Absent on
    *  pre-PS-15 snapshot constructors — read as empty. */
   stakeoutRuns?: readonly StakeoutRun[];
+  /** All surfaces in the dataset (PS-16 D-207). Absent on
+   *  pre-PS-16 snapshot constructors — read as empty. */
+  surfaces?: readonly SurfaceRecord[];
   /**
    * Approval mark at snapshot time (PS-14 D-171). The
    * application layer always sets it, so generated files carry

@@ -40,6 +40,7 @@ export async function readReportSnapshot(
       dbInstance.qaIssues,
       dbInstance.reviewRecords,
       dbInstance.stakeoutRuns,
+      dbInstance.surfaces,
     ],
     async () =>
       readReportSnapshotInTransaction(
@@ -141,6 +142,16 @@ export async function readReportSnapshotInTransaction(
           : await dbInstance.levelingRuns.get(parameters.sourceRecordId);
       if (run !== undefined && run.datasetId === datasetId) {
         snapshot.levelingRun = run;
+      }
+      break;
+    }
+    case "surface": {
+      const surface =
+        parameters.sourceRecordId === null
+          ? undefined
+          : await dbInstance.surfaces.get(parameters.sourceRecordId);
+      if (surface !== undefined && surface.datasetId === datasetId) {
+        snapshot.surface = surface;
       }
       break;
     }

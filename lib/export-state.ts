@@ -62,6 +62,8 @@ export interface ExportStateData {
   exportLevelingRuns: ExportSourceRunOption[];
   /** Selectable stakeout runs of the active dataset (PS-15). */
   exportStakeoutRuns: ExportSourceRunOption[];
+  /** Selectable surfaces of the active dataset (PS-16). */
+  exportSurfaces: ExportSourceRunOption[];
   /** True once the source-run options have been loaded. */
   exportSourceRunsLoaded: boolean;
   /** True when older traverse runs exist beyond the loaded page. */
@@ -72,6 +74,8 @@ export interface ExportStateData {
   exportLevelingRunsHasMore: boolean;
   /** True when older stakeout runs exist beyond the loaded page. */
   exportStakeoutRunsHasMore: boolean;
+  /** True when older surfaces exist beyond the loaded page. */
+  exportSurfacesHasMore: boolean;
 }
 
 export interface ExportStateActions {
@@ -89,6 +93,8 @@ export interface ExportStateActions {
   setExportLabelHeight: (value: string) => void;
   /** Choose converted-export target CRS, "" = dataset CRS (clears preview). */
   setExportTargetCrs: (targetCrs: string) => void;
+  /** Edit contour interval text, surface-contours (clears preview). */
+  setExportContourInterval: (value: string) => void;
   /** Load the acting user's role in the active project. */
   loadExportRole: () => Promise<void>;
   /** Load the export records of the active dataset (newest page). */
@@ -137,11 +143,13 @@ export function initialExportData(): ExportStateData {
     exportQaRuns: [],
     exportLevelingRuns: [],
     exportStakeoutRuns: [],
+    exportSurfaces: [],
     exportSourceRunsLoaded: false,
     exportTraverseRunsHasMore: false,
     exportQaRunsHasMore: false,
     exportLevelingRunsHasMore: false,
     exportStakeoutRunsHasMore: false,
+    exportSurfacesHasMore: false,
   };
 }
 

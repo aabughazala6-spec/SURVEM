@@ -34,6 +34,7 @@ import {
 import type { ReportParameters, ReportRecord } from "./report-types";
 import type { SurvemState } from "./store";
 import { listStakeoutRuns } from "./stakeout-runs";
+import { listSurfaces } from "./surface-records";
 import { listTraverseRuns } from "./traverse-apply";
 
 export {
@@ -98,6 +99,7 @@ export function createReportState(
       ...(inputs.organizationName.trim() === ""
         ? {}
         : { organizationName: inputs.organizationName }),
+      contourIntervalM: Number(inputs.contourIntervalM),
     };
   }
 
@@ -140,11 +142,12 @@ export function createReportState(
   ): Promise<void> {
     const actor = get().actingUserId;
     const page = { limit: REPORT_RECORDS_PAGE_SIZE, offset };
-    const [traverse, qa, leveling, stakeout] = await Promise.all([
+    const [traverse, qa, leveling, stakeout, surfaces] = await Promise.all([
       listTraverseRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listQaRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listLevelingRuns(context.projectId, context.datasetId, page, dbInstance, actor),
       listStakeoutRuns(context.projectId, context.datasetId, page, dbInstance, actor),
+      listSurfaces(context.projectId, context.datasetId, page, dbInstance, actor),
     ]);
     if (!isCurrent(context)) return;
     const options = (
@@ -167,7 +170,13 @@ export function createReportState(
           name: `${new Date(view.run.createdAt).toISOString()} (${view.run.summary.verdict}, ${view.run.summary.matchedCount})`,
         }))
       : [];
-    const anyFull = [traverse, qa, leveling, stakeout].some(
+    const surfaceOptions: ReportSourceRunOption[] = surfaces.ok
+      ? surfaces.value.map((view) => ({
+          id: view.surface.id,
+          name: `${new Date(view.surface.createdAt).toISOString()} (${view.surface.summary.usedCount} pts, ${view.surface.heightKind})`,
+        }))
+      : [];
+    const anyFull = [traverse, qa, leveling, stakeout, surfaces].some(
       (result) => result.ok && result.value.length === REPORT_RECORDS_PAGE_SIZE,
     );
     set({
@@ -175,6 +184,7 @@ export function createReportState(
       reportQaRuns: merge(get().reportQaRuns, options(qa)),
       reportLevelingRuns: merge(get().reportLevelingRuns, options(leveling)),
       reportStakeoutRuns: merge(get().reportStakeoutRuns, stakeoutOptions),
+      reportSurfaces: merge(get().reportSurfaces, surfaceOptions),
       reportSourceRunsLoaded: true,
       reportSourceRunsHasMore: anyFull,
     });
@@ -194,6 +204,8 @@ export function createReportState(
       storeOrganizationName(organizationName);
       patchInputs({ organizationName });
     },
+    setReportContourInterval: (contourIntervalM) =>
+      patchInputs({ contourIntervalM }),
 
     loadReportRole: async () => {
       const context = activeContext();

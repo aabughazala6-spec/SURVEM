@@ -252,6 +252,7 @@ export async function adoptProject(
       dbInstance.reports,
       dbInstance.reviewRecords,
       dbInstance.stakeoutRuns,
+      dbInstance.surfaces,
       dbInstance.syncOutbox,
       dbInstance.auditLog,
       dbInstance.syncState,
@@ -394,6 +395,11 @@ export async function adoptProject(
         "stakeoutRuns",
         dbInstance.stakeoutRuns,
         fresh.scoped.stakeoutRuns,
+      );
+      await rewriteCreatedBy(
+        "surfaces",
+        dbInstance.surfaces,
+        fresh.scoped.surfaces,
       );
 
       // Outbox intents authored by local-user become the

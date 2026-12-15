@@ -69,6 +69,11 @@ export interface CloudProjectSnapshot {
    *  PS-13 M1 pattern): scoped.stakeoutRuns is
    *  empty-by-absence, not empty-by-content. */
   stakeoutRunsTableMissing?: boolean;
+  /** True when the cloud `surfaces` table does not exist yet
+   *  (migration 0009 pending, PS-16 deployment order — the
+   *  PS-13 M1 pattern): scoped.surfaces is
+   *  empty-by-absence, not empty-by-content. */
+  surfacesTableMissing?: boolean;
 }
 
 /** PostgREST/Postgres "table does not exist" (0006 pending). */
@@ -106,6 +111,7 @@ function emptyScoped(): Record<DatasetScopedEntity, CloudRow[]> {
     reports: [],
     reviewRecords: [],
     stakeoutRuns: [],
+    surfaces: [],
   };
 }
 
@@ -150,6 +156,7 @@ export async function fetchCloudProject(
   let reportsTableMissing = false;
   let reviewRecordsTableMissing = false;
   let stakeoutRunsTableMissing = false;
+  let surfacesTableMissing = false;
   if (datasetIds.length > 0) {
     for (const entity of DATASET_SCOPED_ENTITIES) {
       const result = await selectAll(client, SYNC_CLOUD_TABLES[entity], [
@@ -184,6 +191,17 @@ export async function fetchCloudProject(
         ) {
           stakeoutRunsTableMissing = true;
           scoped.stakeoutRuns = [];
+          continue;
+        }
+        // PS-16: same declared degradation for surfaces while
+        // migration 0009 is pending (apply 0009 before this
+        // code goes live, spec §10.4).
+        if (
+          entity === "surfaces" &&
+          isMissingTableError(result.error)
+        ) {
+          surfacesTableMissing = true;
+          scoped.surfaces = [];
           continue;
         }
         return result;
@@ -228,6 +246,7 @@ export async function fetchCloudProject(
       ...(stakeoutRunsTableMissing
         ? { stakeoutRunsTableMissing: true }
         : {}),
+      ...(surfacesTableMissing ? { surfacesTableMissing: true } : {}),
     },
   };
 }

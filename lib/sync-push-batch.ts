@@ -63,6 +63,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "reports",
   "reviewRecords",
   "stakeoutRuns",
+  "surfaces",
 ]);
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
@@ -213,7 +214,9 @@ export async function pushGenericBatch(
         (ctx.cloud.reviewRecordsTableMissing === true &&
           entry.action.startsWith("review.")) ||
         (ctx.cloud.stakeoutRunsTableMissing === true &&
-          entry.action === "stakeout.save")
+          entry.action === "stakeout.save") ||
+        (ctx.cloud.surfacesTableMissing === true &&
+          entry.action === "surface.save")
       ) {
         // P-07 M4: review audit rows are held WITH the review
         // intents while 0007 is pending — an audit row naming a
@@ -224,7 +227,9 @@ export async function pushGenericBatch(
           item,
           entry.action === "stakeout.save"
             ? "cloud stakeout_runs table does not exist yet (migration 0008 has not been applied — owner step); stakeout audit rows stay pending with the stakeout run entries"
-            : "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review audit rows stay pending with the review decision entries",
+            : entry.action === "surface.save"
+              ? "cloud surfaces table does not exist yet (migration 0009 has not been applied — owner step); surface audit rows stay pending with the surface entries"
+              : "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review audit rows stay pending with the review decision entries",
         );
         continue;
       }
@@ -247,9 +252,11 @@ export async function pushGenericBatch(
       const auditRecordEntity =
         entry.action === "stakeout.save"
           ? "stakeoutRuns"
-          : entry.action.startsWith("review.")
-            ? "reviewRecords"
-            : null;
+          : entry.action === "surface.save"
+            ? "surfaces"
+            : entry.action.startsWith("review.")
+              ? "reviewRecords"
+              : null;
       if (
         auditRecordEntity !== null &&
         entry.recordId !== undefined &&
@@ -265,7 +272,9 @@ export async function pushGenericBatch(
           item,
           auditRecordEntity === "stakeoutRuns"
             ? `stakeout audit row held: run record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`
-            : `review audit row held: decision record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`,
+            : auditRecordEntity === "surfaces"
+              ? `surface audit row held: surface record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`
+              : `review audit row held: decision record ${entry.recordId} has not landed in the cloud yet; the audit row stays pending with it`,
         );
         continue;
       }

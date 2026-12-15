@@ -46,6 +46,7 @@ import QaPanel from "../../../../../components/QaPanel";
 import ReportPanel from "../../../../../components/ReportPanel";
 import ReviewPanel from "../../../../../components/ReviewPanel";
 import StakeoutPanel from "../../../../../components/StakeoutPanel";
+import SurfacePanel from "../../../../../components/SurfacePanel";
 import TraversePanel from "../../../../../components/TraversePanel";
 import {
   selectActiveDataset,
@@ -319,6 +320,13 @@ export default function DatasetWorkspacePage({
             stakeout history marked and refuse new runs (PS-15
             D-191). */}
         <StakeoutPanel />
+      </div>
+
+      <div className="report-no-print mt-6">
+        {/* No freeze prop: archived datasets/projects show the
+            surface history marked and refuse new surfaces
+            (PS-16 D-208). */}
+        <SurfacePanel />
       </div>
 
 

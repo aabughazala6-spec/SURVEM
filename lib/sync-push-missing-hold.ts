@@ -1,0 +1,114 @@
+/**
+ * Missing-migration push holds — PS-13 P-07 M1 pattern,
+ * extended by PS-14/15/16 (D-204 deployment order).
+ *
+ * When a migration has not been applied yet, its table (and
+ * the widened CHECKs that depend on it) does not exist
+ * cloud-side: the affected intents are held pending BY NAME
+ * — nothing cleared, nothing rewritten — while every other
+ * entity syncs. Extracted from lib/sync-push.ts by the
+ * 500-line rule when PS-16 added the 0009 hold; the hold
+ * reasons are byte-identical to the inline originals.
+ */
+import type { CloudProjectSnapshot } from "./sync-fetch";
+import type { PushBatch, PushPlanItem } from "./sync-planner";
+import {
+  stakeoutDependentLabel,
+  stakeoutHoldReason,
+} from "./sync-push-stakeout-hold";
+import {
+  surfaceDependentLabel,
+  surfaceHoldReason,
+} from "./sync-push-surface-hold";
+import type { LocalSyncRecord, SyncEntity } from "./sync-types";
+
+type Hold = (
+  entity: SyncEntity,
+  item: PushPlanItem,
+  reason: string,
+) => void;
+
+const TABLE_HOLDS: Array<{
+  entity: SyncEntity;
+  missing: (cloud: CloudProjectSnapshot) => boolean;
+  reason: string;
+}> = [
+  {
+    entity: "stakeoutRuns",
+    missing: (cloud) => cloud.stakeoutRunsTableMissing === true,
+    reason:
+      "cloud stakeout_runs table does not exist yet (migration 0008 has not been applied — owner step); stakeout run entries stay pending locally",
+  },
+  {
+    entity: "surfaces",
+    missing: (cloud) => cloud.surfacesTableMissing === true,
+    reason:
+      "cloud surfaces table does not exist yet (migration 0009 has not been applied — owner step); surface entries stay pending locally",
+  },
+  {
+    entity: "reviewRecords",
+    missing: (cloud) => cloud.reviewRecordsTableMissing === true,
+    reason:
+      "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review decision entries stay pending locally",
+  },
+  {
+    entity: "reports",
+    missing: (cloud) => cloud.reportsTableMissing === true,
+    reason:
+      "cloud reports table does not exist yet (migration 0006 has not been applied — owner step); report register entries stay pending locally",
+  },
+];
+
+/**
+ * Apply the missing-migration holds to one planned batch.
+ * Returns the batch to push (possibly narrowed), or null
+ * when every item was held.
+ */
+export function applyMissingTableHolds(
+  batch: PushBatch,
+  cloud: CloudProjectSnapshot,
+  localByEntity: Record<SyncEntity, Map<string, LocalSyncRecord>>,
+  hold: Hold,
+): PushBatch | null {
+  for (const tableHold of TABLE_HOLDS) {
+    if (batch.entity === tableHold.entity && tableHold.missing(cloud)) {
+      for (const item of batch.items) {
+        hold(tableHold.entity, item, tableHold.reason);
+      }
+      return null;
+    }
+  }
+  let current = batch;
+  const dependentHolds = [
+    {
+      missing: cloud.surfacesTableMissing === true,
+      label: surfaceDependentLabel,
+      reason: surfaceHoldReason,
+    },
+    {
+      missing: cloud.stakeoutRunsTableMissing === true,
+      label: stakeoutDependentLabel,
+      reason: stakeoutHoldReason,
+    },
+  ];
+  for (const dependent of dependentHolds) {
+    if (
+      !dependent.missing ||
+      !["qaIssues", "exports", "reports"].includes(current.entity)
+    ) {
+      continue;
+    }
+    const remaining: PushPlanItem[] = [];
+    for (const item of current.items) {
+      const what = dependent.label(
+        current.entity,
+        localByEntity[current.entity]?.get(item.recordId),
+      );
+      if (what === null) remaining.push(item);
+      else hold(current.entity, item, dependent.reason(what));
+    }
+    if (remaining.length === 0) return null;
+    current = { ...current, items: remaining };
+  }
+  return current;
+}

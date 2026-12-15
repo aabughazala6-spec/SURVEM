@@ -74,6 +74,9 @@ export interface SyncPreview {
   /** Cloud stakeout_runs table absent (migration 0008
    *  pending, PS-15): sync proceeds, stakeout intents hold. */
   stakeoutRunsTableMissing: boolean;
+  /** Cloud surfaces table absent (migration 0009 pending,
+   *  PS-16): sync proceeds, surface intents hold. */
+  surfacesTableMissing: boolean;
 }
 
 /**
@@ -133,6 +136,8 @@ export async function previewSyncProject(
           fetched.value.reviewRecordsTableMissing === true,
         stakeoutRunsTableMissing:
           fetched.value.stakeoutRunsTableMissing === true,
+        surfacesTableMissing:
+          fetched.value.surfacesTableMissing === true,
       },
     };
   } catch (caught) {
@@ -206,6 +211,11 @@ export async function executeSyncProject(
     if (cloud.stakeoutRunsTableMissing === true) {
       report.notes.push(
         "cloud stakeout_runs table does not exist yet (migration 0008 has not been applied — owner step): sync proceeds for all other records and stakeout run entries are held pending (PS-15 deployment order: apply 0008 before this code goes live)",
+      );
+    }
+    if (cloud.surfacesTableMissing === true) {
+      report.notes.push(
+        "cloud surfaces table does not exist yet (migration 0009 has not been applied — owner step): sync proceeds for all other records and surface entries are held pending (PS-16 deployment order: apply 0009 before this code goes live)",
       );
     }
     if (cloud.reportsTableMissing === true) {

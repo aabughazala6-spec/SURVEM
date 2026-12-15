@@ -12,8 +12,7 @@
  * disagree.
  */
 import type { Observation, SurveyPoint } from "./types";
-import { levelingTextCells } from "./export-leveling";
-import { stakeoutTextCells } from "./export-stakeout";
+import type { SurfaceRecord } from "./surface-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { LevelingRun } from "./leveling-types";
 import type { TraverseRun } from "./traverse-types";
@@ -21,8 +20,6 @@ import { QA_CHECK_IDS, type QaIssue, type QaRun } from "./qa-types";
 import {
   byNameThenId,
   compareText,
-  hasLoneSurrogate,
-  stableStringify,
 } from "./export-format";
 import { isCrsId } from "./crs-types";
 import {
@@ -49,6 +46,8 @@ export type ExportSelection =
   | { kind: "qa-runs"; runs: QaRun[] }
   | { kind: "leveling-runs"; runs: LevelingRun[] }
   | { kind: "stakeout-runs"; runs: StakeoutRun[] }
+  | { kind: "surface-triangles"; surfaces: SurfaceRecord[] }
+  | { kind: "surface-contours"; surfaces: SurfaceRecord[] }
   | {
       kind: "qa-issues";
       /** Runs in file order, each with its issues in stored order. */
@@ -122,6 +121,16 @@ export function selectExportRecords(
         .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       return { kind: "stakeout-runs", runs };
     }
+    case "surface-triangles":
+    case "surface-contours": {
+      // No name on a surface: file order is (createdAt, id).
+      const surfaces = [...(snapshot.surfaces ?? [])]
+        .filter((s) => parameters.runId === undefined || s.id === parameters.runId)
+        .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+      return parameters.kind === "surface-triangles"
+        ? { kind: "surface-triangles", surfaces }
+        : { kind: "surface-contours", surfaces };
+    }
     case "qa-issues": {
       const runs = snapshot.qaRuns
         .filter((r) => parameters.runId === undefined || r.id === parameters.runId)
@@ -168,6 +177,16 @@ export function selectionRecordCount(selection: ExportSelection): number {
         (sum, run) => sum + run.results.length,
         0,
       );
+    case "surface-triangles":
+      return selection.surfaces.reduce(
+        (sum, surface) => sum + surface.triangles.length,
+        0,
+      );
+    case "surface-contours":
+      // Contour polylines are computed, not stored (D-201):
+      // the assessment fills the exact count after generating
+      // them; the selection alone cannot know it.
+      return 0;
     case "qa-issues":
       return selection.groups.reduce(
         (sum, group) => sum + group.issues.length,
@@ -217,8 +236,12 @@ export function normalizeExportParameters(
   // Same for the approval mark (PS-14 D-171): computed by the
   // application layer from the decision records, never caller-set.
   const { conversion: _supplied, approval: _approval, ...rest } = parameters;
+  const contourApplies = parameters.kind === "surface-contours";
   return {
     ...rest,
+    contourIntervalM: contourApplies
+      ? (parameters.contourIntervalM ?? 1)
+      : undefined,
     includeArchived: archivedApplies ? parameters.includeArchived : false,
     includeLabels: labelsApply
       ? parameters.includeLabels
@@ -266,8 +289,38 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
   // since PS-12 D-148 — leveling stations; every other kind is
   // CSV/TXT only. The refusal wording is unchanged for the
   // kinds it already covered.
+  // PS-16 D-207: surface-triangles is tabular CSV/TXT only;
+  // surface-contours is DXF only.
   if (
-    ((format === "dxf" || format === "kml") && kind !== "points") ||
+    kind === "surface-triangles" &&
+    format !== "csv" &&
+    format !== "txt"
+  ) {
+    problems.push({
+      code: "invalid-export-combination",
+      message: `${format.toUpperCase()} export cannot carry surface triangles; surface-triangles exports tabular (CSV/TXT) only`,
+    });
+  }
+  if (kind === "surface-contours" && format !== "dxf") {
+    problems.push({
+      code: "invalid-export-combination",
+      message: `${format.toUpperCase()} export cannot carry surface contours; surface-contours exports DXF only`,
+    });
+  }
+  if (
+    kind === "surface-contours" &&
+    (!Number.isFinite(parameters.contourIntervalM ?? 1) ||
+      (parameters.contourIntervalM ?? 1) <= 0)
+  ) {
+    problems.push({
+      code: "invalid-export-parameter",
+      message: "contourIntervalM must be a finite number > 0 metres",
+    });
+  }
+  if (
+    ((format === "dxf" || format === "kml") &&
+      kind !== "points" &&
+      kind !== "surface-contours") ||
     (format === "xyz" && kind !== "points" && kind !== "leveling-runs")
   ) {
     problems.push({
@@ -277,7 +330,9 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
       message:
         kind === "leveling-runs"
           ? `${format.toUpperCase()} export carries points only; leveling-runs exports tabular (CSV/TXT/XYZ) only`
-          : `${format.toUpperCase()} export carries points only; ${kind} exports tabular (CSV/TXT) only`,
+          : kind === "surface-contours"
+            ? `${format.toUpperCase()} export cannot carry surface contours; surface-contours exports DXF only`
+            : `${format.toUpperCase()} export carries points only; ${kind} exports tabular (CSV/TXT) only`,
     });
   }
   // Converted export (PS-09 D-95): points only, KML/tabular
@@ -310,7 +365,9 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
     kind === "qa-runs" ||
     kind === "qa-issues" ||
     kind === "leveling-runs" ||
-    kind === "stakeout-runs";
+    kind === "stakeout-runs" ||
+    kind === "surface-triangles" ||
+    kind === "surface-contours";
   if (parameters.runId !== undefined && !runKind) {
     problems.push({
       code: "invalid-export-combination",
@@ -340,158 +397,7 @@ export function qaCheckOrder(checkId: string): number {
   return index === -1 ? QA_CHECK_IDS.length : index;
 }
 
-/**
- * Every text cell/string the chosen format would actually carry
- * for this selection (P-07 m1/m2): the assessment scans exactly
- * these for lone surrogates (unrepresentable in any format) and,
- * for CSV/TXT, formula-like cells the writer will sanitize.
- * Fields a format omits (free description in DXF, everything but
- * the code in XYZ) are excluded, so an omitted field can never
- * refuse or warn on an export that would not carry it. JSON
- * cells (`affected`/`measured`) are included as whole cells:
- * JSON escaping carries nested strings safely, and a cell
- * starting `{`/`[` is never formula-like.
- */
-export function contentBoundTextCells(
-  snapshot: ExportSnapshot,
-  selection: ExportSelection,
-  parameters: ExportParameters,
-): string[] {
-  const cells: string[] = [];
-  const push = (...values: Array<string | undefined | null>): void => {
-    for (const value of values) {
-      if (value !== undefined && value !== null) cells.push(value);
-    }
-  };
-  switch (selection.kind) {
-    case "points": {
-      if (parameters.format === "dxf") push(snapshot.datasetName);
-      for (const point of selection.points) {
-        push(point.code);
-        if (
-          parameters.format === "csv" ||
-          parameters.format === "txt" ||
-          parameters.format === "kml"
-        ) {
-          push(point.description, point.accuracy?.fix);
-        }
-        if (parameters.format === "csv" || parameters.format === "txt") {
-          push(
-            point.heightKind,
-            point.origin,
-            point.status,
-            parameters.targetCrs ?? snapshot.crs?.id,
-          );
-        }
-      }
-      return cells;
-    }
-    case "observations": {
-      const keys = new Set<string>();
-      for (const observation of selection.observations) {
-        push(
-          observation.targetCode,
-          observation.pointId,
-          observation.method,
-          observation.instrument,
-          observation.status,
-          observation.notes,
-          observation.sourceRecordId,
-          observation.createdBy,
-        );
-        for (const key of Object.keys(observation.values)) keys.add(key);
-      }
-      keys.forEach((key) => push(`value.${key}`));
-      return cells;
-    }
-    case "traverse-runs": {
-      for (const run of selection.runs) {
-        push(run.name, run.type, run.status, run.crs);
-        for (const station of run.adjustedCoordinates) {
-          push(station.stationCode);
-        }
-      }
-      return cells;
-    }
-    case "leveling-runs": {
-      return levelingTextCells(selection.runs);
-    }
-    case "stakeout-runs": {
-      return stakeoutTextCells(selection.runs);
-    }
-    case "qa-runs": {
-      for (const run of selection.runs) {
-        push(run.name, run.crs, run.verdict);
-        for (const check of run.checkResults) {
-          push(check.checkId, check.status, check.skipReason);
-        }
-      }
-      return cells;
-    }
-    case "qa-issues": {
-      for (const group of selection.groups) {
-        for (const issue of group.issues) {
-          push(
-            group.run.name,
-            issue.checkId,
-            issue.severity,
-            issue.status,
-            issue.affected
-              .map((record) => record.code)
-              .filter((code): code is string => code !== undefined)
-              .join(";"),
-            stableStringify(issue.affected),
-            stableStringify(issue.measured),
-            issue.resolutionNote,
-            issue.resolvedBy,
-          );
-        }
-      }
-      return cells;
-    }
-  }
-}
-
-/**
- * Count of content-bound cells carrying a lone surrogate,
- * without materializing the cell array (P-08 m4: at 50,000
- * KML points the array was ~150,000 strings built only to be
- * scanned and discarded). Counts exactly the cells
- * `contentBoundTextCells` would return.
- */
-export function countLoneSurrogateCells(
-  snapshot: ExportSnapshot,
-  selection: ExportSelection,
-  parameters: ExportParameters,
-): number {
-  if (selection.kind !== "points") {
-    return contentBoundTextCells(snapshot, selection, parameters).filter(
-      hasLoneSurrogate,
-    ).length;
-  }
-  let count = 0;
-  const scan = (value: string | undefined | null): void => {
-    if (value !== undefined && value !== null && hasLoneSurrogate(value)) {
-      count += 1;
-    }
-  };
-  if (parameters.format === "dxf") scan(snapshot.datasetName);
-  for (const point of selection.points) {
-    scan(point.code);
-    if (
-      parameters.format === "csv" ||
-      parameters.format === "txt" ||
-      parameters.format === "kml"
-    ) {
-      scan(point.description);
-      scan(point.accuracy?.fix);
-    }
-    if (parameters.format === "csv" || parameters.format === "txt") {
-      scan(point.heightKind);
-      scan(point.origin);
-      scan(point.status);
-      scan(parameters.targetCrs ?? snapshot.crs?.id);
-    }
-  }
-  return count;
-}
+export {
+  contentBoundTextCells,
+  countLoneSurrogateCells,
+} from "./export-text-cells";

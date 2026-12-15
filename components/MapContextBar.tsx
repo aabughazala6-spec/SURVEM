@@ -70,6 +70,15 @@ export default function MapContextBar(props: MapContextBarProps) {
           overCap: context.overDeclaredCap ? t("map.contextOverCap") : "",
         })}
       </p>
+      {counts !== null &&
+        (counts.surfaceSegmentsHidden ?? 0) > 0 && (
+          <p className="mt-1 text-sm text-amber-300">
+            {t("surface.mapDrawCap", {
+              drawn: counts.surfaceSegmentsDrawn ?? 0,
+              hidden: counts.surfaceSegmentsHidden ?? 0,
+            })}
+          </p>
+        )}
       {assessment.geographicDistortion && (
         <p className="mt-1 text-sm text-amber-300">
           {t("map.geographicNote")}

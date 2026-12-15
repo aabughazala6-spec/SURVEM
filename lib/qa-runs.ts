@@ -44,6 +44,7 @@ import {
   type QaSeverity,
 } from "./qa-types";
 import { readLatestStakeoutRun } from "./stakeout-runs";
+import { readLatestSurface } from "./surface-records";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
 import type { ValidationResult } from "./validation";
@@ -142,6 +143,7 @@ async function runQaQcImpl(
       dbInstance.traverses,
       dbInstance.levelingRuns,
       dbInstance.stakeoutRuns,
+      dbInstance.surfaces,
     ],
     async (): Promise<ValidationResult<ComputedQaRun>> => {
       // Evaluation is a read: any assigned member (D-60, the named
@@ -218,11 +220,17 @@ async function runQaQcImpl(
           : await dbInstance.datasets.get(
               latestStakeoutRun.designDatasetId,
             );
+      // PS-16 D-206: latest surface, same snapshot (any
+      // dataset type may carry a surface, D-195).
+      const latestSurface = await readLatestSurface(
+        dbInstance, datasetId,
+      );
       const snapshot: QaDatasetSnapshot = {
         datasetCrs: dataset.crs?.id ?? null,
         datasetType: dataset.type,
         datasetVersion: dataset.version,
         latestStakeoutRun,
+        latestSurface,
         stakeoutDesignDatasetVersion:
           designDataset !== undefined &&
           designDataset.projectId === projectId

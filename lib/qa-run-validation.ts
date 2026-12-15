@@ -103,6 +103,7 @@ export function validateComputedQaRun(run: ComputedQaRun): string[] {
     "traverseRuns",
     "levelingRuns",
     "stakeoutRuns",
+    "surfaces",
     "archivedPoints",
     "archivedObservations",
   ] as const) {

@@ -47,6 +47,7 @@ import {
   checkTraverseClosure,
 } from "./qa-checks-records";
 import { checkAsbuiltDeviation } from "./qa-checks-stakeout";
+import { checkSurfaceCoverage } from "./qa-checks-surface";
 import { normalizeStationCode } from "./traverse";
 
 // ---------------------------------------------------------------------------
@@ -251,6 +252,7 @@ const CHECKS: Record<QaCheckId, CheckFn> = {
     checkObservationConsistency(snapshot),
   "leveling-closure": checkLevelingClosure,
   "asbuilt-deviation": (snapshot) => checkAsbuiltDeviation(snapshot),
+  "surface-coverage": (snapshot) => checkSurfaceCoverage(snapshot),
 };
 
 /**
@@ -318,6 +320,7 @@ export function runQaChecks(
       traverseRuns: snapshot.traverseRuns.length,
       levelingRuns: snapshot.levelingRuns.length,
       stakeoutRuns: snapshot.latestStakeoutRun ? 1 : 0,
+      surfaces: snapshot.latestSurface ? 1 : 0,
       archivedPoints: snapshot.archivedCounts.points,
       archivedObservations: snapshot.archivedCounts.observations,
     },

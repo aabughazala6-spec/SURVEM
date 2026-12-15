@@ -44,6 +44,7 @@ import type {
 import { localizeMessage } from "../lib/i18n/errors";
 import { useT } from "../lib/i18n/provider";
 import { selectActiveDataset, useSurvemStore } from "../lib/store";
+import { useSurfaceOverlay } from "./use-surface-overlay";
 import MapCanvas from "./MapCanvas";
 import MapContextBar from "./MapContextBar";
 import MapInspector from "./MapInspector";
@@ -76,21 +77,11 @@ export default function MapPanel() {
   const mapStale = useSurvemStore((s) => s.mapStale);
   const mapSearchMessage = useSurvemStore((s) => s.mapSearchMessage);
   const mapInspectorPoint = useSurvemStore((s) => s.mapInspectorPoint);
-  const mapInspectorAlternatives = useSurvemStore(
-    (s) => s.mapInspectorAlternatives,
-  );
-  const mapInspectorCandidateCount = useSurvemStore(
-    (s) => s.mapInspectorCandidateCount,
-  );
-  const mapInspectedArchivedId = useSurvemStore(
-    (s) => s.mapInspectedArchivedId,
-  );
-  const loadMapSnapshotAction = useSurvemStore(
-    (s) => s.loadMapSnapshotAction,
-  );
-  const checkMapFreshnessAction = useSurvemStore(
-    (s) => s.checkMapFreshnessAction,
-  );
+  const mapInspectorAlternatives = useSurvemStore((s) => s.mapInspectorAlternatives);
+  const mapInspectorCandidateCount = useSurvemStore((s) => s.mapInspectorCandidateCount);
+  const mapInspectedArchivedId = useSurvemStore((s) => s.mapInspectedArchivedId);
+  const loadMapSnapshotAction = useSurvemStore((s) => s.loadMapSnapshotAction);
+  const checkMapFreshnessAction = useSurvemStore((s) => s.checkMapFreshnessAction);
   const setMapLayers = useSurvemStore((s) => s.setMapLayers);
   const setMapView = useSurvemStore((s) => s.setMapView);
   const fitMapView = useSurvemStore((s) => s.fitMapView);
@@ -196,6 +187,8 @@ export default function MapPanel() {
   // Scene building never crashes the panel (P-07 M1): a named
   // pure-layer failure becomes a declared error state with the
   // controls still available.
+  const surfaceOverlay = useSurfaceOverlay();
+
   const sceneResult = useMemo(() => {
     if (mapSnapshot === null || mapView === null) {
       return { scene: null, error: null as string | null };
@@ -208,6 +201,7 @@ export default function MapPanel() {
           layers: mapLayers,
           size,
           selectedPointId: mapInspectedArchivedId ?? selectedPointId,
+          surfaceOverlay,
         }),
         error: null as string | null,
       };
@@ -227,6 +221,7 @@ export default function MapPanel() {
     size,
     selectedPointId,
     mapInspectedArchivedId,
+    surfaceOverlay,
   ]);
   const scene = sceneResult.scene;
 

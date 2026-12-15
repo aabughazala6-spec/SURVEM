@@ -212,7 +212,10 @@ export async function saveConflictCopy(
     // stakeoutRun reference remaps to the copied run, never
     // dangles at the original dataset's run.
     const affected = issue.affected.map((entry) => {
-      if (entry.kind !== "stakeoutRun" || entry.id === undefined) {
+      if (
+        (entry.kind !== "stakeoutRun" && entry.kind !== "surface") ||
+        entry.id === undefined
+      ) {
         return entry;
       }
       const mappedRun = idMap.get(entry.id);
@@ -241,6 +244,7 @@ export async function saveConflictCopy(
       dbInstance.reports,
       dbInstance.reviewRecords,
       dbInstance.stakeoutRuns,
+      dbInstance.surfaces,
       dbInstance.syncState,
     ],
     async () => {
@@ -264,6 +268,9 @@ export async function saveConflictCopy(
       await add(dbInstance.reports, copied.reports);
       await add(dbInstance.reviewRecords, copied.reviewRecords);
       await add(dbInstance.stakeoutRuns, copied.stakeoutRuns);
+      // Surfaces (PS-16): snapshot copies verbatim with the
+      // dataset copy; no external references to remap.
+      await add(dbInstance.surfaces, copied.surfaces);
       const state = ensureSyncState(
         dataset.projectId,
         await dbInstance.syncState.get(dataset.projectId),
