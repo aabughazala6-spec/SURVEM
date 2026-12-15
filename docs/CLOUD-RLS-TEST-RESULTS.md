@@ -1372,3 +1372,80 @@ no errors). Proof project
 One earlier proof attempt stopped on a test-script assertion
 (query result shape) before any sync; its two signup users
 (`*-ps16r9sync-test@example.invalid`) remain, no cloud data.
+
+## Run 10 — PS-17 Volumes live P-08 (2026-12-15)
+
+Migration 0010 applied via dashboard (owner-approved);
+`volumes` RLS true, 2 policies. Email confirmation OFF for
+the test window with Ahmed's explicit approval (re-enable is
+the parent's closing step). Mini matrix + app-engine sync
+proof, one process each, throwaway passwords never recorded.
+
+### Mini RLS matrix: 55/55 PASS
+
+- Signups 4/4 (`*-ps17r10-test@example.invalid`); projects +
+  memberships + 3 datasets + 3 surfaces + QA run setup 11/11.
+- INSERT volume: engineer two-surface 201, admin datum-plane
+  201, field 403, outsider 403, anon 401, forged created_by 403.
+- Poison results CHECK (D-216/D-227, review M5): `{}` 400,
+  string-typed cut 400, net != fill - cut 400, extra key 400,
+  negative cut 400, fragmentCount 0 and 2,000,001 400,
+  intersection > hull 400, outside != hull - intersection 400.
+- Approval marks (D-219): base `{}` 400, unapproved with proof
+  remnants 400, fabricated approved mark 400 (trigger verifies
+  against review_records), comparison `{}` 400, string-typed
+  selfApproval 400.
+- Method pairing / scope (D-212/D-213/D-215): two-surface with
+  datum 400, datum-plane with comparison side 400, datum null
+  level 400, same surface both sides 400, bogus method 400,
+  bogus purpose 400, dataset_id != base_dataset_id 400,
+  unknown_height_basis mismatch 400, EPSG:4326 recorded 400.
+- Trigger rules: +72h future 400, pre-2020 400, wrong named
+  project 400, base version mismatch 400, CRS mismatch vs base
+  surface 400, height-kind mismatch 400, comparison surface
+  from another project 400.
+- Audit consistency: correct volume.save 201, actor mismatch
+  400, nonexistent volume 400, wrong table_name 400.
+- Widened CHECKs: qa_issues `volume-consistency` 201 (bogus
+  check_id 400), exports `volume-records` 201, reports
+  `volume` 201.
+- SELECT: admin/engineer/field rows, outsider [], anon 401.
+- UPDATE/DELETE: admin 0 rows (no policy), volume survives.
+- Archived freeze (D-225): archived base dataset 403, archived
+  comparison dataset 403, archived project 403; unarchive
+  restores 201.
+- Live data remains documented, never deleted: matrix project
+  `4284c6ba-f77a-4f19-98f2-05a2dcd67486`, other project
+  `e45783b6-7784-468a-a524-513dc094a33a`, base dataset
+  `f4f0b0e6-3589-4155-a033-1d4df1a6d0a1`, comparison dataset
+  `9c3d5d50-73f1-4d1f-872a-49add408fab4`, base surface
+  `240066ea-d335-4c52-8b63-c7e26465f833`, comparison surface
+  `c9af94e6-b074-4c20-9c01-1a77e6b43b0f`, volume
+  `57611f5c-b94f-4373-bd5f-f3a2f09167a8`.
+
+### App-engine sync proof (live, temporary test deleted after)
+
+Two accounts, one local database: two 3x3 grids (10 m spacing,
+EPSG:32636, orthometric), base z = 100 + col, comparison
+z = 102 + col. Engineer saved both surfaces and the volume:
+cut 0, fill 800, net 800 m3 exactly (2 m lift over the 400 m2
+hull intersection), fragmentCount 8, base approval mark
+`unapproved` (D-219). Admin first sync partial with 6 named
+holds (engineer's surfaces, volume and audit rows first-push
+only as their creator — declared behaviour); engineer sync
+completed (surfaces pushed 2, volumes pushed 1, points 18,
+pendingAfter 0); admin re-sync completed pendingAfter 0.
+Engineer pulled into a fresh database (project + membership
+shell only): surfaces pulled 2, volumes pulled 1, points 18,
+results identical to the saved volume (pull status partial —
+audit rows are admin-only read, D-115; no errors). Proof
+project `7279cbe4-2c69-4364-9986-40985d8e3d5b`, base dataset
+`e1932363-5865-40f4-b040-232cda8eb95b`, comparison dataset
+`b6d29bc1-9e8f-458d-bb0f-6518e38806a8`, base surface
+`233c9f6a-57bf-4f4f-a866-3ded16b0fced`, comparison surface
+`c7426223-cf27-4eca-b1a5-82b881209912`, volume
+`c1f9f47d-7e0f-44d0-8d24-0b1e4a9974ec` remain live documented.
+One earlier proof attempt stopped on a test-script error
+(raw supabase client passed instead of the sync adapter)
+before any sync; its two signup users
+(`*-ps17r10sync-test@example.invalid`) remain, no cloud data.
