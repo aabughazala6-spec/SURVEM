@@ -1160,3 +1160,76 @@ completed, reports pulled 1, same record id and content hash.
 Sync proof project `f9d9d373-b69c-40d0-a3f9-ad6c8b23240a`, report
 record `3c135071-2a1b-42d1-b5e5-6d8f834f726b` remain live
 documented.
+
+## Run 7 — PS-14 Review/Approval live P-08 (2026-12-15)
+
+Migration 0007 applied live via dashboard SQL editor in 4 chunks
+(all Success; `review_records` RLS enabled, 2 policies —
+select-member + insert-admin/engineer; no update/delete policy;
+`reports.approval` column + shape CHECK). Code pushed `ea7cfe9`
+(repo 114). Email confirmation temporarily disabled with owner
+approval for the test window (re-enable + verify by
+owner/parent after this run). Test users
+`*-ps14r7-test@example.invalid` (admin/engineer/field/outsider/
+sole), matrix project `87a75b83-9cf2-40ed-becc-380085d685f1`,
+dataset `bc25b682-94d6-4ee0-a159-6979529824d2`, sole-approver
+project `05efa599-cb24-41d4-ae7b-35218ee9bc20` — remain live,
+documented; cleanup is a dashboard decision. Prior runs' data
+untouched. Declared application note: chunk 1's comment `btrim`
+whitespace set was applied as literal Unicode characters
+equivalent to the repo migration's `\u` escapes; parity proven
+live below (leading NBSP and trailing U+3000 refused, internal
+NBSP allowed, 2,000 astral code points allowed, 2,001 refused).
+
+### Mini RLS matrix review_records (60/60 PASS)
+
+- Signups 5/5; project/dataset/membership/QA setup 7/7.
+- INSERT submit: engineer/admin 201, field 403, outsider 403,
+  anon 401, forged created_by 403.
+- Separation (D-167): submitter undeclared self-approve 400,
+  declared self-approve with another approver present 400,
+  self_approval declared by non-submitter 400, sole-approver
+  declared self-approve 201.
+- QA gate (D-169): non-latest QA run 400, verdict mismatch 400,
+  latest pass-with-warnings approve 201; second decision on the
+  same submission 409 (unique partial index).
+- Timestamp/version sanity: +72h future stamp 400, pre-2020
+  stamp 400, dataset_version ahead of dataset 400.
+- Rejection: without reason 400 (CHECK), with reason 201.
+- Comment parity: as declared above, 5/5.
+- Audit consistency: actor mismatch 400, transition mismatch
+  400, nonexistent record 400, correct review.approve row 201.
+- reports.approval shape: unapproved 201, approved on wrong
+  dataset version 400, approved correct 201, unapproved with
+  proof remnants 400.
+- SELECT: admin/engineer/field rows, outsider [], anon 401.
+- UPDATE/DELETE: admin 0 rows (no policy), record survives.
+- Archived freeze (D-176): archived dataset submit 403,
+  archived project submit 403; unarchive restores both.
+
+### App-engine sync proof (live, temporary test deleted after)
+
+Two accounts on one local database: Arabic coordinate-table
+report before approval carried the unapproved mark in record +
+model warning (D-171); engineer submitted; admin approval with
+no QA run on the version refused by name (`review-qa-missing`,
+D-169); QA saved (pass); submitter approval refused by name
+(`review-self-approval`, D-167); admin approved. Report after
+approval carried approved mark naming the approval record in
+record + model header (D-173). Admin first sync: partial with
+4 named holds (engineer's submission + its audit row can only
+first-push as their creator; approval + its audit row held
+behind the submission — declared M6 behaviour, nothing else
+blocked; reports/QA/project pushed). Engineer sync pushed the
+submission; admin re-sync completed, pendingAfter 0; re-sync
+completed. Engineer pulled into a fresh empty database:
+completed, reviewRecords pulled 2 (submitted, approved),
+derived state approved, reports pulled 2 (unapproved +
+approved marks intact). Sync proof project
+`e56e6375-593c-4483-9c84-965fce4905cb`, dataset
+`8fcc9ab7-7764-4fa7-8c8d-36fbed41c135`, approval record
+`f27131de-6226-47db-9ec7-3aec018743b1` remain live documented.
+Earlier proof attempts (projects `0715352a…`, `43680893…`,
+`bdbbfefc…`, `72ff3046…`, `c6a6f288…`) stopped on test-script
+assertions/imports after the same held-push behaviour; their
+data also remains live, documented here, never deleted.
