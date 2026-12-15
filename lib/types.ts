@@ -209,8 +209,26 @@ export interface CrsDescriptor {
 export const HEIGHT_KINDS = ["orthometric", "ellipsoidal", "unknown"] as const;
 export type HeightKind = (typeof HEIGHT_KINDS)[number];
 
-/** How the point entered the Dataset. `derived` is reserved for COGO results; `adjusted` for traverse-adjusted points (PS-05 D-45). */
-export const POINT_ORIGINS = ["manual", "imported", "derived", "adjusted"] as const;
+/** How the point entered the Dataset. `derived` is reserved for COGO results; `adjusted` for traverse-adjusted points (PS-05 D-45); `field` for PS-18 field capture (D-235, field/as-built datasets only). */
+export const POINT_ORIGINS = ["manual", "imported", "derived", "adjusted", "field"] as const;
+
+/**
+ * Phone-GPS mark (PS-18 D-238): the coordinate was proposed by
+ * the phone's Geolocation and converted from WGS84 through the
+ * PS-09 chain. The device accuracy (metres) and reading time
+ * are part of the record; every surface marks the point
+ * "phone GPS". It never silently replaces a survey coordinate.
+ */
+export interface PointGpsMark {
+  source: "phone";
+  /** Device-reported horizontal accuracy, metres (> 0). */
+  accuracyM: number;
+  /** Epoch ms of the Geolocation reading. */
+  capturedAt: number;
+  /** Raw WGS84 reading as reported (evidence, degrees). */
+  latitude: number;
+  longitude: number;
+}
 export type PointOrigin = (typeof POINT_ORIGINS)[number];
 
 /**
@@ -279,6 +297,10 @@ export interface SurveyPoint {
   description?: string;
   /** Accuracy as recorded (D-08) — optional. */
   accuracy?: PointAccuracy;
+  /** Phone-GPS mark (PS-18 D-238) — present only on a
+   *  field-captured point whose coordinate came from the
+   *  phone; absent means no GPS claim is made. */
+  gps?: PointGpsMark;
   /** How the point entered the Dataset. */
   origin: PointOrigin;
   status: PointStatus;

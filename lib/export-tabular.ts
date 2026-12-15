@@ -22,21 +22,16 @@ import {
   type ExportParameters,
   type ExportSnapshot,
 } from "./export-types";
-import {
-  qaCheckOrder,
-  type ExportSelection,
-} from "./export-shared";
+import { qaCheckOrder, type ExportSelection } from "./export-shared";
 import { requireExportable } from "./export-assess";
 import { approvalHeaderLine } from "./review-state";
-import {
-  STAKEOUT_COLUMNS,
-  stakeoutRows,
-} from "./export-stakeout";
+import { STAKEOUT_COLUMNS, stakeoutRows } from "./export-stakeout";
 import {
   SURFACE_TRIANGLE_COLUMNS,
   surfaceTriangleRows,
 } from "./export-surface";
 import { VOLUME_RECORD_COLUMNS, volumeRecordRows } from "./export-volume";
+import { TASK_COLUMNS, taskRows } from "./export-tasks";
 import {
   LEVELING_COLUMNS,
   levelingRows,
@@ -370,6 +365,8 @@ function tableFor(
       return { header: [], rows: [] };
     case "volume-records":
       return { header: [...VOLUME_RECORD_COLUMNS], rows: volumeRecordRows(selection.volumes) };
+    case "tasks":
+      return { header: [...TASK_COLUMNS], rows: taskRows(selection.tasks) };
     case "qa-issues":
       return {
         header: [...QA_ISSUE_COLUMNS],

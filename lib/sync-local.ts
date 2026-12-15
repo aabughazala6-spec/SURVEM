@@ -22,6 +22,18 @@ import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
+import type { FieldCheckRecord } from "./field-types";
+import {
+  PROJECT_SCOPED_ENTITIES,
+  emptyProjectScoped,
+  type ProjectScopedEntity,
+} from "./sync-local-field";
+export { cloudRowsEqual } from "./sync-local-field";
+export {
+  PROJECT_SCOPED_ENTITIES,
+  applyPulledProjectScoped,
+  type ProjectScopedEntity,
+} from "./sync-local-field";
 import type { ImportSession } from "./import-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import { fromCloudRecord } from "./sync-convert";
@@ -64,6 +76,9 @@ export const DATASET_SCOPED_ENTITIES = [
   "stakeoutRuns",
   "surfaces",
   "volumes",
+  // PS-18: field checks are dataset-scoped (as-built primary
+  // scope); tasks/events/notes are project-scoped below.
+  "fieldChecks",
 ] as const;
 export type DatasetScopedEntity = (typeof DATASET_SCOPED_ENTITIES)[number];
 
@@ -73,6 +88,8 @@ export interface LocalProjectData {
   memberships: ProjectMembership[];
   /** Dataset-scoped records by entity (all datasets of the project). */
   scoped: Record<DatasetScopedEntity, LocalSyncRecord[]>;
+  /** PS-18 project-scoped append-only records by entity. */
+  projectScoped: Record<ProjectScopedEntity, LocalSyncRecord[]>;
   audit: AuditEntry[];
   outbox: SyncOutboxEntry[];
   state: ProjectSyncState | undefined;
@@ -93,6 +110,7 @@ function emptyScoped(): Record<DatasetScopedEntity, LocalSyncRecord[]> {
     stakeoutRuns: [],
     surfaces: [],
     volumes: [],
+    fieldChecks: [],
   };
 }
 
@@ -101,7 +119,7 @@ export async function loadLocalProject(
   dbInstance: SurvemDb,
   projectId: string,
 ): Promise<LocalProjectData> {
-  const [project, datasets, memberships, audit, outbox, state] =
+  const [project, datasets, memberships, audit, outbox, state, tasks, taskEvents, fieldNotes] =
     await Promise.all([
       dbInstance.projects.get(projectId),
       dbInstance.datasets.where("projectId").equals(projectId).toArray(),
@@ -115,7 +133,14 @@ export async function loadLocalProject(
         .equals(projectId)
         .toArray(),
       dbInstance.syncState.get(projectId),
+      dbInstance.tasks.where("projectId").equals(projectId).toArray(),
+      dbInstance.taskEvents.where("projectId").equals(projectId).toArray(),
+      dbInstance.fieldNotes.where("projectId").equals(projectId).toArray(),
     ]);
+  const projectScoped = emptyProjectScoped();
+  projectScoped.tasks = tasks;
+  projectScoped.taskEvents = taskEvents;
+  projectScoped.fieldNotes = fieldNotes;
   const scoped = emptyScoped();
   const datasetIds = datasets.map((dataset) => dataset.id);
   if (datasetIds.length > 0) {
@@ -136,7 +161,7 @@ export async function loadLocalProject(
       );
       return parts.flat();
     };
-    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports, reviewRecords, stakeoutRuns, surfaces, volumes] =
+    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports, reviewRecords, stakeoutRuns, surfaces, volumes, fieldChecks] =
       await Promise.all([
         byDataset<SurveyPoint>(dbInstance.points),
         byDataset<Observation>(dbInstance.observations),
@@ -151,6 +176,7 @@ export async function loadLocalProject(
         byDataset<StakeoutRun>(dbInstance.stakeoutRuns),
         byDataset<SurfaceRecord>(dbInstance.surfaces),
         byDataset<VolumeRecord>(dbInstance.volumes),
+        byDataset<FieldCheckRecord>(dbInstance.fieldChecks),
       ]);
     scoped.points = points;
     scoped.observations = observations;
@@ -165,8 +191,9 @@ export async function loadLocalProject(
     scoped.stakeoutRuns = stakeoutRuns;
     scoped.surfaces = surfaces;
     scoped.volumes = volumes;
+    scoped.fieldChecks = fieldChecks;
   }
-  return { project, datasets, memberships, scoped, audit, outbox, state };
+  return { project, datasets, memberships, scoped, projectScoped, audit, outbox, state };
 }
 
 interface GroupedContent {
@@ -252,6 +279,9 @@ export function localRecordsByEntity(
   fill("datasets", data.datasets);
   fill("memberships", data.memberships);
   for (const entity of DATASET_SCOPED_ENTITIES) fill(entity, data.scoped[entity]);
+  for (const entity of PROJECT_SCOPED_ENTITIES) {
+    fill(entity, data.projectScoped?.[entity] ?? []);
+  }
   fill("auditLog", data.audit);
   return byEntity;
 }
@@ -285,6 +315,7 @@ export async function applyPulledDataset(
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
       dbInstance.volumes,
+      dbInstance.fieldChecks,
     ],
     async () => {
       await dbInstance.datasets.put(dataset);
@@ -309,6 +340,7 @@ export async function applyPulledDataset(
       await put(dbInstance.stakeoutRuns, records.stakeoutRuns);
       await put(dbInstance.surfaces, records.surfaces);
       await put(dbInstance.volumes, records.volumes);
+      await put(dbInstance.fieldChecks, records.fieldChecks);
     },
   );
 }
@@ -437,52 +469,9 @@ export function withDatasetState(
   return { ...state, datasets: [...rest, datasetState] };
 }
 
-/**
- * Canonical equality of two cloud rows (B4). PostgREST returns
- * timestamptz as `2026-12-14T10:00:00+00:00` while the local
- * converter emits `...T10:00:00.000Z` for the same instant, so
- * timestamp-shaped strings compare by parsed instant, never by
- * spelling. `updated_at` is ignored (the cloud trigger rewrites
- * it on every update). A missing key and an explicit NULL are
- * the same absence. Used to confirm an identical re-push
- * WITHOUT a rewrite — tables with no UPDATE policy (qa_runs,
- * exports, audit_log) and archived rows refuse even a no-op
- * update live, so the rewrite must never be attempted (AC-02).
- */
-export function cloudRowsEqual(
-  a: Record<string, unknown>,
-  b: Record<string, unknown>,
-): boolean {
-  return canonicalRow(a) === canonicalRow(b);
-}
-
-const TIMESTAMP_SHAPE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:?\d{2})$/;
-
-function canonicalValue(value: unknown): string {
-  if (value === null || value === undefined) return "null";
-  if (typeof value === "string" && TIMESTAMP_SHAPE.test(value)) {
-    const epoch = Date.parse(value);
-    if (Number.isFinite(epoch)) return `ts:${epoch}`;
-  }
-  if (Array.isArray(value)) {
-    return `[${value.map(canonicalValue).join(",")}]`;
-  }
-  if (typeof value === "object") return canonicalRow(value as Record<string, unknown>);
-  return JSON.stringify(value) ?? "null";
-}
-
-function canonicalRow(row: Record<string, unknown>): string {
-  const keys = Object.keys(row)
-    .filter((key) => key !== "updated_at" && row[key] !== undefined && row[key] !== null)
-    .sort();
-  return `{${keys
-    .map((key) => `${JSON.stringify(key)}:${canonicalValue(row[key])}`)
-    .join(",")}}`;
-}
-
 // Re-exported record types for engine convenience.
 export type {
+  FieldCheckRecord,
   ExportRecord,
   ReportRecord,
   ReviewRecord,

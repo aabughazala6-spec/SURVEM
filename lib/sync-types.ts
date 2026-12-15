@@ -28,6 +28,8 @@ import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
+import type { FieldCheckRecord, FieldNoteRecord } from "./field-types";
+import type { TaskEventRecord, TaskRecord } from "./task-types";
 import type { TraverseRun } from "./traverse-types";
 import type {
   Dataset,
@@ -59,6 +61,13 @@ export const SYNC_ENTITIES = [
   "stakeoutRuns",
   "surfaces",
   "volumes",
+  // PS-18: project-scoped append-only tasks/events/notes +
+  // dataset-scoped field checks. Field photos are local-only
+  // (D-239) and deliberately absent.
+  "tasks",
+  "taskEvents",
+  "fieldNotes",
+  "fieldChecks",
   "auditLog",
 ] as const;
 export type SyncEntity = (typeof SYNC_ENTITIES)[number];
@@ -81,6 +90,10 @@ export const SYNC_CLOUD_TABLES: Record<SyncEntity, string> = {
   stakeoutRuns: "stakeout_runs",
   surfaces: "surfaces",
   volumes: "volumes",
+  tasks: "tasks",
+  taskEvents: "task_events",
+  fieldNotes: "field_notes",
+  fieldChecks: "field_checks",
   auditLog: "audit_log",
 };
 
@@ -94,6 +107,10 @@ export const SYNC_PUSH_ORDER: readonly SyncEntity[] = [
   "projects",
   "memberships",
   "datasets",
+  // PS-18: tasks before points — the Field point-insert RLS
+  // checks an assigned task linking the dataset, so the task
+  // must land cloud-side before field captures push.
+  "tasks",
   "points",
   "observations",
   "imports",
@@ -114,6 +131,17 @@ export const SYNC_PUSH_ORDER: readonly SyncEntity[] = [
   // PS-17: after surfaces (a volume names two surfaces the
   // 0010 trigger verifies); audit rows still last.
   "volumes",
+  // PS-18: tasks before the points captured under them would
+  // be ideal FK-wise, but the planner batches by this order
+  // only — task rows reference no dataset row (links are
+  // jsonb, trigger-verified), while field points reference
+  // the task only through the RLS assigned-task check, which
+  // needs the task cloud-side first. So tasks go right after
+  // datasets in practice via planner order below.
+  "tasks",
+  "fieldChecks",
+  "fieldNotes",
+  "taskEvents",
   "auditLog",
 ];
 
@@ -135,6 +163,10 @@ export type LocalSyncRecord =
   | StakeoutRun
   | SurfaceRecord
   | VolumeRecord
+  | TaskRecord
+  | TaskEventRecord
+  | FieldNoteRecord
+  | FieldCheckRecord
   | AuditEntry;
 
 // ---------------------------------------------------------------------------
@@ -183,6 +215,14 @@ export const AUDIT_ACTIONS = [
   "stakeout.save",
   "surface.save",
   "volume.save",
+  // PS-18 §6: task + field accountability. field.capture
+  // names the captured point/observation/check record;
+  // field.note names the note. Photos are local-only (D-239)
+  // and write no audit row (it could never sync truthfully).
+  "task.create",
+  "task.transition",
+  "field.capture",
+  "field.note",
   "sync.push",
   "sync.pull",
   "sync.force-push",
@@ -327,6 +367,14 @@ export interface ProjectSyncState {
   projectFingerprint?: string;
   /** Membership roles at last confirmed sync, by userId (M1/M2). */
   membershipRoles?: Record<string, string>;
+  /**
+   * PS-18: confirmed cloud ids of project-scoped append-only
+   * records (`entity:recordId` for tasks/taskEvents/
+   * fieldNotes), so the first-sync scan does not re-intent
+   * settled handoff history on every run. Local transport
+   * state only, never synced.
+   */
+  confirmedProjectRecordIds?: string[];
   lastPushAt?: number; // epoch ms
   lastPullAt?: number; // epoch ms
   datasets: DatasetSyncState[];

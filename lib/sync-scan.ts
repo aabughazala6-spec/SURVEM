@@ -29,6 +29,7 @@ import {
 } from "./sync-fingerprint";
 import {
   DATASET_SCOPED_ENTITIES,
+  PROJECT_SCOPED_ENTITIES,
   EMPTY_CONTENT_GROUP,
   groupLocalContent,
   type LocalProjectData,
@@ -169,6 +170,21 @@ export function firstSyncScanCandidates(
       for (const record of scopedByDataset(entity, dataset.id)) {
         add(entity, record.id, dataset.id);
       }
+    }
+  }
+
+  // PS-18 project-scoped append-only records: candidate
+  // unless confirmed cloud-side (state list) or already
+  // intented. Pulled records land in the confirmed list via
+  // the post-run state update, so settled handoff history
+  // does not re-intent every run.
+  const confirmedProject = new Set(
+    state?.confirmedProjectRecordIds ?? [],
+  );
+  for (const entity of PROJECT_SCOPED_ENTITIES) {
+    for (const record of local.projectScoped?.[entity] ?? []) {
+      if (confirmedProject.has(`${entity}:${record.id}`)) continue;
+      add(entity, record.id);
     }
   }
 

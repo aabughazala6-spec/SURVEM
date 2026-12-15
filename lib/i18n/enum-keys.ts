@@ -66,6 +66,7 @@ export const POINT_ORIGIN_KEYS: Record<PointOrigin, MessageKey> = {
   imported: "common.originValue.imported",
   derived: "common.originValue.derived",
   adjusted: "common.originValue.adjusted",
+  field: "common.originValue.field",
 };
 
 export const OBSERVATION_METHOD_KEYS: Record<
@@ -151,6 +152,7 @@ export const QA_CHECK_KEYS: Record<QaCheckId, MessageKey> = {
   "asbuilt-deviation": "qa.check.asbuilt-deviation",
   "surface-coverage": "qa.check.surface-coverage",
   "volume-consistency": "qa.check.volume-consistency",
+  "field-handoff": "qa.check.field-handoff",
 };
 
 export const QA_VERDICT_KEYS: Record<QaVerdict, MessageKey> = {
@@ -191,6 +193,7 @@ export const EXPORT_KIND_KEYS: Record<ExportKind, MessageKey> = {
   "surface-triangles": "export.kind.surface-triangles",
   "surface-contours": "export.kind.surface-contours",
   "volume-records": "export.kind.volume-records",
+  tasks: "export.kind.tasks",
 };
 
 export const EXPORT_FORMAT_KEYS: Record<ExportFormat, MessageKey> = {
@@ -228,6 +231,10 @@ export const ENTITY_KEYS: Record<SyncEntity, MessageKey> = {
   stakeoutRuns: "common.entity.stakeoutRuns",
   surfaces: "common.entity.surfaces",
   volumes: "common.entity.volumes",
+  tasks: "common.entity.tasks",
+  taskEvents: "common.entity.taskEvents",
+  fieldNotes: "common.entity.fieldNotes",
+  fieldChecks: "common.entity.fieldChecks",
   auditLog: "common.entity.auditLog",
 };
 
@@ -278,6 +285,7 @@ export const REPORT_TYPE_KEYS: Record<ReportType, MessageKey> = {
   stakeout: "report.type.stakeout",
   surface: "report.type.surface",
   volume: "report.type.volume",
+  "field-day": "report.type.field-day",
 };
 
 /** Volume method (PS-17 D-212/D-213). */
@@ -369,4 +377,20 @@ export const SURFACE_EXCLUSION_REASON_KEYS: Record<
   "no-elevation": "surface.exclusionReason.no-elevation",
   "height-kind-mismatch": "surface.exclusionReason.height-kind-mismatch",
   "duplicate-location": "surface.exclusionReason.duplicate-location",
+};
+
+import type { TaskStatus } from "../task-types";
+
+export const TASK_STATUS_KEYS: Record<TaskStatus, MessageKey> = {
+  assigned: "task.status.assigned",
+  started: "task.status.started",
+  ready: "task.status.ready",
+  returned: "task.status.returned",
+  done: "task.status.done",
+  cancelled: "task.status.cancelled",
+};
+
+export const FIELD_VERDICT_KEYS: Record<"within" | "outside", MessageKey> = {
+  within: "field.verdict.within",
+  outside: "field.verdict.outside",
 };

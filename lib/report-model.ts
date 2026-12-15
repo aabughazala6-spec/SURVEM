@@ -30,6 +30,7 @@ import {
 import { buildStakeoutReportModel } from "./report-stakeout";
 import { buildSurfaceReportModel } from "./report-surface";
 import { buildVolumeReportModel } from "./report-volume";
+import { buildFieldDayReportModel } from "./report-field";
 import type { TraverseRun } from "./traverse-types";
 import type { ApprovalMark } from "./review-types";
 import type { SurveyPoint } from "./types";
@@ -512,5 +513,9 @@ export function buildReportModel(
       return !snapshot.volume
         ? missing("volume")
         : buildVolumeReportModel(snapshot, parameters, snapshot.volume);
+    case "field-day":
+      return !snapshot.field
+        ? missing("field day state")
+        : buildFieldDayReportModel(snapshot, parameters, snapshot.field);
   }
 }

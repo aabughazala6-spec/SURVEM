@@ -27,6 +27,7 @@ import {
   success,
   type ValidationResult,
 } from "./validation";
+import { validateGpsMarkShape } from "./field-validate";
 
 // Points & Observations — SURVEM-PS-02 P-02 (§4, §5.3, decisions D-05–D-12)
 // ---------------------------------------------------------------------------
@@ -272,6 +273,13 @@ export function validatePoint(
     }
   }
 
+  // PS-18 D-238: a phone-GPS mark is shape-validated, and it
+  // may only ride a field-captured point — a GPS claim on a
+  // manual/imported/derived point is a contradiction.
+  errors.push(...validateGpsMarkShape(input.gps));
+  if (input.gps !== undefined && input.origin !== "field") {
+    errors.push("gps mark requires origin \"field\" (D-238)");
+  }
   if (
     typeof input.origin !== "string" ||
     !(POINT_ORIGINS as readonly string[]).includes(input.origin)

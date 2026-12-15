@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import AppHeader from "../components/AppHeader";
+import ServiceWorkerRegister from "../components/ServiceWorkerRegister";
 import AuthProvider from "../components/AuthProvider";
 import { LOCALE_INIT_SCRIPT } from "../lib/i18n";
 import { ar } from "../lib/i18n/ar";
@@ -18,6 +19,15 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: ar["app.title"],
   description: ar["app.description"],
+  // PS-18 D-229: installable PWA, hand-written worker.
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, statusBarStyle: "black-translucent" },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  themeColor: "#0a0f1a",
 };
 
 export default function RootLayout({
@@ -41,6 +51,7 @@ export default function RootLayout({
         <LocaleProvider>
           <AuthProvider>
             <AppHeader />
+            <ServiceWorkerRegister />
             {children}
           </AuthProvider>
         </LocaleProvider>

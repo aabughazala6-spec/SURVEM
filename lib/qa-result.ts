@@ -38,6 +38,7 @@ export const QA_CHECK_LABELS: Record<QaCheckId, string> = {
   "asbuilt-deviation": "As-built deviation",
   "surface-coverage": "Surface coverage",
   "volume-consistency": "Volume consistency",
+  "field-handoff": "Field handoff",
 };
 
 export const QA_VERDICT_LABELS: Record<QaVerdict, string> = {

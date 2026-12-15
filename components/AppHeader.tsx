@@ -10,6 +10,7 @@
 "use client";
 
 import Link from "next/link";
+import { APP_VERSION } from "../lib/app-version";
 import { useT } from "../lib/i18n/provider";
 import AuthForm from "./AuthForm";
 import LocaleSwitcher from "./LocaleSwitcher";
@@ -25,6 +26,12 @@ export default function AppHeader() {
         <Link href="/projects" className="text-sm text-sky-400">
           {t("header.projects")}
         </Link>
+        <Link href="/field" className="text-sm text-sky-400">
+          {t("field.title")}
+        </Link>
+        <span className="text-xs text-neutral-500" dir="ltr">
+          {APP_VERSION}
+        </span>
         <span className="ms-auto flex flex-wrap items-center gap-4">
           <LocaleSwitcher />
           <AuthForm />

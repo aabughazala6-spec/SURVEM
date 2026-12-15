@@ -28,6 +28,7 @@ import type { ApprovalMark } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
+import type { TaskRecord, TaskStatus } from "./task-types";
 
 // ---------------------------------------------------------------------------
 // Format / content-kind enums — §4.2/§4.3 (D-65/D-66), closed
@@ -60,6 +61,8 @@ export const EXPORT_KINDS = [
   "surface-contours",
   // PS-17 D-224: volume records tabular CSV/TXT.
   "volume-records",
+  // PS-18 D-243: tasks tabular CSV/TXT.
+  "tasks",
 ] as const;
 export type ExportKind = (typeof EXPORT_KINDS)[number];
 
@@ -186,6 +189,14 @@ export const EXPORT_PARAMETER_BOUNDS = {
  * when undeclared (D-68/D-75) — the descriptor, not just the id,
  * because eligibility turns on the CRS family.
  */
+/** One task row for kind `tasks` (PS-18 D-243). */
+export interface ExportTaskRow {
+  task: TaskRecord;
+  status: TaskStatus;
+  assigneeId: string | null;
+  checkedCount: number;
+}
+
 export interface ExportSnapshot {
   /** Dataset name — KML Document name / DXF header context (§4.1). */
   datasetName: string;
@@ -214,6 +225,9 @@ export interface ExportSnapshot {
   /** All volumes of the dataset, base side (PS-17 D-224).
    *  Absent on pre-PS-17 snapshot constructors — empty. */
   volumes?: readonly VolumeRecord[];
+  /** Tasks linked to the dataset (PS-18 D-243). Absent on
+   *  pre-PS-18 snapshot constructors — empty. */
+  tasks?: readonly ExportTaskRow[];
   /**
    * Approval mark at snapshot time (PS-14 D-171). The
    * application layer always sets it, so generated files carry

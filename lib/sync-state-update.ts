@@ -274,6 +274,38 @@ export async function updateSyncStateAfterRun(
     state = { ...state, membershipRoles: roles };
   }
 
+  // PS-18: confirmed project-scoped ids (pushed this run, or
+  // present in the cloud snapshot and locally) settle the
+  // first-sync scan for append-only handoff records.
+  {
+    const confirmedIds = new Set(state.confirmedProjectRecordIds ?? []);
+    for (const key of confirmed) {
+      if (
+        key.startsWith("tasks:") ||
+        key.startsWith("taskEvents:") ||
+        key.startsWith("fieldNotes:")
+      ) {
+        confirmedIds.add(key);
+      }
+    }
+    for (const entity of ["tasks", "taskEvents", "fieldNotes"] as const) {
+      const localIds = new Set(
+        (local.projectScoped?.[entity] ?? []).map((r) => r.id),
+      );
+      for (const row of cloud.projectScoped?.[entity] ?? []) {
+        if (localIds.has(String(row.id))) {
+          confirmedIds.add(`${entity}:${String(row.id)}`);
+        }
+      }
+    }
+    if (confirmedIds.size > 0) {
+      state = {
+        ...state,
+        confirmedProjectRecordIds: [...confirmedIds].sort(),
+      };
+    }
+  }
+
   await writeSyncState(dbInstance, state, stamp);
   report.pendingAfter = summarizePending(projectId, local.outbox).totalRecords;
 }

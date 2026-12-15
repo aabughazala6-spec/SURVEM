@@ -410,7 +410,7 @@ describe("export acceptance — dataset isolation (AC-03)", () => {
       { kind: "points", count: 2, marker: "A1" },
       { kind: "observations", count: 1, marker: "A-OBS" },
       { kind: "traverse-runs", count: 5, marker: "A-TRAVERSE" },
-      { kind: "qa-runs", count: 13, marker: "A-QA" }, // 13 checks, PS-17 D-223
+      { kind: "qa-runs", count: 14, marker: "A-QA" }, // 14 checks, PS-18 D-242
       { kind: "qa-issues", count: 1, marker: "A-QA" },
       { kind: "leveling-runs", count: 3, marker: "A-LEVELING" },
     ] as const;

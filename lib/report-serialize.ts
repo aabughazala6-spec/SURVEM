@@ -52,11 +52,12 @@ export function normalizeReportParameters(
     throw invalid(`unknown report orientation ${String(raw.orientation)}`);
   }
   const isCoordinate = raw.reportType === "coordinate-table";
+  const isSourceLess = isCoordinate || raw.reportType === "field-day";
   const sourceRecordId =
     raw.sourceRecordId === null || raw.sourceRecordId === undefined
       ? null
       : String(raw.sourceRecordId).trim();
-  if (!isCoordinate && (sourceRecordId === null || sourceRecordId === "")) {
+  if (!isSourceLess && (sourceRecordId === null || sourceRecordId === "")) {
     throw invalid("report requires a source run");
   }
   const organizationName =
@@ -84,7 +85,7 @@ export function normalizeReportParameters(
   }
   return {
     reportType: raw.reportType,
-    sourceRecordId: isCoordinate ? null : sourceRecordId,
+    sourceRecordId: isSourceLess ? null : sourceRecordId,
     language: raw.language,
     includeArchived: isCoordinate ? raw.includeArchived === true : false,
     orientation: isCoordinate ? raw.orientation : "portrait",

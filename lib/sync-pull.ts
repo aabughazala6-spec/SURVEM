@@ -23,6 +23,7 @@ import type { ReportRecord } from "./report-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { VolumeRecord } from "./volume-types";
 import { crossValidateVolumeMarks } from "./sync-pull-volume";
+import { applyPulledProjectScopedUnion } from "./sync-pull-field";
 import { UNAPPROVED_APPROVAL_MARK } from "./review-state";
 import type { ApprovalMark, ReviewRecord } from "./review-types";
 import { fromCloudRecord } from "./sync-convert";
@@ -449,6 +450,8 @@ export async function applyPull(
   if (extraIntents.length > 0) {
     await dbInstance.syncOutbox.bulkAdd(extraIntents);
   }
+
+  await applyPulledProjectScopedUnion(dbInstance, local, cloud, report);
 
   // --- audit (admin read only, D-115) ------------------------------
   if (cloud.auditFetched) {

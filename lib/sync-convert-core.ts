@@ -11,6 +11,7 @@
  */
 
 import { LOCAL_USER_ID } from "./local-user";
+import { validateGpsMarkShape } from "./field-validate";
 import {
   asCloudRow,
   cloneJson,
@@ -168,6 +169,14 @@ export function membershipFromCloud(value: unknown): ProjectMembership {
 
 export function pointToCloud(point: SurveyPoint): CloudRow {
   const id = reqString("local", "points", undefined, "id", point.id);
+  const gpsProblems = validateGpsMarkShape(point.gps);
+  if (gpsProblems.length > 0 || (point.gps !== undefined && point.origin !== "field")) {
+    throw new SyncError(
+      "invalid-local-record",
+      `points record ${id} cannot sync: ${[...gpsProblems, ...(point.gps !== undefined && point.origin !== "field" ? ['gps mark requires origin "field" (D-238)'] : [])].join("; ")}`,
+      { entity: "points", recordId: id },
+    );
+  }
   return {
     id,
     dataset_id: reqString("local", "points", id, "datasetId", point.datasetId),
@@ -185,6 +194,13 @@ export function pointToCloud(point: SurveyPoint): CloudRow {
       point.accuracy === undefined
         ? null
         : cloneJson("local", "points", id, "accuracy", point.accuracy),
+    // PS-18 D-238: gps column arrives with migration 0011.
+    // Emit the key ONLY when a mark exists, so pre-0011 point
+    // pushes stay byte-identical; a marked point holds by
+    // name while 0011 is pending (sync-push-missing-hold).
+    ...(point.gps !== undefined
+      ? { gps: cloneJson("local", "points", id, "gps", point.gps) }
+      : {}),
     // `adjusted` included (PS-05 D-45): cloud acceptance is migration
     // 0004's widened CHECK; before it, the cloud refusal is a named
     // rejection, never a silent rewrite of the origin (§8).
@@ -205,6 +221,17 @@ export function pointFromCloud(value: unknown): SurveyPoint {
   const accuracy = optCloneJson<SurveyPoint["accuracy"]>(
     "cloud", "points", id, "accuracy", row.accuracy as SurveyPoint["accuracy"],
   );
+  const gps = optCloneJson<SurveyPoint["gps"]>(
+    "cloud", "points", id, "gps", row.gps as SurveyPoint["gps"],
+  );
+  const gpsProblems = validateGpsMarkShape(gps);
+  if (gpsProblems.length > 0) {
+    throw new SyncError(
+      "invalid-cloud-record",
+      `points record ${id} cannot sync: ${gpsProblems.join("; ")}`,
+      { entity: "points", recordId: id },
+    );
+  }
   const sourceRecordId = optString("cloud", "points", id, "source_record_id", row.source_record_id);
   const derivedFrom = optString("cloud", "points", id, "derived_from", row.derived_from);
   return {
@@ -221,6 +248,7 @@ export function pointFromCloud(value: unknown): SurveyPoint {
     crs: reqString("cloud", "points", id, "crs", row.crs),
     ...(description !== undefined ? { description } : {}),
     ...(accuracy !== undefined ? { accuracy } : {}),
+    ...(gps !== undefined ? { gps } : {}),
     origin: reqEnum("cloud", "points", id, "origin", row.origin, POINT_ORIGINS),
     status: reqEnum("cloud", "points", id, "status", row.status, POINT_STATUSES),
     ...(sourceRecordId !== undefined ? { sourceRecordId } : {}),

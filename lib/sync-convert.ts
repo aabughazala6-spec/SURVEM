@@ -15,6 +15,18 @@ import type { ReviewRecord } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
+import type { FieldCheckRecord, FieldNoteRecord } from "./field-types";
+import type { TaskEventRecord, TaskRecord } from "./task-types";
+import {
+  fieldCheckFromCloud,
+  fieldCheckToCloud,
+  fieldNoteFromCloud,
+  fieldNoteToCloud,
+  taskEventFromCloud,
+  taskEventToCloud,
+  taskRecordFromCloud,
+  taskRecordToCloud,
+} from "./sync-convert-field";
 import {
   volumeRecordFromCloud,
   volumeRecordToCloud,
@@ -124,6 +136,16 @@ export {
   volumeRecordToCloud,
 } from "./sync-convert-volume";
 export {
+  fieldCheckFromCloud,
+  fieldCheckToCloud,
+  fieldNoteFromCloud,
+  fieldNoteToCloud,
+  taskEventFromCloud,
+  taskEventToCloud,
+  taskRecordFromCloud,
+  taskRecordToCloud,
+} from "./sync-convert-field";
+export {
   exportRecordFromCloud,
   exportRecordToCloud,
   importSessionFromCloud,
@@ -178,6 +200,14 @@ export function toCloudRecord(
       return surfaceRecordToCloud(record as SurfaceRecord);
     case "volumes":
       return volumeRecordToCloud(record as VolumeRecord);
+    case "tasks":
+      return taskRecordToCloud(record as TaskRecord);
+    case "taskEvents":
+      return taskEventToCloud(record as TaskEventRecord);
+    case "fieldNotes":
+      return fieldNoteToCloud(record as FieldNoteRecord);
+    case "fieldChecks":
+      return fieldCheckToCloud(record as FieldCheckRecord);
     case "auditLog":
       return auditEntryToCloud(record as AuditEntry);
     default:
@@ -226,6 +256,14 @@ export function fromCloudRecord(
       return surfaceRecordFromCloud(row);
     case "volumes":
       return volumeRecordFromCloud(row);
+    case "tasks":
+      return taskRecordFromCloud(row);
+    case "taskEvents":
+      return taskEventFromCloud(row);
+    case "fieldNotes":
+      return fieldNoteFromCloud(row);
+    case "fieldChecks":
+      return fieldCheckFromCloud(row);
     case "auditLog":
       return auditEntryFromCloud(row);
     default:

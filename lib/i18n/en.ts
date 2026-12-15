@@ -20,6 +20,7 @@ import { enReview } from "./en-review";
 import { enStakeout } from "./en-stakeout";
 import { enSurface } from "./en-surface";
 import { enVolume } from "./en-volume";
+import { enField } from "./en-field";
 
 export const en = {
   ...enCore,
@@ -32,6 +33,7 @@ export const en = {
   ...enStakeout,
   ...enSurface,
   ...enVolume,
+  ...enField,
 } as const;
 
 /** Same keys as English, string values: a missing/extra Arabic key

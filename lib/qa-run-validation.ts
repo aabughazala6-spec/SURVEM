@@ -97,6 +97,14 @@ export function validateComputedQaRun(run: ComputedQaRun): string[] {
   if (run.units?.distance !== "metres") {
     errors.push(inconsistent('units.distance must be "metres"'));
   }
+  if (
+    run.examined.fieldTasks !== undefined &&
+    !isNonNegativeInteger(run.examined.fieldTasks)
+  ) {
+    errors.push(
+      inconsistent("examined.fieldTasks is not a non-negative integer"),
+    );
+  }
   for (const key of [
     "points",
     "observations",

@@ -162,6 +162,12 @@ export default function PointsTable({
                     </td>
                     <td className="px-2 py-1">
                       {t(POINT_ORIGIN_KEYS[point.origin])}
+                      {point.gps !== undefined && (
+                        <span className="ms-1 rounded bg-amber-900 px-1 text-xs text-amber-200">
+                          {t("field.gpsMark")} ±
+                          <Ltr>{`point.gps.accuracyM.toFixed(1) m`}</Ltr>
+                        </span>
+                      )}
                     </td>
                     <td className="px-2 py-1">
                       {t(POINT_STATUS_KEYS[point.status])}

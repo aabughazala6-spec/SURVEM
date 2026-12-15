@@ -15,7 +15,9 @@ import Dexie from "dexie";
 import type { SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
 import { orderQaIssues } from "./qa-issues";
+import { countLocalPhotosForTasks } from "./field-photos";
 import { readApprovalMark } from "./review-records";
+import { deriveTaskView } from "./task-state";
 import type { ReportParameters, ReportSnapshot } from "./report-types";
 import type { Dataset } from "./types";
 import type { ValidationResult } from "./validation";
@@ -42,6 +44,11 @@ export async function readReportSnapshot(
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
       dbInstance.volumes,
+      dbInstance.tasks,
+      dbInstance.taskEvents,
+      dbInstance.fieldNotes,
+      dbInstance.fieldChecks,
+      dbInstance.fieldPhotos,
     ],
     async () =>
       readReportSnapshotInTransaction(
@@ -192,6 +199,72 @@ export async function readReportSnapshotInTransaction(
         // comparison mark rides in the summary.
         snapshot.approval = volume.baseApproval;
       }
+      break;
+    }
+    case "field-day": {
+      const [tasks, checks, notes, points] = await Promise.all([
+        dbInstance.tasks.where("projectId").equals(projectId).toArray(),
+        dbInstance.fieldChecks
+          .where("datasetId")
+          .equals(datasetId)
+          .toArray(),
+        dbInstance.fieldNotes
+          .where("projectId")
+          .equals(projectId)
+          .toArray(),
+        dbInstance.points
+          .where("datasetId")
+          .equals(datasetId)
+          .toArray(),
+      ]);
+      const linked = tasks
+        .filter((task) =>
+          task.linkedDatasets.some(
+            (link) => link.datasetId === datasetId,
+          ),
+        )
+        .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1));
+      const taskRows = [];
+      for (const task of linked) {
+        const events = await dbInstance.taskEvents
+          .where("taskId")
+          .equals(task.id)
+          .toArray();
+        const view = deriveTaskView(task, events);
+        taskRows.push({
+          id: task.id,
+          title: task.title,
+          status: view.status,
+          assigneeId: view.assigneeId,
+          checkedCount: view.checkedItemIds.length,
+          checklistCount: task.checklist.length,
+          dueAt: task.dueAt ?? null,
+          createdAt: task.createdAt,
+        });
+      }
+      const linkedIds = new Set(linked.map((task) => task.id));
+      snapshot.field = {
+        tasks: taskRows,
+        checks: [...checks].sort(
+          (a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1),
+        ),
+        notes: notes
+          .filter(
+            (note) =>
+              note.datasetId === datasetId ||
+              (note.taskId !== undefined && linkedIds.has(note.taskId)),
+          )
+          .sort(
+            (a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : 1),
+          ),
+        localPhotoCount: await countLocalPhotosForTasks(
+          dbInstance,
+          linked.map((task) => task.id),
+        ),
+        phoneGpsPointCount: points.filter(
+          (point) => point.gps !== undefined && point.status === "active",
+        ).length,
+      };
       break;
     }
     case "stakeout": {

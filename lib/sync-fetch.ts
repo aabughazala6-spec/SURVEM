@@ -38,7 +38,9 @@ import {
 import type { CloudRow } from "./sync-convert";
 import {
   DATASET_SCOPED_ENTITIES,
+  PROJECT_SCOPED_ENTITIES,
   type DatasetScopedEntity,
+  type ProjectScopedEntity,
 } from "./sync-local";
 import { SYNC_CLOUD_TABLES } from "./sync-types";
 
@@ -50,6 +52,8 @@ export interface CloudProjectSnapshot {
   datasets: CloudRow[];
   memberships: CloudRow[];
   scoped: Record<DatasetScopedEntity, CloudRow[]>;
+  /** PS-18 project-scoped append-only rows by entity. */
+  projectScoped: Record<ProjectScopedEntity, CloudRow[]>;
   audit: CloudRow[];
   /** False when the audit log was not read (non-admin, D-115). */
   auditFetched: boolean;
@@ -79,6 +83,11 @@ export interface CloudProjectSnapshot {
    *  PS-13 M1 pattern): scoped.volumes is
    *  empty-by-absence, not empty-by-content. */
   volumesTableMissing?: boolean;
+  /** True when the PS-18 tables do not exist yet (migration
+   *  0011 pending): tasks/taskEvents/fieldNotes/fieldChecks
+   *  read as absent-by-migration and their intents (plus
+   *  field-origin points and dependents) hold by name. */
+  tasksTableMissing?: boolean;
 }
 
 /** PostgREST/Postgres "table does not exist" (0006 pending). */
@@ -118,7 +127,12 @@ function emptyScoped(): Record<DatasetScopedEntity, CloudRow[]> {
     stakeoutRuns: [],
     surfaces: [],
     volumes: [],
+    fieldChecks: [],
   };
+}
+
+function emptyProjectScoped(): Record<ProjectScopedEntity, CloudRow[]> {
+  return { tasks: [], taskEvents: [], fieldNotes: [] };
 }
 
 /**
@@ -164,6 +178,7 @@ export async function fetchCloudProject(
   let stakeoutRunsTableMissing = false;
   let surfacesTableMissing = false;
   let volumesTableMissing = false;
+  let tasksTableMissing = false;
   if (datasetIds.length > 0) {
     for (const entity of DATASET_SCOPED_ENTITIES) {
       const result = await selectAll(client, SYNC_CLOUD_TABLES[entity], [
@@ -222,9 +237,37 @@ export async function fetchCloudProject(
           scoped.volumes = [];
           continue;
         }
+        // PS-18: same declared degradation for field_checks
+        // while migration 0011 is pending.
+        if (
+          entity === "fieldChecks" &&
+          isMissingTableError(result.error)
+        ) {
+          tasksTableMissing = true;
+          scoped.fieldChecks = [];
+          continue;
+        }
         return result;
       }
       scoped[entity] = result.value;
+    }
+  }
+
+  const projectScoped = emptyProjectScoped();
+  if (project !== null) {
+    for (const entity of PROJECT_SCOPED_ENTITIES) {
+      const result = await selectAll(client, SYNC_CLOUD_TABLES[entity], [
+        { column: "project_id", value: projectId },
+      ]);
+      if (!result.ok) {
+        if (isMissingTableError(result.error)) {
+          tasksTableMissing = true;
+          projectScoped[entity] = [];
+          continue;
+        }
+        return result;
+      }
+      projectScoped[entity] = result.value;
     }
   }
 
@@ -254,6 +297,7 @@ export async function fetchCloudProject(
       datasets: datasetsResult.value,
       memberships: membershipsResult.value,
       scoped,
+      projectScoped,
       audit,
       auditFetched: includeAudit && project !== null && auditError === undefined,
       ...(auditError !== undefined ? { auditError } : {}),
@@ -266,6 +310,7 @@ export async function fetchCloudProject(
         : {}),
       ...(surfacesTableMissing ? { surfacesTableMissing: true } : {}),
       ...(volumesTableMissing ? { volumesTableMissing: true } : {}),
+      ...(tasksTableMissing ? { tasksTableMissing: true } : {}),
     },
   };
 }

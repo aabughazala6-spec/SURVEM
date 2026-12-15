@@ -337,6 +337,7 @@ export async function saveConflictCopy(
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
       dbInstance.volumes,
+      dbInstance.fieldChecks,
       dbInstance.syncState,
     ],
     async () => {
@@ -364,6 +365,11 @@ export async function saveConflictCopy(
       // dataset copy; no external references to remap.
       await add(dbInstance.surfaces, copied.surfaces);
       await add(dbInstance.volumes, copied.volumes);
+      // Field checks (PS-18): snapshot copies with the
+      // dataset; task/design references stay external
+      // declared references (stakeout pattern), point
+      // snapshots are embedded evidence.
+      await add(dbInstance.fieldChecks, copied.fieldChecks);
       const state = ensureSyncState(
         dataset.projectId,
         await dbInstance.syncState.get(dataset.projectId),

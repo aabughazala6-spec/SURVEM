@@ -139,7 +139,9 @@ async function prepare(
       stakeoutRuns: [],
       surfaces: [],
       volumes: [],
+      fieldChecks: [],
     },
+    projectScoped: { tasks: [], taskEvents: [], fieldNotes: [] },
     audit: [],
     auditFetched: false,
   });

@@ -17,6 +17,7 @@ import { arReview } from "./ar-review";
 import { arStakeout } from "./ar-stakeout";
 import { arSurface } from "./ar-surface";
 import { arVolume } from "./ar-volume";
+import { arField } from "./ar-field";
 import type { Messages } from "./en";
 
 export const ar: Messages = {
@@ -30,4 +31,5 @@ export const ar: Messages = {
   ...arStakeout,
   ...arSurface,
   ...arVolume,
+  ...arField,
 };

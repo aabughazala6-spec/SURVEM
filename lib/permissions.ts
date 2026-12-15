@@ -82,6 +82,11 @@ export type PermissionOperation =
   | "viewVolume"
   | "viewMap"
   | "viewConverted"
+  | "createTask"
+  | "assignTask"
+  | "transitionTask"
+  | "captureField"
+  | "pushOwnFieldWork"
   | "syncProject"
   | "pullProject"
   | "forceSyncProject"
@@ -235,16 +240,41 @@ export const PERMISSION_MATRIX: Record<
   // included; it is an engineering block, not a permission.
   viewConverted: ["admin", "engineer", "field"],
   // PS-10 §6.5 extension (decided 2026-12-14, D-115/D-121): pull
-  // is a read — every assigned member, Field included. Push is a
-  // cloud write and follows the write rule (admin/engineer); Field
-  // is pull-only, so field-recorded local work is pushed by an
-  // admin/engineer syncing, or the owner widens this row (and the
-  // cloud RLS with it, migration 0004). Force-push overwrites a
+  // is a read — every assigned member, Field included. Full push
+  // is a cloud write and follows the write rule (admin/engineer).
+  // PS-18 D-230 flips D-121 in restricted form only: Field pushes
+  // its own work via pushOwnFieldWork above, never this row.
+  // Force-push overwrites a
   // newer cloud state (§5.4) — admin only. Audit read is admin
   // only (O-3 settled by D-115, mirroring the tested cloud policy).
   // Enforcement in the sync data layer lands in PS-10 P-05–P-07;
   // the matrix rows are declared now so 0004 RLS mirrors them.
   pullProject: ["admin", "engineer", "field"],
+  // PS-18 extension (decided 2026-12-15, D-230/D-233/D-234):
+  // creating and assigning tasks is office work
+  // (admin/engineer). Transitioning is the assignee or the
+  // office — the matrix row admits every member and the
+  // workflow guard in lib/task-records.ts enforces assignee /
+  // kind rules (done/returned/cancelled/assigned are office
+  // only, D-234), exactly like the D-167 submitter guard.
+  // Field capture (points/observations/notes/checks/photos
+  // under an assigned task, field/as-built datasets only) is
+  // every member; the assigned-task + dataset-type scope is
+  // enforced in lib/field-capture.ts and mirrored in RLS
+  // (migration 0011).
+  createTask: ["admin", "engineer"],
+  assignTask: ["admin", "engineer"],
+  transitionTask: ["admin", "engineer", "field"],
+  captureField: ["admin", "engineer", "field"],
+  // D-230 restricted flip of D-121: Field pushes ONLY its own
+  // work (own field/as-built points/observations, own task
+  // transitions on assigned tasks, own notes/checks, and the
+  // version-only dataset bump those captures caused). The row
+  // is Field-only because admin/engineer already hold
+  // syncProject; the own-work predicate itself lives in
+  // lib/sync-field-push.ts and is mirrored policy-by-policy
+  // in migration 0011. Force stays admin-only, always.
+  pushOwnFieldWork: ["field"],
   syncProject: ["admin", "engineer"],
   forceSyncProject: ["admin"],
   viewAuditLog: ["admin"],

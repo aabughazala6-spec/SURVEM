@@ -33,6 +33,7 @@ import {
   type ExportParameters,
   type ExportProblem,
   type ExportSnapshot,
+  type ExportTaskRow,
   type ExportWarning,
 } from "./export-types";
 
@@ -50,6 +51,7 @@ export type ExportSelection =
   | { kind: "surface-triangles"; surfaces: SurfaceRecord[] }
   | { kind: "surface-contours"; surfaces: SurfaceRecord[] }
   | { kind: "volume-records"; volumes: VolumeRecord[] }
+  | { kind: "tasks"; tasks: ExportTaskRow[] }
   | {
       kind: "qa-issues";
       /** Runs in file order, each with its issues in stored order. */
@@ -140,6 +142,14 @@ export function selectExportRecords(
         .sort((a, b) => a.createdAt - b.createdAt || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
       return { kind: "volume-records", volumes };
     }
+    case "tasks": {
+      const tasks = [...(snapshot.tasks ?? [])].sort(
+        (a, b) =>
+          a.task.createdAt - b.task.createdAt ||
+          (a.task.id < b.task.id ? -1 : a.task.id > b.task.id ? 1 : 0),
+      );
+      return { kind: "tasks", tasks };
+    }
     case "qa-issues": {
       const runs = snapshot.qaRuns
         .filter((r) => parameters.runId === undefined || r.id === parameters.runId)
@@ -193,6 +203,8 @@ export function selectionRecordCount(selection: ExportSelection): number {
       );
     case "volume-records":
       return selection.volumes.length;
+    case "tasks":
+      return selection.tasks.length;
     case "surface-contours":
       // Contour polylines are computed, not stored (D-201):
       // the assessment fills the exact count after generating

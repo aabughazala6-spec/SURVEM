@@ -254,6 +254,10 @@ export async function adoptProject(
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
       dbInstance.volumes,
+      dbInstance.tasks,
+      dbInstance.taskEvents,
+      dbInstance.fieldNotes,
+      dbInstance.fieldChecks,
       dbInstance.syncOutbox,
       dbInstance.auditLog,
       dbInstance.syncState,
@@ -392,9 +396,33 @@ export async function adoptProject(
         ["stakeoutRuns", dbInstance.stakeoutRuns],
         ["surfaces", dbInstance.surfaces],
         ["volumes", dbInstance.volumes],
+        ["fieldChecks", dbInstance.fieldChecks],
       ] as const;
       for (const [entity, table] of rewriteTables) {
         await rewriteCreatedBy(entity, table, fresh.scoped[entity]);
+      }
+      // PS-18 project-scoped records: same identity rewrite
+      // (assignee references to local-user become the account).
+      const projectTables = [
+        ["tasks", dbInstance.tasks],
+        ["taskEvents", dbInstance.taskEvents],
+        ["fieldNotes", dbInstance.fieldNotes],
+      ] as const;
+      for (const [entity, table] of projectTables) {
+        await rewriteCreatedBy(
+          entity, table, fresh.projectScoped[entity],
+        );
+        for (const record of fresh.projectScoped[entity]) {
+          const row = record as { assigneeId?: string | null };
+          if (row.assigneeId === LOCAL_USER_ID) {
+            const current = await table.get(record.id);
+            if (current !== undefined) {
+              await table.put(
+                { ...current, assigneeId: actorId } as never,
+              );
+            }
+          }
+        }
       }
 
       // Outbox intents authored by local-user become the
@@ -438,6 +466,11 @@ export async function adoptProject(
       }
       for (const dataset of fresh.datasets) {
         scan("datasets", dataset.id, dataset.id);
+      }
+      for (const entity of ["tasks", "taskEvents", "fieldNotes"] as const) {
+        for (const record of fresh.projectScoped[entity]) {
+          scan(entity, record.id);
+        }
       }
       for (const entity of DATASET_SCOPED_ENTITIES) {
         for (const record of fresh.scoped[entity]) {

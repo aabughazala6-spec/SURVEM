@@ -11,6 +11,7 @@ import { requireDatasetRole } from "./dataset-scope";
 import type { ExportParameters, ExportSnapshot } from "./export-types";
 import { orderQaIssues } from "./qa-issues";
 import { readApprovalMark } from "./review-records";
+import { deriveTaskView } from "./task-state";
 import type { Dataset, Observation, SurveyPoint } from "./types";
 import type { ValidationResult } from "./validation";
 
@@ -58,6 +59,8 @@ export async function readExportSnapshot(
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
       dbInstance.volumes,
+      dbInstance.tasks,
+      dbInstance.taskEvents,
     ],
     async (): Promise<
       ValidationResult<{ dataset: Dataset; snapshot: ExportSnapshot }>
@@ -110,6 +113,7 @@ export async function readExportSnapshot(
         stakeoutRuns: [],
         surfaces: [],
         volumes: [],
+        tasks: [],
       };
       switch (parameters.kind) {
         case "points":
@@ -200,6 +204,34 @@ export async function readExportSnapshot(
             ).filter((volume) => volume.projectId === projectId);
           }
           break;
+        case "tasks": {
+          const tasks = (
+            await dbInstance.tasks
+              .where("projectId")
+              .equals(projectId)
+              .toArray()
+          ).filter((task) =>
+            task.linkedDatasets.some(
+              (link) => link.datasetId === datasetId,
+            ),
+          );
+          const rows = [];
+          for (const task of tasks) {
+            const events = await dbInstance.taskEvents
+              .where("taskId")
+              .equals(task.id)
+              .toArray();
+            const view = deriveTaskView(task, events);
+            rows.push({
+              task,
+              status: view.status,
+              assigneeId: view.assigneeId,
+              checkedCount: view.checkedItemIds.length,
+            });
+          }
+          snapshot.tasks = rows;
+          break;
+        }
         case "qa-runs":
           if (parameters.runId !== undefined) {
             const run = await dbInstance.qaRuns.get(parameters.runId);

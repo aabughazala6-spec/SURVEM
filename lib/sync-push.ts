@@ -96,8 +96,15 @@ export async function executePush(
     "stakeoutRuns",
     "surfaces",
     "volumes",
+    "fieldChecks",
   ] as const) {
     cloudByEntity.set(entity, cloudRowsById(ctx.cloud.scoped[entity]));
+  }
+  for (const entity of ["tasks", "taskEvents", "fieldNotes"] as const) {
+    cloudByEntity.set(
+      entity,
+      cloudRowsById(ctx.cloud.projectScoped?.[entity] ?? []),
+    );
   }
   cloudByEntity.set("auditLog", cloudRowsById(ctx.cloud.audit));
 
@@ -278,6 +285,14 @@ export async function executePush(
     // --- project row (RPC create / admin update / archive last) ---
     if (batch.entity === "projects") {
       for (const item of batch.items) {
+        if (ctx.role === "field") {
+          hold(
+            "projects",
+            item,
+            "field push refused: project rows are not field work — Field pushes only its own captures, task transitions, notes and checks (D-230)",
+          );
+          continue;
+        }
         if (localProject === undefined) {
           hold("projects", item, "local project record is missing");
           continue;

@@ -30,6 +30,7 @@ export const EXPORT_KIND_LABELS: Record<ExportKind, string> = {
   "surface-triangles": "Surface triangles",
   "surface-contours": "Surface contours",
   "volume-records": "Volume records",
+  tasks: "Tasks",
 };
 
 export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {

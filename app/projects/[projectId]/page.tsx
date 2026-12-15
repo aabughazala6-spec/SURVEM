@@ -34,6 +34,7 @@ import {
 } from "../../../lib/i18n/enum-keys";
 import { useT } from "../../../lib/i18n/provider";
 import SyncPanel from "../../../components/SyncPanel";
+import TasksPanel from "../../../components/TasksPanel";
 import { listDatasets } from "../../../lib/datasets";
 import {
   archiveProject,
@@ -359,6 +360,8 @@ export default function ProjectOverviewPage({
           </Link>
         </p>
       </section>
+
+      <TasksPanel projectId={project.id} />
 
       <SyncPanel />
 

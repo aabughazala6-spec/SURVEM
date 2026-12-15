@@ -48,6 +48,11 @@ import {
   firstSyncScanCandidates,
 } from "./sync-scan";
 import type { ProjectSyncState } from "./sync-types";
+import {
+  PERMISSION_MATRIX,
+  canPerform,
+  permissionDeniedError,
+} from "./permissions";
 import { now } from "./time";
 import type { Project, ProjectRole } from "./types";
 import type { ValidationResult } from "./validation";
@@ -80,6 +85,9 @@ export interface SyncPreview {
   /** Cloud volumes table absent (migration 0010 pending,
    *  PS-17): sync proceeds, volume intents hold. */
   volumesTableMissing: boolean;
+  /** Cloud PS-18 tables absent (migration 0011 pending):
+   *  sync proceeds, task/field intents hold. */
+  tasksTableMissing: boolean;
 }
 
 /**
@@ -143,6 +151,8 @@ export async function previewSyncProject(
           fetched.value.surfacesTableMissing === true,
         volumesTableMissing:
           fetched.value.volumesTableMissing === true,
+        tasksTableMissing:
+          fetched.value.tasksTableMissing === true,
       },
     };
   } catch (caught) {
@@ -158,13 +168,23 @@ export async function executeSyncProject(
   mode: SyncMode,
   options: SyncRunOptions = {},
 ): Promise<ValidationResult<SyncReport>> {
-  const gated = await gate(
-    dbInstance,
-    projectId,
-    actorId,
-    mode === "sync" ? "syncProject" : "pullProject",
-  );
+  const gated = await gate(dbInstance, projectId, actorId, "pullProject");
   if (!gated.ok) return gated;
+  if (mode === "sync") {
+    // D-230: Field syncs in restricted own-work mode
+    // (pushOwnFieldWork); admin/engineer hold syncProject.
+    // Force remains admin-only and is not a mode here.
+    const operation =
+      gated.role === "field" ? "pushOwnFieldWork" : "syncProject";
+    if (!canPerform(operation, gated.role)) {
+      return {
+        ok: false,
+        errors: [
+          permissionDeniedError(operation, PERMISSION_MATRIX[operation]),
+        ],
+      };
+    }
+  }
   const stamp = options.now ?? now();
   const project = gated.local.project as Project;
   if (project.createdBy === LOCAL_USER_ID) {
@@ -226,6 +246,16 @@ export async function executeSyncProject(
     if (cloud.volumesTableMissing === true) {
       report.notes.push(
         "cloud volumes table does not exist yet (migration 0010 has not been applied — owner step): sync proceeds for all other records and volume entries are held pending (PS-17 deployment order: apply 0010 before this code goes live)",
+      );
+    }
+    if (cloud.tasksTableMissing === true) {
+      report.notes.push(
+        "cloud tasks table does not exist yet (migration 0011 has not been applied — owner step): sync proceeds for all other records and task/field entries are held pending (PS-18 deployment order: apply 0011 before this code goes live)",
+      );
+    }
+    if (gated.role === "field" && mode === "sync") {
+      report.notes.push(
+        "field restricted push (D-230): only your own field/as-built captures, assigned-task transitions, notes and checks push; everything else is held by name",
       );
     }
     if (cloud.reportsTableMissing === true) {
@@ -296,11 +326,11 @@ export async function executeSyncProject(
       });
     } else {
       report.notes.push(
-        "pull-only run — pending local changes were not pushed (Field path, D-121)",
+        "pull-only run — pending local changes were not pushed",
       );
     }
 
-    const fieldPullAudit = gated.role === "field";
+    const fieldPullAudit = gated.role === "field" && mode !== "sync";
     const audit = await writeSyncAudit(
       dbInstance,
       projectId,

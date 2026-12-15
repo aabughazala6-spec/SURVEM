@@ -322,4 +322,32 @@ export const MORE_PATTERNS: Pattern[] = [
   pat(/^(.+) is outside the supported range$/, "error.fieldOutsideSupportedRange", ["field"]),
   pat(/^adjusted elevations outside the apply range (\S+)\.\.(\S+) m at (\d+) station\(s\): (.+) \(\+(\d+) more\) — those stations cannot be applied as points$/, "error.levelApplyRangeWarningMore", ["min", "max", "count", "stations", "more"]),
   pat(/^adjusted elevations outside the apply range (\S+)\.\.(\S+) m at (\d+) station\(s\): (.+) — those stations cannot be applied as points$/, "error.levelApplyRangeWarning", ["min", "max", "count", "stations"]),
+
+  // PS-18: named task/field refusals keep their code + detail;
+  // Arabic lead-in declares the family (D-244 glossary).
+  pat(/^((?:field|task)-[a-z0-9-]+: .+)$/, "error.fieldNamedRefusal", ["message"]),
+  pat(/^(permission denied: task .+)$/, "error.fieldNamedRefusal", ["message"]),
+  pat(/^(field push refused: .+)$/, "error.fieldPushRefused", ["message"]),
+  pat(/^((?:task|task event|checklist|checked|assigned event|only an?|field note|field check|gps)[ .].*)$/, "error.fieldShapeInvalid", ["message"]),
+  pat(/^auto-sync: signed out$/, "error.autoSyncSignedOut", []),
+  pat(/^auto-sync: cloud not configured$/, "error.autoSyncUnconfigured", []),
+  pat(/^tasks with non-finite timestamps cannot be exported$/, "error.tasksExportTimestamps", []),
+  pat(/^point (\S+) not found$/, "error.pointNotFoundShort", ["id"]),
+  pat(/^point (\S+) not found in project (\S+)$/, "error.pointNotFoundProject", ["id", "projectId"]),
+  pat(/^dataset not found in project (\S+)$/, "error.datasetNotFoundProjectShort", ["projectId"]),
+  pat(/^pull-only run — pending local changes were not pushed$/, "error.pullOnlyPending", []),
+  pat(/^cloud tasks table does not exist yet \(migration 0011 has not been applied — owner step\): sync proceeds for all other records and task\/field entries are held pending \(PS-18 deployment order: apply 0011 before this code goes live\)$/, "error.syncTaskTableMissingNote", []),
+  pat(/^field restricted push \(D-230\): only your own field\/as-built captures, assigned-task transitions, notes and checks push; everything else is held by name$/, "error.syncFieldRestrictedNote", []),
+  pat(/^cloud tasks table does not exist yet \(migration 0011 has not been applied — owner step\); task entries stay pending locally$/, "error.syncTaskHeldPending", []),
+  pat(/^cloud tasks table does not exist yet \(migration 0011 has not been applied — owner step\); task event entries stay pending locally$/, "error.syncTaskEventHeldPending", []),
+  pat(/^cloud tasks table does not exist yet \(migration 0011 has not been applied — owner step\); field note entries stay pending locally$/, "error.syncFieldNoteHeldPending", []),
+  pat(/^cloud tasks table does not exist yet \(migration 0011 has not been applied — owner step\); field check entries stay pending locally$/, "error.syncFieldCheckHeldPending", []),
+  pat(/^cloud tasks table does not exist yet \(migration 0011 has not been applied — owner step\); this (.+) stays pending locally until 0011 widens the cloud CHECKs$/, "error.syncTaskDependentHeld", ["what"]),
+  pat(/^cloud tasks table does not exist yet \(migration 0011 has not been applied — owner step\); task\/field audit rows stay pending with the task\/field entries$/, "error.syncTaskAuditHeldPending", []),
+  pat(/^task\/field audit row held: (\S+) record (\S+) has not landed in the cloud yet; the audit row stays pending with it$/, "error.syncTaskAuditHeldRecord", ["entity", "id"]),
+  pat(/^no tasks, field checks or field notes for this dataset — handoff has not been judged$/, "qa.fieldSkipNoTasks", []),
+
+  pat(/^(dataset \S+ is not in the local project — held, nothing sent)$/, "error.fieldPushRefused", ["message"]),
+  pat(/^(\S+ record \S+ exists locally with different content — local copy kept, cloud copy not merged \(immutable same-id collision, D-240\))$/, "error.fieldPushRefused", ["message"]),
+  pat(/^(\S+ record \S+ held: its task \S+ has not landed in the cloud yet — the task creator must sync first; the record stays pending, nothing else is blocked)$/, "error.fieldPushRefused", ["message"]),
 ];

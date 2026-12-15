@@ -49,6 +49,7 @@ import {
 import { checkAsbuiltDeviation } from "./qa-checks-stakeout";
 import { checkSurfaceCoverage } from "./qa-checks-surface";
 import { checkVolumeConsistency } from "./qa-checks-volume";
+import { checkFieldHandoff } from "./qa-checks-field";
 import { normalizeStationCode } from "./traverse";
 
 // ---------------------------------------------------------------------------
@@ -255,6 +256,7 @@ const CHECKS: Record<QaCheckId, CheckFn> = {
   "asbuilt-deviation": (snapshot) => checkAsbuiltDeviation(snapshot),
   "surface-coverage": (snapshot) => checkSurfaceCoverage(snapshot),
   "volume-consistency": (snapshot) => checkVolumeConsistency(snapshot),
+  "field-handoff": (snapshot) => checkFieldHandoff(snapshot),
 };
 
 /**
@@ -324,6 +326,7 @@ export function runQaChecks(
       stakeoutRuns: snapshot.latestStakeoutRun ? 1 : 0,
       surfaces: snapshot.latestSurface ? 1 : 0,
       volumes: snapshot.latestVolume ? 1 : 0,
+      fieldTasks: snapshot.fieldHandoff?.tasks.length ?? 0,
       archivedPoints: snapshot.archivedCounts.points,
       archivedObservations: snapshot.archivedCounts.observations,
     },

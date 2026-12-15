@@ -89,11 +89,12 @@ describe("leveling-closure QA check (D-147)", () => {
     // surface-coverage, PS-17 volume-consistency (D-223); the
     // catalogue stays append-only, leveling-closure keeps its
     // position.
-    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 4]).toBe("leveling-closure");
-    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 3]).toBe("asbuilt-deviation");
-    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 2]).toBe("surface-coverage");
-    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 1]).toBe("volume-consistency");
-    expect(QA_CHECK_IDS).toHaveLength(13);
+    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 5]).toBe("leveling-closure");
+    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 4]).toBe("asbuilt-deviation");
+    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 3]).toBe("surface-coverage");
+    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 2]).toBe("volume-consistency");
+    expect(QA_CHECK_IDS[QA_CHECK_IDS.length - 1]).toBe("field-handoff");
+    expect(QA_CHECK_IDS).toHaveLength(14); // PS-18 D-242
   });
 
   it("no runs is a declared skip, never a claimed pass", () => {
@@ -206,7 +207,7 @@ describe("leveling-closure QA check (D-147)", () => {
       ADMIN_ID,
     );
     if (!evaluated.ok) throw new Error(evaluated.errors.join("; "));
-    expect(evaluated.value.checkResults).toHaveLength(13); // PS-17 D-223
+    expect(evaluated.value.checkResults).toHaveLength(14); // PS-18 D-242
     expect(evaluated.value.examined.levelingRuns).toBe(1);
     const result = evaluated.value.checkResults.find(
       (entry) => entry.checkId === "leveling-closure",

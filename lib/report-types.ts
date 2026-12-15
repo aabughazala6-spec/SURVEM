@@ -23,6 +23,8 @@ import type { ApprovalMark } from "./review-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
+import type { FieldCheckRecord, FieldNoteRecord } from "./field-types";
+import type { TaskStatus } from "./task-types";
 import type { TraverseRun } from "./traverse-types";
 import type { DatasetStatus, DatasetType, SurveyPoint } from "./types";
 
@@ -48,6 +50,8 @@ export const REPORT_TYPES = [
   "surface",
   // PS-17 D-224: quantities from a saved volume.
   "volume",
+  // PS-18 D-243: field day / handoff summary.
+  "field-day",
 ] as const;
 export type ReportType = (typeof REPORT_TYPES)[number];
 
@@ -237,6 +241,28 @@ export interface ReportSnapshot {
   /** Approval mark at snapshot time (PS-14 D-171); the app
    *  layer always sets it. Absent = unapproved (pure layer). */
   approval?: ApprovalMark;
+  /** Field day state (PS-18 D-243); absent otherwise. */
+  field?: ReportFieldSnapshot | null;
+}
+
+/** Field day snapshot (PS-18 D-243), dataset-scoped. */
+export interface ReportFieldSnapshot {
+  tasks: readonly {
+    id: string;
+    title: string;
+    status: TaskStatus;
+    assigneeId: string | null;
+    checkedCount: number;
+    checklistCount: number;
+    dueAt: number | null;
+    createdAt: number;
+  }[];
+  checks: readonly FieldCheckRecord[];
+  notes: readonly FieldNoteRecord[];
+  /** Local-only photos on the GENERATING device (D-239) —
+   *  declared device-dependent in the model warnings. */
+  localPhotoCount: number;
+  phoneGpsPointCount: number;
 }
 
 // ---------------------------------------------------------------------------

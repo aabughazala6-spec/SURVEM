@@ -19,6 +19,7 @@ import {
   surfaceRepresentabilityProblems,
 } from "./export-surface";
 import { volumeRepresentabilityProblems } from "./export-volume";
+import { taskRepresentabilityProblems } from "./export-tasks";
 import { exportWarnings } from "./export-warnings";
 import {
   countLoneSurrogateCells,
@@ -318,6 +319,8 @@ function representabilityProblems(
       );
     case "volume-records":
       return volumeRepresentabilityProblems(selection.volumes);
+    case "tasks":
+      return taskRepresentabilityProblems(selection.tasks);
     case "qa-runs": {
       const bad = selection.runs
         .filter(

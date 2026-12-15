@@ -33,6 +33,7 @@ import {
 } from "./sync-push-audit-hold";
 import type { SyncReport, SyncRunOptions } from "./sync-report";
 import { volumePrerequisiteHoldReason } from "./sync-push-volume-hold";
+import { fieldBatchHoldReason } from "./sync-push-field-hold";
 import {
   SYNC_CLOUD_TABLES,
   SyncError,
@@ -71,6 +72,7 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "stakeoutRuns",
   "surfaces",
   "volumes",
+  "tasks", "taskEvents", "fieldNotes", "fieldChecks",
 ]);
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
@@ -384,6 +386,21 @@ export async function pushGenericBatch(
       helpers.advance(1);
       continue;
     }
+    const fieldHold = fieldBatchHoldReason({
+      role: ctx.role,
+      actorId: ctx.actorId,
+      local: ctx.local,
+      entity,
+      record,
+      recordId: item.recordId,
+      existing,
+      cloudByEntity: helpers.cloudByEntity,
+      confirmed: ctx.confirmed,
+    });
+    if (fieldHold !== null) {
+      helpers.hold(entity, item, fieldHold);
+      continue;
+    }
     if (existing === undefined && CREATOR_GATED.has(entity)) {
       const createdBy = (record as { createdBy?: string }).createdBy;
       if (createdBy !== ctx.actorId) {
@@ -406,6 +423,8 @@ export async function pushGenericBatch(
         entity === "stakeoutRuns" ||
         entity === "surfaces" ||
         entity === "volumes" ||
+        entity === "tasks" || entity === "taskEvents" ||
+        entity === "fieldNotes" || entity === "fieldChecks" ||
         entity === "auditLog")
     ) {
       helpers.hold(

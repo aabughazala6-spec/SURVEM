@@ -145,6 +145,14 @@ describe("the §6.3 matrix as data", () => {
       // force-push and audit read admin only.
       pullProject: ["admin", "engineer", "field"],
       syncProject: ["admin", "engineer"],
+      // PS-18 D-230/D-233: tasks office-created, transitions
+      // + capture include Field (scope-guarded), restricted
+      // own-work push is Field-only.
+      createTask: ["admin", "engineer"],
+      assignTask: ["admin", "engineer"],
+      transitionTask: ["admin", "engineer", "field"],
+      captureField: ["admin", "engineer", "field"],
+      pushOwnFieldWork: ["field"],
       forceSyncProject: ["admin"],
       viewAuditLog: ["admin"],
     });

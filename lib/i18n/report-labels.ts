@@ -33,6 +33,8 @@ import {
   VOLUME_QUANTITY_KEYS,
   VOLUME_AREA_KEYS,
   APPROVAL_STATUS_KEYS,
+  TASK_STATUS_KEYS,
+  FIELD_VERDICT_KEYS,
 } from "./enum-keys";
 import { translatorFor, type Locale, type TranslateFn } from "./index";
 
@@ -58,6 +60,8 @@ const ENUM_GROUPS: Record<string, Record<string, MessageKey>> = {
   volumeQuantity: VOLUME_QUANTITY_KEYS,
   volumeArea: VOLUME_AREA_KEYS,
   approvalStatus: APPROVAL_STATUS_KEYS,
+  taskStatus: TASK_STATUS_KEYS,
+  fieldVerdict: FIELD_VERDICT_KEYS,
 };
 
 /** runStatus is shared by traverse/leveling with the same values. */

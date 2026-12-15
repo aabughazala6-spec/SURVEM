@@ -26,6 +26,8 @@ import type { Observation, SurveyPoint } from "./types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { SurfaceRecord } from "./surface-types";
 import type { VolumeRecord } from "./volume-types";
+import type { FieldCheckRecord, FieldNoteRecord } from "./field-types";
+import type { TaskStatus } from "./task-types";
 import type { DatasetType } from "./types";
 import type { TraverseRun } from "./traverse-types";
 
@@ -58,6 +60,8 @@ export const QA_CHECK_IDS = [
   "surface-coverage",
   // PS-17 D-223: latest-volume consistency, appended.
   "volume-consistency",
+  // PS-18 D-242: field handoff, appended.
+  "field-handoff",
 ] as const;
 export type QaCheckId = (typeof QA_CHECK_IDS)[number];
 
@@ -90,6 +94,9 @@ export const QA_AFFECTED_KINDS = [
   "stakeoutRun",
   "surface",
   "volume",
+  "task",
+  "fieldCheck",
+  "fieldNote",
   "dataset",
 ] as const;
 export type QaAffectedKind = (typeof QA_AFFECTED_KINDS)[number];
@@ -269,6 +276,9 @@ export interface QaDatasetSnapshot {
   volumeBaseDatasetVersion?: number | null;
   /** Current version of the comparison dataset (D-223). */
   volumeComparisonDatasetVersion?: number | null;
+  /** Field handoff state for this dataset (PS-18 D-242);
+   *  null/absent = not judged (pre-PS-18 constructors). */
+  fieldHandoff?: QaFieldHandoffSnapshot | null;
   /** Ids of archived points — for observation-consistency (§5.2). */
   archivedPointIds: readonly string[];
   /** Archived counts for the examined context (D-64). */
@@ -281,6 +291,22 @@ export interface QaDatasetSnapshot {
  * the resolution lifecycle, which the application layer fills in
  * when saving (P-03). Content is immutable from here on (D-59).
  */
+/** One task linked to the judged dataset (PS-18 D-242). */
+export interface QaFieldTask {
+  taskId: string;
+  title: string;
+  status: TaskStatus;
+  assigneeId: string | null;
+  checkCount: number;
+  capturedPointCount: number;
+}
+
+export interface QaFieldHandoffSnapshot {
+  tasks: readonly QaFieldTask[];
+  checks: readonly FieldCheckRecord[];
+  notes: readonly { note: FieldNoteRecord; resolves: boolean }[];
+}
+
 export interface QaIssueDraft {
   checkId: QaCheckId;
   severity: QaSeverity;
@@ -341,6 +367,9 @@ export interface QaExamined {
    * pattern).
    */
   volumes: number;
+  /** Field tasks examined (PS-18 D-242). Absent on stored
+   *  pre-PS-18 runs — readers treat absence as not-examined. */
+  fieldTasks?: number;
   archivedPoints: number;
   archivedObservations: number;
 }

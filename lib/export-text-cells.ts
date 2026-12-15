@@ -8,6 +8,7 @@ import { levelingTextCells } from "./export-leveling";
 import { stakeoutTextCells } from "./export-stakeout";
 import { surfaceTextCells } from "./export-surface";
 import { volumeTextCells } from "./export-volume";
+import { taskTextCells } from "./export-tasks";
 import type { ExportSelection } from "./export-shared";
 import { hasLoneSurrogate, stableStringify } from "./export-format";
 import type {
@@ -100,6 +101,9 @@ export function contentBoundTextCells(
     }
     case "volume-records": {
       return volumeTextCells(selection.volumes);
+    }
+    case "tasks": {
+      return taskTextCells(selection.tasks);
     }
     case "qa-runs": {
       for (const run of selection.runs) {

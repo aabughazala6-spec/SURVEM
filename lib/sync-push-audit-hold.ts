@@ -34,6 +34,14 @@ export function auditMissingTableReason(
       ? "cloud volumes table does not exist yet (migration 0010 has not been applied — owner step); volume audit rows stay pending with the volume entries"
       : null;
   }
+  if (
+    entry.action.startsWith("task.") ||
+    entry.action.startsWith("field.")
+  ) {
+    return cloud.tasksTableMissing === true
+      ? "cloud tasks table does not exist yet (migration 0011 has not been applied — owner step); task/field audit rows stay pending with the task/field entries"
+      : null;
+  }
   if (entry.action.startsWith("review.")) {
     return cloud.reviewRecordsTableMissing === true
       ? "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review audit rows stay pending with the review decision entries"
@@ -51,6 +59,17 @@ export function auditRecordEntity(
   if (entry.action === "surface.save") return "surfaces";
   if (entry.action === "volume.save") return "volumes";
   if (entry.action.startsWith("review.")) return "reviewRecords";
+  if (entry.action === "task.create") return "tasks";
+  if (entry.action === "task.transition") return "taskEvents";
+  if (entry.action === "field.note") return "fieldNotes";
+  if (entry.action === "field.capture") {
+    // The capture audit names its record entity directly.
+    return entry.entity === "points" ||
+      entry.entity === "observations" ||
+      entry.entity === "fieldChecks"
+      ? entry.entity
+      : null;
+  }
   return null;
 }
 
@@ -67,6 +86,10 @@ export function auditRecordHeldReason(
   }
   if (entity === "volumes") {
     return `volume audit row held: volume record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
+  }
+  if (entity === "tasks" || entity === "taskEvents" ||
+      entity === "fieldNotes" || entity === "fieldChecks") {
+    return `task/field audit row held: ${entity} record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
   }
   return `review audit row held: decision record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
 }

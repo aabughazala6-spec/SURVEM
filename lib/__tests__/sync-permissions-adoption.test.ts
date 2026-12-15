@@ -64,16 +64,20 @@ describe("permission matrix rows (§6.5, D-115/D-121)", () => {
 });
 
 describe("data-layer gates (P-07)", () => {
-  it("Field pulls but cannot push; engineer pushes; non-member gets not-found", async () => {
+  it("Field syncs restricted own-work only (D-230); engineer pushes; non-member gets not-found", async () => {
     const { project } = await seedProject(db);
     await addMember(project.id, ENGINEER, "engineer", db, ADMIN);
     await addMember(project.id, FIELD, "field", db, ADMIN);
     await executeSyncProject(db, cloud, project.id, ADMIN, "sync");
 
+    // D-230 restricted flip: Field sync runs, but only its
+    // own work may push — office records are held by name.
     const fieldPush = await executeSyncProject(db, cloud, project.id, FIELD, "sync");
-    expect(fieldPush.ok).toBe(false);
-    if (!fieldPush.ok) {
-      expect(fieldPush.errors[0]).toContain("syncProject");
+    expect(fieldPush.ok).toBe(true);
+    if (fieldPush.ok) {
+      expect(
+        fieldPush.value.notes?.join(" ") ?? "",
+      ).toContain("field restricted push");
     }
     const fieldPull = await executeSyncProject(
       db,

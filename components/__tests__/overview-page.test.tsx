@@ -44,8 +44,10 @@ describe("ProjectOverviewPage (P-05, FR-10)", () => {
     expect(
       await screen.findByRole("heading", { name: "Cairo Metro" }),
     ).toBeDefined();
-    await screen.findByText("Field A");
-    await screen.findByText("Design B");
+    // Dataset names also appear in the PS-18 tasks panel
+    // link selectors — assert presence, not uniqueness.
+    expect((await screen.findAllByText("Field A")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("Design B")).length).toBeGreaterThan(0);
     await screen.findByText(
       /2 dataset\(s\): 2 draft, 0 active, 0 archived\./,
     );

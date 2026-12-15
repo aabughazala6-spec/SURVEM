@@ -129,7 +129,9 @@ export default function ReportPanel() {
               : inputs.reportType === "volume"
                 ? volumes
                 : [];
-  const needsSource = inputs.reportType !== "coordinate-table";
+  const needsSource =
+    inputs.reportType !== "coordinate-table" &&
+    inputs.reportType !== "field-day";
 
   return (
     <section aria-label={t("report.title")}>

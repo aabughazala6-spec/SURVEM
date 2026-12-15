@@ -24,6 +24,10 @@ import {
   volumeDependentLabel,
   volumeHoldReason,
 } from "./sync-push-volume-hold";
+import {
+  taskDependentLabel,
+  taskHoldReason,
+} from "./sync-push-task-hold";
 import type { LocalSyncRecord, SyncEntity } from "./sync-types";
 
 type Hold = (
@@ -66,6 +70,30 @@ const TABLE_HOLDS: Array<{
       "cloud review_records table does not exist yet (migration 0007 has not been applied — owner step); review decision entries stay pending locally",
   },
   {
+    entity: "tasks",
+    missing: (cloud) => cloud.tasksTableMissing === true,
+    reason:
+      "cloud tasks table does not exist yet (migration 0011 has not been applied — owner step); task entries stay pending locally",
+  },
+  {
+    entity: "taskEvents",
+    missing: (cloud) => cloud.tasksTableMissing === true,
+    reason:
+      "cloud tasks table does not exist yet (migration 0011 has not been applied — owner step); task event entries stay pending locally",
+  },
+  {
+    entity: "fieldNotes",
+    missing: (cloud) => cloud.tasksTableMissing === true,
+    reason:
+      "cloud tasks table does not exist yet (migration 0011 has not been applied — owner step); field note entries stay pending locally",
+  },
+  {
+    entity: "fieldChecks",
+    missing: (cloud) => cloud.tasksTableMissing === true,
+    reason:
+      "cloud tasks table does not exist yet (migration 0011 has not been applied — owner step); field check entries stay pending locally",
+  },
+  {
     entity: "reports",
     missing: (cloud) => cloud.reportsTableMissing === true,
     reason:
@@ -95,6 +123,11 @@ export function applyMissingTableHolds(
   let current = batch;
   const dependentHolds = [
     {
+      missing: cloud.tasksTableMissing === true,
+      label: taskDependentLabel,
+      reason: taskHoldReason,
+    },
+    {
       missing: cloud.volumesTableMissing === true,
       label: volumeDependentLabel,
       reason: volumeHoldReason,
@@ -113,7 +146,7 @@ export function applyMissingTableHolds(
   for (const dependent of dependentHolds) {
     if (
       !dependent.missing ||
-      !["qaIssues", "exports", "reports"].includes(current.entity)
+      ![ "qaIssues", "exports", "reports", "points"].includes(current.entity)
     ) {
       continue;
     }

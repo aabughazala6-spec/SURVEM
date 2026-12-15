@@ -28,7 +28,7 @@
   "name": "survem",
   "private": true,
   "scripts": {
-    "bench": "vite-node scripts/benchmark.ts && vite-node scripts/benchmark-import.ts && vite-node scripts/benchmark-cogo.ts && vite-node scripts/benchmark-traverse.ts && vite-node scripts/benchmark-qa.ts && vite-node scripts/benchmark-export.ts && vite-node scripts/benchmark-map.ts && vite-node scripts/benchmark-crs.ts && vite-node scripts/benchmark-sync.ts && vite-node scripts/benchmark-leveling.ts && vite-node scripts/benchmark-report.ts && vite-node scripts/benchmark-review.ts && vite-node scripts/benchmark-stakeout.ts && vite-node scripts/benchmark-surface.ts && vite-node scripts/benchmark-volume.ts",
+    "bench": "vite-node scripts/benchmark.ts && vite-node scripts/benchmark-import.ts && vite-node scripts/benchmark-cogo.ts && vite-node scripts/benchmark-traverse.ts && vite-node scripts/benchmark-qa.ts && vite-node scripts/benchmark-export.ts && vite-node scripts/benchmark-map.ts && vite-node scripts/benchmark-crs.ts && vite-node scripts/benchmark-sync.ts && vite-node scripts/benchmark-leveling.ts && vite-node scripts/benchmark-report.ts && vite-node scripts/benchmark-review.ts && vite-node scripts/benchmark-stakeout.ts && vite-node scripts/benchmark-surface.ts && vite-node scripts/benchmark-volume.ts && vite-node scripts/benchmark-field.ts",
     "bench:import": "vite-node scripts/benchmark-import.ts",
     "bench:cogo": "vite-node scripts/benchmark-cogo.ts",
     "bench:traverse": "vite-node scripts/benchmark-traverse.ts",
@@ -48,7 +48,8 @@
     "bench:review": "vite-node scripts/benchmark-review.ts",
     "bench:stakeout": "vite-node scripts/benchmark-stakeout.ts",
     "bench:surface": "vite-node scripts/benchmark-surface.ts",
-    "bench:volume": "vite-node scripts/benchmark-volume.ts"
+    "bench:volume": "vite-node scripts/benchmark-volume.ts",
+    "bench:field": "vite-node scripts/benchmark-field.ts"
   },
   "version": "0.1.0"
 }

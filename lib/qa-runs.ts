@@ -43,6 +43,7 @@ import {
   type QaRun,
   type QaSeverity,
 } from "./qa-types";
+import { readFieldHandoffSnapshot } from "./qa-field-snapshot";
 import { readLatestStakeoutRun } from "./stakeout-runs";
 import { readLatestSurface } from "./surface-records";
 import { readLatestVolumeForDataset } from "./volume-records";
@@ -146,6 +147,10 @@ async function runQaQcImpl(
       dbInstance.stakeoutRuns,
       dbInstance.surfaces,
       dbInstance.volumes,
+      dbInstance.tasks,
+      dbInstance.taskEvents,
+      dbInstance.fieldNotes,
+      dbInstance.fieldChecks,
     ],
     async (): Promise<ValidationResult<ComputedQaRun>> => {
       // Evaluation is a read: any assigned member (D-60, the named
@@ -244,7 +249,11 @@ async function runQaQcImpl(
           : await dbInstance.datasets.get(
               latestVolume.comparisonDatasetId,
             );
+      const fieldHandoff = await readFieldHandoffSnapshot(
+        dbInstance, projectId, datasetId,
+      );
       const snapshot: QaDatasetSnapshot = {
+        fieldHandoff,
         datasetCrs: dataset.crs?.id ?? null,
         datasetType: dataset.type,
         datasetVersion: dataset.version,
