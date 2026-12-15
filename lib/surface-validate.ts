@@ -22,6 +22,7 @@ import { checkTriangulationIntegrity } from "./surface-integrity";
 import {
   canonicalTriangle,
   compareTriangles,
+  triangulate,
 } from "./surface-triangulation";
 import {
   SURFACE_EXCLUSION_REASONS,
@@ -29,6 +30,7 @@ import {
   SURFACE_MAX_EXCLUDED,
   SURFACE_MAX_POINTS,
   isSaneSurfaceTimestamp,
+  surfaceDuplicateToleranceM,
   type SurfaceExclusionReason,
   type SurfaceRecord,
 } from "./surface-types";
@@ -125,12 +127,19 @@ export function validateSurfaceShape(surface: SurfaceRecord): string[] {
   if (
     surface.parameters === null ||
     typeof surface.parameters !== "object" ||
+    Array.isArray(surface.parameters) ||
+    // Exactly the declared key set (review minor): an extra
+    // key would enter the sync fingerprint undeclared.
+    Object.keys(surface.parameters).length !== 1 ||
+    !("maxEdgeLengthM" in surface.parameters) ||
     (maxEdge !== null &&
       (typeof maxEdge !== "number" ||
         !Number.isFinite(maxEdge) ||
         maxEdge <= 0))
   ) {
-    bad("parameters.maxEdgeLengthM must be null or finite and above 0");
+    bad(
+      "parameters must carry exactly maxEdgeLengthM, null or finite and above 0",
+    );
   }
   if (!Array.isArray(surface.points)) {
     bad("points must be an array");
@@ -198,6 +207,7 @@ export function validateSurfaceShape(surface: SurfaceRecord): string[] {
 
   // Excluded: shape, reasons, order, disjoint from used codes
   // (a code is used or excluded, never both — D-197).
+  const seenExcludedCodes = new Set<string>();
   const byReason: Record<SurfaceExclusionReason, number> = {
     archived: 0,
     "no-elevation": 0,
@@ -221,6 +231,13 @@ export function validateSurfaceShape(surface: SurfaceRecord): string[] {
       seenCodes.has(entry.code.trim().toLowerCase())
     ) {
       bad(`${at} code "${entry.code}" is both used and excluded`);
+    }
+    if (typeof entry.code === "string") {
+      const key = entry.code.trim().toLowerCase();
+      if (seenExcludedCodes.has(key)) {
+        bad(`${at} duplicates excluded code "${key}"`);
+      }
+      seenExcludedCodes.add(key);
     }
     if (index > 0) {
       const previous = surface.excluded[index - 1];
@@ -282,6 +299,56 @@ export function validateSurfaceShape(surface: SurfaceRecord): string[] {
   });
   if (errors.length > 0) return errors;
 
+  if (surface.triangles.length === 0) {
+    bad("triangles carries no rows — no surface exists");
+    return errors;
+  }
+  // No two used points at one location (D-199, scale-aware
+  // tolerance on the used extent — never above the engine's
+  // candidate-extent tolerance, so genuine surfaces pass).
+  {
+    let minE = Infinity;
+    let maxE = -Infinity;
+    let minN = Infinity;
+    let maxN = -Infinity;
+    for (const point of surface.points) {
+      if (point.easting < minE) minE = point.easting;
+      if (point.easting > maxE) maxE = point.easting;
+      if (point.northing < minN) minN = point.northing;
+      if (point.northing > maxN) maxN = point.northing;
+    }
+    const tol = surfaceDuplicateToleranceM(
+      Math.max(maxE - minE, maxN - minN),
+    );
+    const originE = surface.points[0].easting;
+    const originN = surface.points[0].northing;
+    const cells = new Map<string, number[]>();
+    surface.points.forEach((point, index) => {
+      const gx = Math.floor((point.easting - originE) / tol);
+      const gy = Math.floor((point.northing - originN) / tol);
+      for (let dx = -1; dx <= 1; dx += 1) {
+        for (let dy = -1; dy <= 1; dy += 1) {
+          for (const other of cells.get(`${gx + dx},${gy + dy}`) ?? []) {
+            const kept = surface.points[other];
+            if (
+              Math.abs(kept.easting - point.easting) <= tol &&
+              Math.abs(kept.northing - point.northing) <= tol
+            ) {
+              bad(
+                `points[${index}] duplicates the location of points[${other}] (D-199)`,
+              );
+            }
+          }
+        }
+      }
+      const key = `${gx},${gy}`;
+      const cell = cells.get(key);
+      if (cell === undefined) cells.set(key, [index]);
+      else cell.push(index);
+    });
+    if (errors.length > 0) return errors;
+  }
+
   const integrity = checkTriangulationIntegrity(
     surface.points,
     surface.triangles,
@@ -290,6 +357,62 @@ export function validateSurfaceShape(surface: SurfaceRecord): string[] {
   if (!integrity.ok) {
     bad(`triangulation integrity failed: ${integrity.reason}`);
     return errors;
+  }
+
+  // Max-edge exact tie-out (review M2): with a filter set,
+  // hull/Euler proofs do not apply to the holed set, so the
+  // validator re-triangulates the stored points with the
+  // deterministic engine, re-applies the filter, and demands
+  // the exact stored triangle set and removed count. Cost at
+  // the 50k cap is one full build (declared §10.4); without a
+  // filter the convex-hull integrity proof above is exact.
+  let expectedRemoved: number | null = null;
+  if (maxEdge !== null && typeof maxEdge === "number") {
+    const rebuilt = triangulate(surface.points);
+    if (!rebuilt.ok) {
+      bad(
+        `stored points do not re-triangulate: ${rebuilt.reason}`,
+      );
+      return errors;
+    }
+    const kept: typeof rebuilt.triangles = [];
+    let removed = 0;
+    for (const tri of rebuilt.triangles) {
+      const [a, b, c] = tri;
+      const pts = surface.points;
+      const edge = (u: number, v: number): number =>
+        Math.hypot(
+          pts[u].easting - pts[v].easting,
+          pts[u].northing - pts[v].northing,
+        );
+      if (
+        edge(a, b) > maxEdge ||
+        edge(b, c) > maxEdge ||
+        edge(c, a) > maxEdge
+      ) {
+        removed += 1;
+      } else {
+        kept.push(tri);
+      }
+    }
+    expectedRemoved = removed;
+    const sameSet =
+      kept.length === surface.triangles.length &&
+      kept.every((tri, i) => {
+        const stored = surface.triangles[i];
+        return (
+          tri[0] === stored[0] &&
+          tri[1] === stored[1] &&
+          tri[2] === stored[2]
+        );
+      });
+    if (!sameSet) {
+      bad(
+        "stored triangles are not the deterministic triangulation " +
+          "of the stored points under maxEdgeLengthM (D-196/D-200)",
+      );
+      return errors;
+    }
   }
 
   // Summary recomputed from the snapshot.
@@ -316,9 +439,21 @@ export function validateSurfaceShape(surface: SurfaceRecord): string[] {
     planAreaM2: areas.planAreaM2,
     surfaceAreaM2: areas.surfaceAreaM2,
   };
+  const integerFields = new Set([
+    "inputCount",
+    "usedCount",
+    "excludedCount",
+    "triangleCount",
+    "hullPointCount",
+  ]);
   for (const [field, value] of Object.entries(expected)) {
     const actual: unknown = summary[field as keyof typeof summary];
-    if (!close(actual, value)) {
+    // Counts are exact integers (review minor): the close()
+    // tolerance is for areas/elevations only, never counts.
+    const matches = integerFields.has(field)
+      ? actual === value
+      : close(actual, value);
+    if (!matches) {
       bad(`summary.${field} is ${String(actual)}, expected ${value}`);
     }
   }
@@ -327,6 +462,14 @@ export function validateSurfaceShape(surface: SurfaceRecord): string[] {
   } else if (maxEdge === null && summary.removedByMaxEdgeCount !== 0) {
     bad(
       "summary.removedByMaxEdgeCount is non-zero with no max-edge filter",
+    );
+  } else if (
+    expectedRemoved !== null &&
+    summary.removedByMaxEdgeCount !== expectedRemoved
+  ) {
+    bad(
+      `summary.removedByMaxEdgeCount is ${summary.removedByMaxEdgeCount}, ` +
+        `expected ${expectedRemoved} from re-triangulation`,
     );
   } else if (maxEdge === null) {
     // Euler identity ties the stored counts together.

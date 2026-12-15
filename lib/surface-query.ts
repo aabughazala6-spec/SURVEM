@@ -196,12 +196,20 @@ export function querySurfaceIndex(
   if (!Number.isFinite(easting) || !Number.isFinite(northing)) {
     return { inside: false };
   }
-  const gx = Math.floor((easting - index.minE) / index.cellW);
-  const gy = Math.floor((northing - index.minN) / index.cellH);
+  // Clamp into the grid (review M1): a query exactly on the
+  // east/north hull boundary floors to gridSide, one past the
+  // last cell; clamping scans the boundary cell and the
+  // barycentric test still rejects truly-outside points.
+  const gx = Math.min(
+    index.gridSide - 1,
+    Math.max(0, Math.floor((easting - index.minE) / index.cellW)),
+  );
+  const gy = Math.min(
+    index.gridSide - 1,
+    Math.max(0, Math.floor((northing - index.minN) / index.cellH)),
+  );
   const candidates: number[] = [];
-  if (gx >= 0 && gx < index.gridSide && gy >= 0 && gy < index.gridSide) {
-    candidates.push(...index.cells[gy * index.gridSide + gx]);
-  }
+  candidates.push(...index.cells[gy * index.gridSide + gx]);
   candidates.push(...index.big);
   // Lowest triangle index wins on edge/vertex (declared).
   candidates.sort((x, y) => x - y);
@@ -215,6 +223,30 @@ export function querySurfaceIndex(
     if (weights !== null) return hitFor(index, triangleIndex, weights);
   }
   return { inside: false };
+}
+
+/**
+ * Memoized index (review M5): one cached index keyed by the
+ * identity of the points+triangles arrays, so the panel query
+ * path builds the grid once per selected/preview surface and
+ * reuses it per click (D-210 <16 ms interactive bar); a new
+ * surface (new arrays) invalidates by identity. WeakMap keys
+ * let retired surfaces be collected.
+ */
+const indexCache = new WeakMap<
+  readonly SurfacePoint[],
+  { triangles: readonly SurfaceTriangle[]; index: SurfaceIndex }
+>();
+
+export function getSurfaceIndexCached(
+  points: readonly SurfacePoint[],
+  triangles: readonly SurfaceTriangle[],
+): SurfaceIndex {
+  const hit = indexCache.get(points);
+  if (hit !== undefined && hit.triangles === triangles) return hit.index;
+  const index = buildSurfaceIndex(points, triangles);
+  indexCache.set(points, { triangles, index });
+  return index;
 }
 
 /** One-shot query (builds the index per call — declared;

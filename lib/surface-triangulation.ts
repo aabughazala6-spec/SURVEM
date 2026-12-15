@@ -78,6 +78,23 @@ function mortonKey(x: number, y: number, extent: number): number {
 }
 
 /**
+ * Supertriangle factors tried in order (review M3/B1): the
+ * original 20x extent let supertriangle vertices fall inside
+ * hull triangles' circumcircles (sparse corridors, skinny
+ * sites, and even dense 50k sites dented the convex hull),
+ * stealing hull coverage. 2000x extent is the normal case
+ * now; on integrity failure the
+ * build retries with a geometrically growing supertriangle
+ * (bounded, declared) — the first factor whose result passes
+ * the full integrity check (incl. convex-hull coverage) wins,
+ * deterministically. A site that fails every factor is the
+ * named refusal, never a partial surface.
+ */
+export const SURFACE_SUPERTRIANGLE_FACTORS = [
+  2_000, 20_000, 200_000, 2_000_000,
+] as const;
+
+/**
  * Triangulate `points` (already deduplicated, at least 3, not
  * all collinear — the engine refuses those by name first).
  * Returns canonical triangles: CCW, smallest index first,
@@ -85,6 +102,42 @@ function mortonKey(x: number, y: number, extent: number): number {
  */
 export function triangulate(
   points: readonly TriangulationPoint[],
+): TriangulationResult {
+  // Exact-collinear pre-check: no supertriangle size helps,
+  // and retrying would only repeat the refusal.
+  if (points.length >= 3) {
+    const p0 = points[0];
+    const p1 = points.find(
+      (p) => p.easting !== p0.easting || p.northing !== p0.northing,
+    );
+    if (
+      p1 === undefined ||
+      points.every(
+        (p) =>
+          doubledArea(
+            p0.easting, p0.northing,
+            p1.easting, p1.northing,
+            p.easting, p.northing,
+          ) === 0,
+      )
+    ) {
+      return { ok: false, reason: "all points collinear" };
+    }
+  }
+  let last: TriangulationResult = {
+    ok: false,
+    reason: "no supertriangle attempt ran",
+  };
+  for (const factor of SURFACE_SUPERTRIANGLE_FACTORS) {
+    last = triangulateAttempt(points, factor);
+    if (last.ok) return last;
+  }
+  return last;
+}
+
+function triangulateAttempt(
+  points: readonly TriangulationPoint[],
+  supertriangleFactor: number,
 ): TriangulationResult {
   const n = points.length;
   if (n < 3) return { ok: false, reason: "fewer than 3 points" };
@@ -114,7 +167,9 @@ export function triangulate(
   // Supertriangle vertices n, n+1, n+2, CCW around the centre.
   const cx0 = width / 2;
   const cy0 = height / 2;
-  const m = extent * 20 + 1;
+  // Scale-aware (review minor): no absolute +1 m term, which
+  // dominated tiny-extent sites and broke point location.
+  const m = extent * supertriangleFactor;
   xs[n] = cx0 - m;
   ys[n] = cy0 - m;
   xs[n + 1] = cx0 + m;

@@ -12,6 +12,7 @@ import "./ui-setup";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import SurfacePanel from "../../components/SurfacePanel";
+import { archiveDataset } from "../../lib/datasets";
 import { db } from "../../lib/db";
 import { LocaleProvider } from "../../lib/i18n/provider";
 import { addMember } from "../../lib/memberships";
@@ -105,6 +106,28 @@ describe("SurfacePanel", () => {
     expect(
       await screen.findByText(/Outside the surface hull/),
     ).toBeTruthy();
+  });
+
+  it("archived dataset hides compute/save with declared note", async () => {
+    const { project, dataset } = await seedWorkspace();
+    const archived = await archiveDataset(project.id, dataset.id, db);
+    expect(archived.ok).toBe(true);
+    const store = useSurvemStore.getState();
+    await store.selectDataset(dataset.id);
+    renderPanel();
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Open surface panel" }),
+    );
+    expect(
+      await screen.findByText(/history readable, no new surfaces/),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole("button", { name: "Compute surface" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Save surface" }),
+    ).toBeNull();
+    expect(screen.getByText(/click the map/)).toBeTruthy();
   });
 
   it("field member computes but sees no save button (D-205)", async () => {

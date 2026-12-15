@@ -185,6 +185,7 @@ describe("surface report (D-207)", () => {
     expect(a.sections.map((s) => s.title)).toEqual([
       "surfacePoints",
       "surfaceExcluded",
+      "surfaceTriangles",
       "surfaceContours",
     ]);
   });

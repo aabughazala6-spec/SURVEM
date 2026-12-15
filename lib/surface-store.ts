@@ -15,7 +15,11 @@ import type { SurvemDb } from "./db";
 import { getMembershipRole } from "./memberships";
 import { canPerform } from "./permissions";
 import { generateContours, type ContourPolyline } from "./surface-contour";
-import { querySurface, type SurfaceQueryResult } from "./surface-query";
+import {
+  getSurfaceIndexCached,
+  querySurfaceIndex,
+  type SurfaceQueryResult,
+} from "./surface-query";
 import {
   computeSurfacePreview,
   getSurface,
@@ -63,6 +67,8 @@ export interface SurfaceStateActions {
   saveSurfaceAction: () => Promise<boolean>;
   selectSurfaceAction: (surfaceId: string) => Promise<boolean>;
   querySurfaceAction: () => void;
+  /** Map-click query (§3.2 journey): query at world coords. */
+  querySurfaceAtAction: (easting: number, northing: number) => void;
   clearSurface: () => void;
 }
 
@@ -105,6 +111,14 @@ export function canSaveSurface(role: ProjectRole | null): boolean {
  * from the stored snapshot (D-201); an invalid interval or a
  * level-cap refusal yields the named message, never a guess.
  */
+type ContourMemo = {
+  points: SurfaceDetailView["surface"]["points"];
+  triangles: SurfaceDetailView["surface"]["triangles"];
+  intervalText: string;
+  value: { polylines: ContourPolyline[]; error: string | null };
+};
+let contourMemo: ContourMemo | null = null;
+
 export function surfaceContoursForState(state: {
   surfaceSelected: SurfaceDetailView | null;
   surfacePreview: SurfacePreview | null;
@@ -119,11 +133,29 @@ export function surfaceContoursForState(state: {
           triangles: state.surfacePreview.computation.triangles,
         });
   if (source === null) return { polylines: [], error: null };
+  // Memoized by surface identity + interval text (review M5):
+  // panel and map overlay share one generation per keystroke
+  // state instead of regenerating in both.
+  if (
+    contourMemo !== null &&
+    contourMemo.points === source.points &&
+    contourMemo.triangles === source.triangles &&
+    contourMemo.intervalText === state.surfaceContourIntervalText
+  ) {
+    return contourMemo.value;
+  }
   const interval = Number(state.surfaceContourIntervalText.trim());
   const result = generateContours(source.points, source.triangles, interval);
-  return result.ok
+  const value = result.ok
     ? { polylines: result.polylines, error: null }
     : { polylines: [], error: result.refusal.message };
+  contourMemo = {
+    points: source.points,
+    triangles: source.triangles,
+    intervalText: state.surfaceContourIntervalText,
+    value,
+  };
+  return value;
 }
 
 export function createSurfaceState(
@@ -281,6 +313,17 @@ export function createSurfaceState(
 
     querySurfaceAction: () => {
       const state = get();
+      const easting = Number(state.surfaceQueryEastingText.trim());
+      const northing = Number(state.surfaceQueryNorthingText.trim());
+      if (!Number.isFinite(easting) || !Number.isFinite(northing)) {
+        set({ surfaceQueryResult: { inside: false } });
+        return;
+      }
+      get().querySurfaceAtAction(easting, northing);
+    },
+
+    querySurfaceAtAction: (easting, northing) => {
+      const state = get();
       const source =
         state.surfaceSelected?.surface ??
         (state.surfacePreview === null
@@ -293,15 +336,16 @@ export function createSurfaceState(
         set({ surfaceQueryResult: null });
         return;
       }
-      const easting = Number(state.surfaceQueryEastingText.trim());
-      const northing = Number(state.surfaceQueryNorthingText.trim());
-      if (!Number.isFinite(easting) || !Number.isFinite(northing)) {
-        set({ surfaceQueryResult: { inside: false } });
-        return;
-      }
+      // Memoized grid index per surface (review M5, D-210):
+      // built once, reused per click; new surface arrays
+      // invalidate by identity.
       set({
-        surfaceQueryResult: querySurface(
-          source.points, source.triangles, easting, northing,
+        surfaceQueryEastingText: String(easting),
+        surfaceQueryNorthingText: String(northing),
+        surfaceQueryResult: querySurfaceIndex(
+          getSurfaceIndexCached(source.points, source.triangles),
+          easting,
+          northing,
         ),
       });
     },

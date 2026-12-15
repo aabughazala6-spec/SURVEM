@@ -18,9 +18,18 @@
  * - A vertex exactly on the level counts as "not below":
  *   edges from it to below cross at the vertex, edges to
  *   above do not cross. A flat triangle at the level emits
- *   no segment (declared). Duplicate segments (ridge edge
- *   exactly on the level, emitted from both sides) are
- *   deduplicated by exact endpoints.
+ *   no segment (declared). An EDGE exactly on the level is
+ *   emitted as a segment from either side (ridge: third
+ *   vertex below; valley: third vertex above — review minor:
+ *   the valley case was silently omitted before) and
+ *   deduplicated by exact endpoints, so it appears once.
+ *   A saddle whose centre vertex sits exactly on the level
+ *   joins deterministically through that vertex by the same
+ *   rules (declared; either pairing is a valid level set
+ *   through a saddle point).
+ * - Closed polylines do NOT repeat the first point at the
+ *   end: `closed` carries the closure, points are the
+ *   distinct vertices (review minor — DXF/overlay counts).
  * - Segments join into polylines (closed loops flagged);
  *   output order is deterministic: level, then first point,
  *   then length. The same surface + interval always produce
@@ -129,7 +138,14 @@ export function generateContours(
     const triMax = Math.max(
       points[a].elevation, points[b].elevation, points[c].elevation,
     );
-    const kStart = Math.max(kMin, Math.floor(triMin / intervalM) + 1);
+    const kStartRaw = Math.floor(triMin / intervalM) + 1;
+    // A level exactly at triMin still carries a level edge
+    // (valley edge on the level, third vertex above).
+    const kStart =
+      triMin / intervalM === Math.round(triMin / intervalM) &&
+      triMin < triMax
+        ? Math.max(kMin, Math.round(triMin / intervalM))
+        : Math.max(kMin, kStartRaw);
     const kEnd = Math.min(kMax, Math.ceil(triMax / intervalM) - 1);
     // A level exactly at a vertex still crosses edges to
     // below vertices; include k where level == triMax when
@@ -145,6 +161,25 @@ export function generateContours(
       for (const [i, j] of [[a, b], [b, c], [c, a]] as const) {
         const hit = crossing(i, j, level);
         if (hit !== null) hits.push(hit);
+      }
+      if (hits.length === 0) {
+        // Level edge with the third vertex above (valley):
+        // no crossing exists, the edge itself is the segment.
+        const onLevel = [a, b, c].filter(
+          (i) => points[i].elevation === level,
+        );
+        if (onLevel.length === 2) {
+          hits.push(
+            {
+              easting: points[onLevel[0]].easting,
+              northing: points[onLevel[0]].northing,
+            },
+            {
+              easting: points[onLevel[1]].easting,
+              northing: points[onLevel[1]].northing,
+            },
+          );
+        }
       }
       if (hits.length !== 2) continue;
       const [p, q] = hits;
@@ -247,6 +282,8 @@ function joinSegments(segments: Segment[]): ContourPolyline[] {
     const nowClosed =
       chain.length > 2 &&
       pointKey(chain[0]) === pointKey(chain[chain.length - 1]);
+    // Distinct vertices only: drop the repeated closing point.
+    if (nowClosed) chain.pop();
     polylines.push({
       level: segment.level,
       major: segment.major,

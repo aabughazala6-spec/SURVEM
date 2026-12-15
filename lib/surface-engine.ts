@@ -22,7 +22,7 @@ import { isCrsId } from "./crs-types";
 import { checkTriangulationIntegrity } from "./surface-integrity";
 import { triangulate } from "./surface-triangulation";
 import {
-  SURFACE_DUPLICATE_TOLERANCE_M,
+  surfaceDuplicateToleranceM,
   SURFACE_MAX_EXCLUDED,
   SURFACE_MAX_POINTS,
   surfaceRefusal,
@@ -178,34 +178,10 @@ export function computeSurface(
     byReason[reason] += 1;
   };
   const used: SurfacePoint[] = [];
-  // Duplicate-location grid (D-199): cell = tolerance, check
-  // the 3x3 neighbourhood of kept points.
-  const tol = SURFACE_DUPLICATE_TOLERANCE_M;
-  // Grid origin at the first point: cell indices stay small
-  // and exact even at UTM/Egypt 1907 coordinate magnitudes.
-  const originE = ordered[0]?.easting ?? 0;
-  const originN = ordered[0]?.northing ?? 0;
-  const keptCells = new Map<string, SurfacePoint[]>();
-  const isDuplicate = (e: number, nCoord: number): boolean => {
-    const gx = Math.floor((e - originE) / tol);
-    const gy = Math.floor((nCoord - originN) / tol);
-    for (let dx = -1; dx <= 1; dx += 1) {
-      for (let dy = -1; dy <= 1; dy += 1) {
-        const cell = keptCells.get(`${gx + dx},${gy + dy}`);
-        if (cell === undefined) continue;
-        for (const kept of cell) {
-          if (
-            Math.abs(kept.easting - e) <= tol &&
-            Math.abs(kept.northing - nCoord) <= tol
-          ) {
-            return true;
-          }
-        }
-      }
-    }
-    return false;
-  };
-
+  // Pass 1: classify by archived / elevation / height kind
+  // (declared precedence); candidates keep code order, which
+  // is also the duplicate-keeper order.
+  const candidates: SurfacePoint[] = [];
   for (const point of ordered) {
     if (
       !Number.isFinite(point.easting) ||
@@ -229,22 +205,70 @@ export function computeSurface(
       exclude(point.code, "height-kind-mismatch");
       continue;
     }
-    if (isDuplicate(point.easting, point.northing)) {
-      exclude(point.code, "duplicate-location");
-      continue;
-    }
-    const surfacePoint: SurfacePoint = {
+    candidates.push({
       code: point.code,
       easting: point.easting,
       northing: point.northing,
       elevation: point.elevation,
-    };
+    });
+  }
+  // Duplicate-location grid (D-199): cell = tolerance, check
+  // the 3x3 neighbourhood of kept points. Tolerance is
+  // scale-aware (review minor, see surface-types): sub-um
+  // separations in a km site are declared duplicates.
+  let candMinE = Infinity;
+  let candMaxE = -Infinity;
+  let candMinN = Infinity;
+  let candMaxN = -Infinity;
+  for (const p of candidates) {
+    if (p.easting < candMinE) candMinE = p.easting;
+    if (p.easting > candMaxE) candMaxE = p.easting;
+    if (p.northing < candMinN) candMinN = p.northing;
+    if (p.northing > candMaxN) candMaxN = p.northing;
+  }
+  const tol = surfaceDuplicateToleranceM(
+    candidates.length === 0
+      ? 0
+      : Math.max(candMaxE - candMinE, candMaxN - candMinN),
+  );
+  // Grid origin at the first candidate: cell indices stay
+  // small and exact even at UTM/Egypt 1907 magnitudes.
+  const originE = candidates[0]?.easting ?? 0;
+  const originN = candidates[0]?.northing ?? 0;
+  const keptCells = new Map<string, SurfacePoint[]>();
+  const isDuplicate = (e: number, nCoord: number): boolean => {
+    const gx = Math.floor((e - originE) / tol);
+    const gy = Math.floor((nCoord - originN) / tol);
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const cell = keptCells.get(`${gx + dx},${gy + dy}`);
+        if (cell === undefined) continue;
+        for (const kept of cell) {
+          if (
+            Math.abs(kept.easting - e) <= tol &&
+            Math.abs(kept.northing - nCoord) <= tol
+          ) {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  };
+  for (const surfacePoint of candidates) {
+    if (isDuplicate(surfacePoint.easting, surfacePoint.northing)) {
+      exclude(surfacePoint.code, "duplicate-location");
+      continue;
+    }
     used.push(surfacePoint);
-    const key = `${Math.floor((point.easting - originE) / tol)},${Math.floor((point.northing - originN) / tol)}`;
+    const key = `${Math.floor((surfacePoint.easting - originE) / tol)},${Math.floor((surfacePoint.northing - originN) / tol)}`;
     const cell = keptCells.get(key);
     if (cell === undefined) keptCells.set(key, [surfacePoint]);
     else cell.push(surfacePoint);
   }
+  // Excluded list back into normalized code order (pass 1
+  // exclusions preceded duplicate exclusions).
+  excluded.sort(compareSurfaceCodes);
 
   if (excluded.length > SURFACE_MAX_EXCLUDED) {
     return surfaceRefusal(

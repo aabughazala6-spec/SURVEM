@@ -29,13 +29,15 @@
 --   list, parameters and summary are jsonb exactly as recorded
 --   locally, transported, never reinterpreted. Contours are
 --   NOT stored (D-201): they compute from the snapshot.
--- * Consistency CHECKs: dataset_version >= 1; crs non-empty
+-- * Consistency CHECKs: dataset_version 1..1000000 (app
+--   bound); crs non-empty
 --   and never EPSG:4326 (D-198 — geographic triangulation is
 --   refused locally and cloud-side); height_kind in the
 --   declared set (D-197); points array 3..50000 (D-210 cap),
---   triangles array at most 100000, excluded array at most
---   200000 (declared poison bounds); parameters object whose
---   maxEdgeLengthM is null or a positive number (D-200);
+--   triangles array 1..100000, excluded array at most
+--   200000 (declared poison bounds); parameters object with
+--   exactly maxEdgeLengthM, JSON null or a positive JSON
+--   number (D-200, jsonb_typeof-branched — review M4);
 --   summary object.
 -- * RLS mirroring the local matrix (D-205) and the
 --   stakeout/reports precedents: SELECT any project member,
@@ -113,7 +115,9 @@ CREATE TABLE IF NOT EXISTS public.surfaces (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id uuid NOT NULL REFERENCES public.projects (id) ON DELETE RESTRICT,
   dataset_id uuid NOT NULL REFERENCES public.datasets (id) ON DELETE RESTRICT,
-  dataset_version integer NOT NULL CHECK (dataset_version >= 1),
+  -- App bound SURFACE_MAX_DATASET_VERSION (parity, review M4).
+  dataset_version integer NOT NULL
+    CHECK (dataset_version >= 1 AND dataset_version <= 1000000),
   -- D-198: projected CRS only; EPSG:4326 refused cloud-side too.
   crs text NOT NULL CHECK (char_length(crs) > 0 AND crs <> 'EPSG:4326'),
   height_kind text NOT NULL
@@ -125,20 +129,22 @@ CREATE TABLE IF NOT EXISTS public.surfaces (
   summary jsonb NOT NULL,
   created_by uuid NOT NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
-  -- Parameters (D-200): object; maxEdgeLengthM null or a
-  -- positive number. CASE guards the cast so a non-numeric
-  -- value fails the CHECK instead of raising a cast error.
+  -- Parameters (D-200): object carrying exactly the declared
+  -- key; maxEdgeLengthM JSON null or a positive JSON number.
+  -- jsonb_typeof branching (review M4): an absent key yields
+  -- SQL NULL from -> and previously PASSED the CHECK (NULL is
+  -- not false), and ->> text matched a JSON string "5". Both
+  -- are refused now; CASE guards the cast.
   CHECK (
     jsonb_typeof(parameters) = 'object'
-    AND (
-      parameters -> 'maxEdgeLengthM' = 'null'::jsonb
-      OR CASE
-        WHEN parameters ->> 'maxEdgeLengthM'
-          ~ '^[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
-        THEN (parameters ->> 'maxEdgeLengthM')::numeric > 0
-        ELSE false
-      END
-    )
+    AND parameters ? 'maxEdgeLengthM'
+    AND (SELECT count(*) FROM jsonb_object_keys(parameters)) = 1
+    AND CASE jsonb_typeof(parameters -> 'maxEdgeLengthM')
+      WHEN 'null' THEN true
+      WHEN 'number' THEN
+        (parameters ->> 'maxEdgeLengthM')::numeric > 0
+      ELSE false
+    END
   ),
   -- Snapshot bounds (D-210 cap; declared poison bounds).
   CHECK (
@@ -148,6 +154,7 @@ CREATE TABLE IF NOT EXISTS public.surfaces (
   ),
   CHECK (
     jsonb_typeof(triangles) = 'array'
+    AND jsonb_array_length(triangles) >= 1
     AND jsonb_array_length(triangles) <= 100000
   ),
   CHECK (

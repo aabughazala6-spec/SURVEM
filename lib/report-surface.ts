@@ -12,9 +12,16 @@
  * is the per-generation parameter (D-201) recorded with the
  * report; contour levels are derived from the stored
  * snapshot at that interval and listed, so the delivered
- * report proves which interval its contours used. Every
- * used point and excluded point is in the model (hash covers
- * all, D-163 print cap applies at render). Split from
+ * report proves which interval its contours used. The hashed
+ * model carries the FULL snapshot exactly (review minor):
+ * used points at exact recorded coordinates (not mm-rounded),
+ * every excluded point, every stored triangle (vertex point
+ * indices), and every contour polyline's exact vertex
+ * geometry — so the content hash binds the whole surface,
+ * D-163 print cap applying only at render. `recordCount`
+ * is the used-point count (the main table's rows, declared
+ * semantics; excluded/triangle/contour counts ride in the
+ * summary and their sections). Split from
  * lib/report-model.ts by the 500-line rule.
  */
 import { formatExportNumber } from "./export-format";
@@ -30,17 +37,6 @@ import { UNAPPROVED_APPROVAL_MARK } from "./review-state";
 import { generateContours } from "./surface-contour";
 import type { SurfaceRecord } from "./surface-types";
 import { validateSurfaceShape } from "./surface-validate";
-
-function formatReportMetres(value: number): string {
-  if (!Number.isFinite(value)) {
-    throw new ReportError(
-      "report-unrepresentable",
-      `non-finite value ${String(value)} cannot be reported`,
-    );
-  }
-  const text = value.toFixed(3);
-  return text === "-0.000" ? "0.000" : text;
-}
 
 function freeText(value: string): string {
   return value.startsWith("enum:") ? `enum\\:${value.slice(5)}` : value;
@@ -174,15 +170,24 @@ export function buildSurfaceReportModel(
   ];
   const pointRows = surface.points.map((point) => [
     freeText(point.code),
-    formatReportMetres(point.easting),
-    formatReportMetres(point.northing),
-    formatReportMetres(point.elevation),
+    exact(point.easting),
+    exact(point.northing),
+    exact(point.elevation),
+  ]);
+  const triangleRows = surface.triangles.map((tri, index) => [
+    String(index),
+    String(tri[0]),
+    String(tri[1]),
+    String(tri[2]),
   ]);
   const contourRows = contours.polylines.map((line) => [
     exact(line.level),
     line.major ? "enum:yesNo:yes" : "enum:yesNo:no",
     line.closed ? "enum:yesNo:yes" : "enum:yesNo:no",
     String(line.points.length),
+    line.points
+      .map((point) => `${exact(point.easting)},${exact(point.northing)}`)
+      .join(" "),
   ]);
   return {
     reportType: parameters.reportType,
@@ -216,8 +221,19 @@ export function buildSurfaceReportModel(
         ]),
       ),
       section(
+        "surfaceTriangles",
+        ["triangleIndex", "vertexA", "vertexB", "vertexC"],
+        triangleRows,
+      ),
+      section(
         "surfaceContours",
-        ["contourLevel", "majorContour", "closedContour", "vertexCount"],
+        [
+          "contourLevel",
+          "majorContour",
+          "closedContour",
+          "vertexCount",
+          "contourVertices",
+        ],
         contourRows,
       ),
     ],

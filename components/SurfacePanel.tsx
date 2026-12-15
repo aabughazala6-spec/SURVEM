@@ -22,7 +22,11 @@ import { formatDateTime } from "../lib/i18n";
 import { HEIGHT_KIND_KEYS } from "../lib/i18n/enum-keys";
 import { localizeMessage } from "../lib/i18n/errors";
 import { useT } from "../lib/i18n/provider";
-import { useSurvemStore } from "../lib/store";
+import {
+  selectActiveDataset,
+  selectActiveProject,
+  useSurvemStore,
+} from "../lib/store";
 import {
   canSaveSurface,
   surfaceContoursForState,
@@ -107,6 +111,14 @@ export default function SurfacePanel() {
     [selected, preview, intervalText],
   );
   const canSave = canSaveSurface(role);
+  const activeDataset = useSurvemStore((s) => selectActiveDataset(s));
+  const activeProject = useSurvemStore((s) => selectActiveProject(s));
+  // Archived freeze (D-208 pattern, review minor): compute /
+  // save are hidden with a declared note instead of refusing
+  // by name after the click; history/query stay readable.
+  const archived =
+    activeDataset?.status === "archived" ||
+    activeProject?.status === "archived";
 
   return (
     <section
@@ -170,16 +182,23 @@ export default function SurfacePanel() {
               />
             </label>
           </div>
+          {archived && (
+            <p className="text-sm text-neutral-400">
+              {t("surface.archivedMark")}
+            </p>
+          )}
           <div className="flex gap-2">
-            <button
-              type="button"
-              className={buttonClass}
-              disabled={working}
-              onClick={() => void compute()}
-            >
-              {t("surface.compute")}
-            </button>
-            {canSave && (
+            {!archived && (
+              <button
+                type="button"
+                className={buttonClass}
+                disabled={working}
+                onClick={() => void compute()}
+              >
+                {t("surface.compute")}
+              </button>
+            )}
+            {canSave && !archived && (
               <button
                 type="button"
                 className={buttonClass}
@@ -284,6 +303,9 @@ export default function SurfacePanel() {
             <h3 className="text-sm font-semibold text-neutral-200">
               {t("surface.queryTitle")}
             </h3>
+            <p className="mt-1 text-sm text-neutral-400">
+              {t("surface.queryMapClickHint")}
+            </p>
             <div className="mt-1 grid gap-3 sm:grid-cols-3">
               <label className={labelClass}>
                 {t("surface.queryEasting")}

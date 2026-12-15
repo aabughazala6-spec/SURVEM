@@ -40,6 +40,26 @@ export const SURFACE_MAX_EXCLUDED = 200_000;
  *  the rest are excluded and declared — never averaged. */
 export const SURFACE_DUPLICATE_TOLERANCE_M = 1e-9;
 
+/**
+ * Scale-aware duplicate tolerance (review minor): the larger
+ * of the absolute 1e-9 m and 1e-9 of the candidate extent.
+ * Sub-micrometre separations inside a kilometre site are
+ * below the predicates' declared resolution (relative
+ * epsilon 1e-12); keeping them produced named refusals or an
+ * epsilon blind spot. They are now excluded and declared as
+ * duplicate-location (D-199), never silently merged into a
+ * possibly-wrong Delaunay. Declared resolution limit: two
+ * used points must be separated by more than this tolerance
+ * in E or N; above it, the integrity check still refuses by
+ * name rather than saving an invalid surface.
+ */
+export function surfaceDuplicateToleranceM(extentM: number): number {
+  return Math.max(
+    SURFACE_DUPLICATE_TOLERANCE_M,
+    Math.abs(extentM) * 1e-9,
+  );
+}
+
 /** Default contour interval, metres (D-201). */
 export const SURFACE_DEFAULT_CONTOUR_INTERVAL_M = 1.0;
 

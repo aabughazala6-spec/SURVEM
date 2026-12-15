@@ -30,9 +30,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  formatCoordinateReadout,
-  scaleLimits,
-  zoomView,
+  formatCoordinateReadout, scaleLimits, screenToWorld, zoomView,
 } from "../lib/map-geometry";
 import { buildMapPointIndex, hitTestMap } from "../lib/map-index";
 import { buildMapScene, selectDisplayedPoints } from "../lib/map-scene";
@@ -247,8 +245,16 @@ export default function MapPanel() {
     }
   }, [scene, size]);
 
+  const querySurfaceAt = useSurvemStore((s) => s.querySurfaceAtAction);
+
   function onPick(screen: ScreenPoint) {
     if (hitIndex === null || mapView === null) return;
+    // Surface height query at the clicked location (PS-16
+    // §3.2 journey): runs alongside point picking when a
+    // surface is selected/previewed; a no-op otherwise (the
+    // store action clears/keeps the declared result).
+    const world = screenToWorld(mapView, size, screen);
+    querySurfaceAt(world.easting, world.northing);
     const hit = hitTestMap(hitIndex, mapView, size, screen);
     if (hit === null) {
       void clearMapSelection();
