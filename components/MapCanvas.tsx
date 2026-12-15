@@ -19,6 +19,9 @@ import {
   type MapScaleLimits,
 } from "../lib/map-geometry";
 import { drawMapScene } from "./map-draw";
+import BasemapControls from "./BasemapControls";
+import { useBasemap, type BasemapTileImage } from "./use-basemap";
+import { useT } from "../lib/i18n/provider";
 import type {
   MapPanelSize,
   MapScene,
@@ -68,6 +71,55 @@ export interface MapCanvasProps {
   onSizeChange: (size: MapPanelSize) => void;
   onFit: () => void;
   onClearSelection: () => void;
+  /** Dataset CRS id for the PS-19 basemap (null = undeclared);
+   * absent in tests that do not exercise the basemap. */
+  basemapCrsId?: string | null;
+  /** Dataset identity: an enabled basemap never carries
+   * across datasets (D-255). */
+  basemapDatasetId?: string | null;
+}
+
+/** Draw loaded basemap tiles under the scene (PS-19 D-257):
+ * each tile image maps onto its screen quad by affine
+ * transform, honouring meridian convergence. */
+function drawBasemapTiles(
+  ctx: CanvasRenderingContext2D,
+  tiles: readonly BasemapTileImage[],
+  dpr: number,
+): void {
+  for (const { placement, image, sourceRect } of tiles) {
+    const { topLeft: tl, topRight: tr, bottomLeft: bl } = placement;
+    ctx.save();
+    // Absolute transform (replaces the scene dpr scale), so
+    // dpr is composed in explicitly.
+    ctx.setTransform(
+      dpr * (tr.x - tl.x), dpr * (tr.y - tl.y),
+      dpr * (bl.x - tl.x), dpr * (bl.y - tl.y),
+      dpr * tl.x, dpr * tl.y,
+    );
+    if (sourceRect === undefined) {
+      // Slight overlap hides hairline seams between tiles.
+      ctx.drawImage(image, -0.002, -0.002, 1.004, 1.004);
+    } else {
+      // Lower-zoom fallback (review M3): draw only this
+      // quad's quadrant of the parent tile, no overlap bleed
+      // into neighbouring quadrants.
+      const width = image.naturalWidth || 256;
+      const height = image.naturalHeight || 256;
+      ctx.drawImage(
+        image,
+        sourceRect.x * width,
+        sourceRect.y * height,
+        sourceRect.width * width,
+        sourceRect.height * height,
+        0,
+        0,
+        1,
+        1,
+      );
+    }
+    ctx.restore();
+  }
 }
 
 interface PointerTrack {
@@ -97,6 +149,14 @@ export default function MapCanvas(props: MapCanvasProps) {
   // Latest props for non-React listeners/gesture handlers.
   const latest = useRef(props);
   latest.current = props;
+  const { t } = useT();
+  const basemap = useBasemap({
+    crsId: props.basemapCrsId ?? null,
+    datasetId: props.basemapDatasetId ?? null,
+    view,
+    size,
+  });
+  const basemapTiles = basemap.tiles;
   const pointers = useRef<Map<number, PointerTrack>>(new Map());
   const dragStart = useRef<{
     x: number;
@@ -165,8 +225,11 @@ export default function MapCanvas(props: MapCanvasProps) {
     }
     setContextUnavailable(false);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawMapScene(ctx, scene, size);
-  }, [scene, size]);
+    drawMapScene(ctx, scene, size, (underCtx) => {
+      drawBasemapTiles(underCtx, basemapTiles, dpr);
+      underCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    });
+  }, [scene, size, basemapTiles]);
 
   // Wheel zoom around cursor; non-passive (no page scroll).
   useEffect(() => {
@@ -347,6 +410,8 @@ export default function MapCanvas(props: MapCanvasProps) {
 
   return (
     <div ref={wrapRef} className="w-full">
+      <BasemapControls basemap={basemap} />
+      <div className="relative">
       <canvas
         ref={canvasRef}
         role="application"
@@ -362,6 +427,16 @@ export default function MapCanvas(props: MapCanvasProps) {
         onPointerLeave={() => onCursor(null)}
         onKeyDown={onKeyDown}
       />
+      {basemap.tiles.length > 0 && (
+        <p
+          aria-label={t("basemap.attributionLabel")}
+          dir="ltr"
+          className="pointer-events-none absolute bottom-1 start-1 rounded bg-black/60 px-1 text-[10px] text-neutral-200"
+        >
+          {basemap.attribution}
+        </p>
+      )}
+      </div>
       {contextUnavailable && (
         <p className="mt-1 text-sm text-red-400">
           {announcements.contextUnavailable}

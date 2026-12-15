@@ -63,6 +63,8 @@ self.addEventListener("message", (event) => {
 });
 
 function isCacheable(url) {
+  // Cross-origin is never cached — this includes Esri
+  // basemap tiles (PS-19 D-258: online only, no tile cache).
   if (url.origin !== self.location.origin) return false;
   if (url.pathname.startsWith("/rest/")) return false;
   if (url.pathname.startsWith("/auth/")) return false;

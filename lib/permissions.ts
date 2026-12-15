@@ -81,6 +81,7 @@ export type PermissionOperation =
   | "saveVolume"
   | "viewVolume"
   | "viewMap"
+  | "viewBasemap"
   | "viewConverted"
   | "createTask"
   | "assignTask"
@@ -230,6 +231,15 @@ export const PERMISSION_MATRIX: Record<
   // included. The row name is the §6.5 operation name itself:
   // `viewMap` (snapshot load + freshness check).
   viewMap: ["admin", "engineer", "field"],
+  // PS-19 extension (decided 2026-12-15, D-251/D-255, spec
+  // §6): the Esri basemap is a view-only overlay on the map
+  // every member already sees, so it follows the read rule
+  // (D-85) — any assigned member, Field included. Unlike
+  // viewMap it does send the job area to Esri, which is why
+  // enabling is explicit, default-off and disclosure-gated
+  // (D-255) rather than role-gated; key/policy administration
+  // stays with the owner outside the app (D-254).
+  viewBasemap: ["admin", "engineer", "field"],
   // PS-09 §6.5 extension (decided 2026-12-14, D-102): converted
   // readout is a read surface over data every member already
   // sees and nothing leaves the system from it, so it follows

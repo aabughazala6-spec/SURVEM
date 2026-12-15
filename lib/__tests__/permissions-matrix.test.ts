@@ -139,6 +139,9 @@ describe("the §6.3 matrix as data", () => {
       // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map
       // is a read surface — any assigned member, Field included.
       viewMap: ["admin", "engineer", "field"],
+      // PS-19 §6 extension (decided 2026-12-15, D-251/D-255):
+      // basemap overlay is view-only, any assigned member.
+      viewBasemap: ["admin", "engineer", "field"],
       viewConverted: ["admin", "engineer", "field"],
       // PS-10 §6.5 extension (decided 2026-12-14, D-115/D-121):
       // pull any member (Field pull-only), push admin/engineer,

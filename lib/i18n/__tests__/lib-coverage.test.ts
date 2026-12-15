@@ -22,6 +22,26 @@ const LIB = join(__dirname, "..", "..");
 
 /** Declared non-UI literals (exact sampled text), by reason. */
 const EXCLUSIONS: ReadonlySet<string> = new Set([
+  // PS-19 basemap: Esri tile URL templates and the mandatory
+  // attribution text (D-256: shown verbatim, never translated),
+  // internal error strings, EPSG:3857 proj4 definition
+  "https://static-map-tiles-api.arcgis.com/arcgis/rest/services/static-basemap-tiles-service/v1/arcgis",
+  "https://ibasemaps-api.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}?token={token}",
+  "3/streets/static/tile/{z}/{y}/{x}?token={token}",
+  "3/outdoor/static/tile/{z}/{y}/{x}?token={token}",
+  "Powered by Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
+  "Powered by Esri — Sources: Esri, HERE, Garmin, OpenStreetMap contributors, and the GIS user community",
+  "basemap display conversion did not yield geographic",
+  "basemap affine is degenerate",
+  // PS-19 review fixes: BasemapTransformError internal
+  // strings (declared error state in UI, never rendered raw)
+  "basemap display conversion needs finite longitude/latitude",
+  "basemap display conversion is blocked for Egypt 1907 (EPSG:22992) until owner ground-truth (D-99/D-260)",
+  "basemap display conversion needs finite coordinates",
+  "basemap display conversion needs a positive panel size",
+  "basemap display affine is degenerate",
+  "basemap view cannot be placed on the earth: ",
+  "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +no_defs +type=crs",
   // internal codes/identifiers/probe substrings, never rendered as prose
   "angular-closure-exceeds-limit",
   "angular-closure-not-checked",

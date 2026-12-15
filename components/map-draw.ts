@@ -22,14 +22,22 @@ const PALETTE = {
 } as const;
 
 
-/** Draw one scene onto a 2D context at CSS-pixel coordinates. */
+/**
+ * Draw one scene onto a 2D context at CSS-pixel coordinates.
+ * `underlay` (SURVEM-PS-19 basemap tiles) draws after the
+ * background fill and before every scene command, so grid,
+ * points, labels, and selection stay on top (D-257); absent
+ * underlay is exactly the PS-08 grid map.
+ */
 export function drawMapScene(
   ctx: CanvasRenderingContext2D,
   scene: MapScene,
   size: MapPanelSize,
+  underlay?: (ctx: CanvasRenderingContext2D) => void,
 ): void {
   ctx.fillStyle = PALETTE.background;
   ctx.fillRect(0, 0, size.width, size.height);
+  underlay?.(ctx);
   ctx.font = "11px system-ui, sans-serif";
   ctx.textBaseline = "middle";
 

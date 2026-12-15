@@ -6,9 +6,9 @@
  * placement). Context bar (CRS, units, snapshot version,
  * counts) → search by code → layer toggles and fit/zoom
  * buttons → canvas → cursor readout → inspector card. The map
- * plots the dataset's points in their stored coordinates: no
- * basemap, no CRS conversion, no network request from this
- * panel, ever (D-79).
+ * plots the dataset's points in their stored coordinates; the
+ * optional Esri basemap (PS-19, default off) is display-only
+ * underlay inside MapCanvas and never touches stored data.
  *
  * Read surface for every member incl. Field (D-85) and for an
  * archived dataset/project (invariant 4) — this panel takes
@@ -86,8 +86,7 @@ export default function MapPanel() {
   const searchMapCode = useSurvemStore((s) => s.searchMapCode);
   const inspectMapPoint = useSurvemStore((s) => s.inspectMapPoint);
   const syncMapInspectorToSelection = useSurvemStore(
-    (s) => s.syncMapInspectorToSelection,
-  );
+    (s) => s.syncMapInspectorToSelection);
   const clearMapSelection = useSurvemStore((s) => s.clearMapSelection);
 
   const [size, setSize] = useState<MapPanelSize>(DEFAULT_MAP_SIZE);
@@ -275,9 +274,7 @@ export default function MapPanel() {
   return (
     <section aria-label={t("map.title")}>
       <h2 className="text-xl font-semibold">{t("map.title")}</h2>
-      <p className="mt-1 text-sm text-neutral-400">
-        {t("map.intro")}
-      </p>
+      <p className="mt-1 text-sm text-neutral-400">{t("map.intro")}</p>
 
       {mapLoading && (
         <p role="status" className="mt-2 text-sm text-neutral-300">
@@ -454,6 +451,8 @@ export default function MapPanel() {
             }
             onFit={() => fitMapView(size)}
             onClearSelection={() => void clearMapSelection()}
+            basemapCrsId={mapSnapshot?.crs?.id ?? null}
+            basemapDatasetId={mapSnapshot?.datasetId ?? null}
           />
         ) : (
           <p className="text-sm text-neutral-400">

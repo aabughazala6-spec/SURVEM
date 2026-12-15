@@ -133,6 +133,27 @@ export const CRS_DEFINITIONS: Record<CrsId, CrsDefinition> = {
   },
 };
 
+/**
+ * EPSG:3857 Web Mercator — DISPLAY ONLY (SURVEM-PS-19 D-253,
+ * approved 2026-12-15). Deliberately NOT in CRS_DEFINITIONS /
+ * CRS_IDS: it can never be a dataset CRS, an import CRS, a
+ * converted-export target, or a capture source, so stored
+ * data can never carry Web Mercator scale distortion. The
+ * basemap layer (lib/basemap.ts) converts dataset → WGS84
+ * through this engine, then WGS84 → 3857 by the exact
+ * spherical definition, under its own display parameter
+ * version so export fingerprints never move. Definition
+ * recorded for provenance: EPSG Geodetic Parameter Dataset,
+ * spherical Mercator on R = 6,378,137 m.
+ */
+export const EPSG_3857_DISPLAY_ONLY = {
+  id: "EPSG:3857",
+  proj4:
+    "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 " +
+    "+x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +no_defs +type=crs",
+  displayOnly: true,
+} as const;
+
 /** True when a conversion touches Egypt 1907 on either side. */
 export function touchesEgypt1907(source: CrsId, target: CrsId): boolean {
   return source === "EPSG:22992" || target === "EPSG:22992";
