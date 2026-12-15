@@ -245,7 +245,7 @@ export default function ImportWizard({
             {t("import.file")}
             <input
               type="file"
-              accept=".csv,.txt,.xyz"
+              accept=".csv,.txt,.xyz,.landxml,.xml,.geojson,.json,.dxf"
               className="mt-1 block w-full text-sm"
               disabled={importWorking}
               onChange={(event) => {
@@ -266,7 +266,7 @@ export default function ImportWizard({
               })}
             </p>
           )}
-          {importFile !== null && importFile.format !== "xyz" && (
+          {importFile !== null && (importFile.format === "csv" || importFile.format === "txt") && (
             <>
               <p className="mt-1 text-sm text-neutral-400">
                 {t("import.detectedDelimiter", {
@@ -309,6 +309,20 @@ export default function ImportWizard({
               {t("import.xyzNote")}
             </p>
           )}
+          {importFile !== null &&
+            (importFile.format === "landxml" ||
+              importFile.format === "geojson" ||
+              importFile.format === "dxf") && (
+              <p className="mt-1 text-sm text-neutral-400">
+                {t(
+                  importFile.format === "landxml"
+                    ? "import.landxmlNote"
+                    : importFile.format === "geojson"
+                      ? "import.geojsonNote"
+                      : "import.dxfNote",
+                )}
+              </p>
+            )}
           <label
             className="mt-3 block text-sm font-medium text-neutral-300"
             htmlFor="import-file-crs"

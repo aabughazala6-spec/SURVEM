@@ -22,7 +22,11 @@ import type {
 } from "../lib/field-types";
 import { localizeMessage } from "../lib/i18n/errors";
 import { useT } from "../lib/i18n/provider";
-import { HEIGHT_KIND_KEYS } from "../lib/i18n/enum-keys";
+import {
+  DATASET_TYPE_SHORT_KEYS,
+  DELTA_H_UNAVAILABLE_KEYS,
+  HEIGHT_KIND_KEYS,
+} from "../lib/i18n/enum-keys";
 import type { TaskView } from "../lib/task-types";
 import {
   HEIGHT_KINDS,
@@ -41,6 +45,12 @@ const buttonClass =
   "min-h-12 rounded bg-sky-700 px-4 font-semibold text-white disabled:opacity-50";
 const ghostClass =
   "min-h-12 rounded border border-neutral-600 px-4 disabled:opacity-50";
+
+/** Metres, 3 dp; -0 normalized so "-0.000" never prints. */
+function metres(value: number): string {
+  const text = value.toFixed(3);
+  return text === "-0.000" ? "0.000" : text;
+}
 
 export default function FieldCaptureForm({
   projectId,
@@ -225,7 +235,7 @@ export default function FieldCaptureForm({
           >
             {captureDatasets.map((dataset) => (
               <option key={dataset.id} value={dataset.id}>
-                {dataset.name} ({dataset.type})
+                {dataset.name} ({t(DATASET_TYPE_SHORT_KEYS[dataset.type])})
               </option>
             ))}
           </select>
@@ -313,8 +323,10 @@ export default function FieldCaptureForm({
         <p className="text-xs text-neutral-400">{t("field.gpsNote")}</p>
         {gps !== undefined && (
           <p className="text-sm text-amber-300">
-            {t("field.gpsMark")} · {t("field.gpsAccuracy")}:{" "}
-            <Ltr>{`${gps.accuracyM.toFixed(1)} m`}</Ltr>
+            {t("field.gpsMark")} ·{" "}
+            {t("field.gpsAccuracy", {
+              accuracy: gps.accuracyM.toFixed(1),
+            })}
           </p>
         )}
         <button
@@ -440,10 +452,25 @@ export default function FieldCaptureForm({
               {lastCheck.verdict === "within"
                 ? t("field.checkWithin")
                 : t("field.checkOutside")}{" "}
-              · {t("field.checkDeviation")}:{" "}
-              <Ltr>{`${lastCheck.horizontalM.toFixed(3)} m`}</Ltr>
+              ·{" "}
+              {t("field.checkDeviation", {
+                deltaE: metres(lastCheck.deltaE),
+                deltaN: metres(lastCheck.deltaN),
+                horizontal: metres(lastCheck.horizontalM),
+                deltaH:
+                  lastCheck.deltaH === null
+                    ? "—"
+                    : `${metres(lastCheck.deltaH)} m`,
+              })}
               {lastCheck.horizontalOnly &&
-                ` · ${t("field.checkHorizontalOnly")}`}
+                lastCheck.deltaHUnavailableReason !== null &&
+                ` · ${t("field.checkHorizontalOnly", {
+                  reason: t(
+                    DELTA_H_UNAVAILABLE_KEYS[
+                      lastCheck.deltaHUnavailableReason
+                    ],
+                  ),
+                })}`}
             </p>
           )}
           <ul className="grid gap-1 text-sm text-neutral-300">
@@ -451,7 +478,16 @@ export default function FieldCaptureForm({
               <li key={check.id}>
                 <Ltr>{check.design.code}</Ltr> →{" "}
                 <Ltr>{check.asBuilt.code}</Ltr>:{" "}
-                <Ltr>{`${check.horizontalM.toFixed(3)} m`}</Ltr> (
+                {t("field.checkDeviation", {
+                  deltaE: metres(check.deltaE),
+                  deltaN: metres(check.deltaN),
+                  horizontal: metres(check.horizontalM),
+                  deltaH:
+                    check.deltaH === null
+                      ? "—"
+                      : `${metres(check.deltaH)} m`,
+                })}{" "}
+                (
                 {check.verdict === "within"
                   ? t("field.checkWithin")
                   : t("field.checkOutside")}

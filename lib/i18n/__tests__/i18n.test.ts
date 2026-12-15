@@ -23,6 +23,7 @@ import {
   formatDate,
   formatDateTime,
   readStoredLocale,
+  stripDecisionCodes,
   translate,
 } from "../index";
 import { ar } from "../ar";
@@ -40,6 +41,9 @@ import { arField } from "../ar-field";
 import { arBasemap } from "../ar-basemap";
 import { arCloud } from "../ar-cloud";
 import { arAi } from "../ar-ai";
+import { arMembers } from "../ar-members";
+import { arBatch6 } from "../ar-batch6";
+import { arBatch7 } from "../ar-batch7";
 import { enCore } from "../en-core";
 import { enErrors } from "../en-errors";
 import { enErrorsB } from "../en-errors-b";
@@ -54,6 +58,9 @@ import { enField } from "../en-field";
 import { enBasemap } from "../en-basemap";
 import { enCloud } from "../en-cloud";
 import { enAi } from "../en-ai";
+import { enMembers } from "../en-members";
+import { enBatch6 } from "../en-batch6";
+import { enBatch7 } from "../en-batch7";
 import { en, type MessageKey } from "../en";
 
 const ROOT = join(__dirname, "..", "..", "..");
@@ -109,6 +116,9 @@ const LATIN_ONLY_ARABIC_KEYS: ReadonlySet<MessageKey> = new Set([
   "export.format.xyz",
   "export.format.dxf",
   "export.format.kml",
+  "export.format.landxml",
+  "export.format.geojson",
+  "export.format.xlsx",
   "map.elevationValue",
   "sync.progress",
   "error.field.crs",
@@ -117,6 +127,9 @@ const LATIN_ONLY_ARABIC_KEYS: ReadonlySet<MessageKey> = new Set([
   "error.format.xyz",
   "error.format.dxf",
   "error.format.kml",
+  "error.format.landxml",
+  "error.format.geojson",
+  "error.format.xlsx",
   "error.enumValue.gnss",
   "error.enumValue.utm",
   "error.enumValue.egypt-1907",
@@ -158,8 +171,8 @@ describe("dictionary parity (FR-04)", () => {
 
   it("no key is defined in two dictionary parts (no shadowing)", () => {
     for (const parts of [
-      [enCore, enPanelsA, enPanelsB, enErrors, enErrorsB, enReports, enReview, enStakeout, enSurface, enVolume, enField, enBasemap, enCloud, enAi],
-      [arCore, arPanelsA, arPanelsB, arErrors, arErrorsB, arReports, arReview, arStakeout, arSurface, arVolume, arField, arBasemap, arCloud, arAi],
+      [enCore, enPanelsA, enPanelsB, enErrors, enErrorsB, enReports, enReview, enStakeout, enSurface, enVolume, enField, enBasemap, enCloud, enAi, enMembers, enBatch6, enBatch7],
+      [arCore, arPanelsA, arPanelsB, arErrors, arErrorsB, arReports, arReview, arStakeout, arSurface, arVolume, arField, arBasemap, arCloud, arAi, arMembers, arBatch6, arBatch7],
     ]) {
       const seen = new Set<string>();
       for (const part of parts) {
@@ -350,5 +363,81 @@ describe("param isolation (P-07 M3/M4)", () => {
       expect(ar[key], key).not.toContain("→");
       expect(ar[key], key).not.toContain("->");
     }
+  });
+});
+
+describe("no decision codes in user-facing strings", () => {
+  it("no dictionary value carries a D-xxx code", () => {
+    for (const dict of [en, ar]) {
+      for (const [key, value] of Object.entries(dict)) {
+        expect(value, key).not.toMatch(/D-\d/);
+      }
+    }
+  });
+
+  it("stripDecisionCodes cleans verbatim fallbacks", () => {
+    expect(stripDecisionCodes("blocked (D-99) until approved")).toBe(
+      "blocked until approved",
+    );
+    expect(stripDecisionCodes("Limitation (D-269): not a replacement")).toBe(
+      "Limitation: not a replacement",
+    );
+    expect(stripDecisionCodes("Declaration (required, D-281)")).toBe(
+      "Declaration (required)",
+    );
+    expect(stripDecisionCodes("no code here")).toBe("no code here");
+    // A bare user code is not a decision code.
+    expect(stripDecisionCodes('point "D-123" not found')).toBe(
+      'point "D-123" not found',
+    );
+    expect(stripDecisionCodes("over the cap (D-272 cap) — refused")).toBe(
+      "over the cap — refused",
+    );
+  });
+
+  it("every literal t() call supplies its placeholders", () => {
+    const placeholders = (key: string): string[] => {
+      const template = (en as Record<string, string>)[key];
+      return template === undefined
+        ? []
+        : [...template.matchAll(/\{(\w+)\}/g)].map((m) => m[1]);
+    };
+    const offenders: string[] = [];
+    for (const file of surfaceFiles()) {
+      const source = readFileSync(join(ROOT, file), "utf8");
+      for (const match of source.matchAll(/\bt\(\s*"([\w.\-]+)"\s*(,|\))/g)) {
+        const needed = placeholders(match[1]);
+        if (needed.length === 0) continue;
+        if (match[2] === ")") {
+          offenders.push(`${file}: ${match[1]} needs ${needed.join(",")}`);
+          continue;
+        }
+        const rest = source.slice((match.index ?? 0) + match[0].length);
+        const open = rest.indexOf("{");
+        if (open === -1 || rest.slice(0, open).trim() !== "") {
+          continue; // variable params, not a literal object
+        }
+        let depth = 0;
+        let end = open;
+        for (; end < rest.length; end += 1) {
+          if (rest[end] === "{") depth += 1;
+          if (rest[end] === "}") {
+            depth -= 1;
+            if (depth === 0) break;
+          }
+        }
+        const object = rest.slice(open, end + 1);
+        const provided = new Set(
+          [...object.matchAll(/(?:^|[,{\s])(\w+)\s*(?::|,|\})/g)].map(
+            (m) => m[1],
+          ),
+        );
+        const missing = needed.filter((name) => !provided.has(name));
+        if (missing.length > 0) {
+          offenders.push(`${file}: ${match[1]} missing ${missing.join(",")}`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
   });
 });

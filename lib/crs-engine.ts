@@ -129,7 +129,7 @@ export function requireCrsId(id: unknown): CrsId {
     const shown = typeof id === "string" ? `"${id}"` : `(${typeof id})`;
     throw new CrsError(
       "unknown-crs",
-      `unknown or corrupt CRS ${shown} — the catalog is EPSG:4326, EPSG:32636, EPSG:22992; no CRS is ever guessed from coordinate magnitude`,
+      `unknown or corrupt CRS ${shown} — the catalog is EPSG:4326, EPSG:32635, EPSG:32636, EPSG:22992; no CRS is ever guessed from coordinate magnitude`,
     );
   }
   return id;

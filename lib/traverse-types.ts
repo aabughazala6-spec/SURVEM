@@ -24,8 +24,91 @@ export type TraverseType = (typeof TRAVERSE_TYPES)[number];
 export const TRAVERSE_RUN_STATUSES = ["computed", "applied"] as const;
 export type TraverseRunStatus = (typeof TRAVERSE_RUN_STATUSES)[number];
 
-/** Adjustment method recorded on every run (D-38): compass only in PS-05. */
-export type TraverseAdjustmentMethod = "compass";
+/**
+ * Adjustment method recorded on every run (D-38; batch7 adds the
+ * weighted parametric least-squares method alongside compass).
+ */
+export const TRAVERSE_ADJUSTMENT_METHODS = [
+  "compass",
+  "least-squares",
+] as const;
+export type TraverseAdjustmentMethod =
+  (typeof TRAVERSE_ADJUSTMENT_METHODS)[number];
+
+/**
+ * Observation sigmas for the least-squares adjustment (batch7).
+ * Angles (interior angles and the start/closing azimuth
+ * observations) share `angleArcsec`; a distance observation's
+ * sigma is `sqrt(distanceMm² + (distancePpm·d)²)` in mm, the
+ * usual total-station a + b·ppm form combined in quadrature.
+ */
+export interface TraverseLsqSigmas {
+  /** 1σ of an angle/azimuth observation, arc-seconds, > 0. */
+  angleArcsec: number;
+  /** 1σ constant term of a distance observation, mm, ≥ 0. */
+  distanceMm: number;
+  /** 1σ distance-proportional term, ppm, ≥ 0. */
+  distancePpm: number;
+}
+
+/** Defaults: a 5″ total station, 2 mm + 2 ppm distances. */
+export const DEFAULT_TRAVERSE_LSQ_SIGMAS: TraverseLsqSigmas = {
+  angleArcsec: 5,
+  distanceMm: 2,
+  distancePpm: 2,
+};
+
+/** One observation's least-squares residual (batch7). */
+export interface TraverseLsqResidual {
+  kind: "angle" | "distance" | "azimuth";
+  /** Station the observation belongs to (angle vertex / leg start). */
+  stationCode: string;
+  /** Other end of the leg, for distance/azimuth observations. */
+  toCode?: string;
+  /** Observed value: degrees for angle/azimuth, metres for distance. */
+  observed: number;
+  /** Adjusted (computed from adjusted coordinates) value, same unit. */
+  adjusted: number;
+  /**
+   * Residual `observed − adjusted`: arc-seconds for angle/azimuth,
+   * metres for distance.
+   */
+  residual: number;
+  /** Observation 1σ, same unit as `residual`. */
+  sigma: number;
+  /**
+   * Standardized residual `|v| / σ_v` with `σ_v` from the residual
+   * covariance `Qvv = P⁻¹ − A·N⁻¹·Aᵀ` (not just the observation
+   * sigma), so leverage is accounted for.
+   */
+  standardizedResidual: number;
+  /** True when `standardizedResidual` exceeds the flag threshold. */
+  outlier: boolean;
+}
+
+/** Least-squares statistics stored on a run (batch7). */
+export interface TraverseLeastSquaresStats {
+  sigmas: TraverseLsqSigmas;
+  /** Observation count (angles + distances + azimuth observations). */
+  observationCount: number;
+  /** Unknown coordinate count (2 per intermediate station). */
+  unknownCount: number;
+  /** Redundancy `r = observations − unknowns`. */
+  degreesOfFreedom: number;
+  /** Weighted sum of squared residuals `vᵀPv`. */
+  chiSquare: number;
+  /** χ² critical value at α = 0.05 for `degreesOfFreedom`. */
+  chiSquareCritical95: number;
+  /** Upper-tail p-value of `chiSquare`. */
+  pValue: number;
+  /** Global test verdict at α = 0.05: `chiSquare ≤ critical`. */
+  chiSquarePass: boolean;
+  /** A-posteriori variance factor estimate `sqrt(vᵀPv / r)`. */
+  sigma0Hat: number;
+  /** Gauss–Newton iterations taken to converge. */
+  iterations: number;
+  residuals: TraverseLsqResidual[];
+}
 
 // ---------------------------------------------------------------------------
 // Leg — §4.3
@@ -162,6 +245,12 @@ export interface TraverseRun {
   /** Units are part of the result, not an implicit assumption. */
   units: { distance: "metres"; angle: "degrees" };
   adjustmentMethod: TraverseAdjustmentMethod;
+  /**
+   * Least-squares statistics (batch7) — present exactly when
+   * `adjustmentMethod` is `"least-squares"`; absent on compass
+   * runs, so pre-batch7 records stay valid unchanged.
+   */
+  leastSquares?: TraverseLeastSquaresStats;
   /** Epoch ms of the computation. */
   computedAt: number;
 }
@@ -240,12 +329,18 @@ export interface TraverseComputeOutput {
   totalLength: number;
   /** Corrected azimuth of each leg, in leg order, [0, 360). */
   legAzimuths: number[];
-  /** Compass corrections, one per station in walk order (§5.2). */
+  /**
+   * Per-station corrections in walk order (§5.2): compass
+   * corrections for the compass method; for least squares,
+   * adjusted − unadjusted per station (batch7).
+   */
   corrections: TraverseStationCorrection[];
   /** Adjusted coordinates, one per station in walk order (§5.2). */
   adjustedCoordinates: TraverseStationCoordinate[];
   /** Pre-adjustment coordinates, one per station in walk order (§5.2). */
   unadjustedCoordinates: TraverseStationCoordinate[];
+  /** Present only on the least-squares output (batch7). */
+  leastSquares?: TraverseLeastSquaresStats;
 }
 
 // ---------------------------------------------------------------------------

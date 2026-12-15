@@ -56,6 +56,9 @@ if (cryptoObj === undefined) {
 
 afterEach(async () => {
   cleanup();
+  // The dataset workspace persists its active tab in the URL hash;
+  // never leak a tab choice into the next test.
+  window.history.replaceState(null, "", window.location.pathname);
   window.localStorage.setItem(LOCALE_STORAGE_KEY, "en");
   document.documentElement.lang = "en";
   document.documentElement.dir = "ltr";

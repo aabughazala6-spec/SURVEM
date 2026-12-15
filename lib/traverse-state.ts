@@ -17,7 +17,11 @@ import type {
   ApplyTraverseResult,
   ComputedTraverseRun,
 } from "./traverse-runs";
-import type { TraverseRun, TraverseType } from "./traverse-types";
+import type {
+  TraverseAdjustmentMethod,
+  TraverseRun,
+  TraverseType,
+} from "./traverse-types";
 import type { ProjectRole } from "./types";
 
 export interface TraverseStateData {
@@ -66,9 +70,14 @@ export interface TraverseStateActions {
       | "startAzimuth"
       | "closingPointCode"
       | "closingAzimuth"
-      | "closingStationAngle",
+      | "closingStationAngle"
+      | "lsqAngleSigmaArcsec"
+      | "lsqDistanceSigmaMm"
+      | "lsqDistanceSigmaPpm",
     value: string,
   ) => void;
+  /** Choose the adjustment method (batch7; clears the last result). */
+  setTraverseAdjustmentMethod: (method: TraverseAdjustmentMethod) => void;
   /** Choose how the start direction is given (D-42). */
   setTraverseStartMode: (mode: TraverseStartMode) => void;
   /** Edit one leg field (clears the last result — inputs changed). */

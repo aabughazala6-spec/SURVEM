@@ -16,12 +16,13 @@
 import type { CrsDescriptor } from "./types";
 
 /**
- * The three descriptors P-07's recommendation named: WGS84
- * geographic, UTM zone 36N, and Egypt 1907 / Red Belt. Names follow
+ * The descriptors: WGS84 geographic, UTM zones 35N/36N (35N
+ * added batch5 for western Egypt), and Egypt 1907 / Red Belt. Names follow
  * the spec's own examples (§4.4).
  */
 export const CRS_CATALOG: readonly CrsDescriptor[] = [
   { id: "EPSG:4326", name: "WGS84", family: "wgs84-geographic" },
+  { id: "EPSG:32635", name: "WGS84 / UTM zone 35N", family: "utm" },
   { id: "EPSG:32636", name: "WGS84 / UTM zone 36N", family: "utm" },
   {
     id: "EPSG:22992",

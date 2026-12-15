@@ -23,6 +23,7 @@ import type { MessageKey } from "../lib/i18n/en";
 import { useT } from "../lib/i18n/provider";
 import { getMembershipRole } from "../lib/memberships";
 import { selectActiveDataset, selectActiveProject, useSurvemStore } from "../lib/store";
+import { THEME_EVENT, currentTheme, type Theme } from "../lib/theme";
 import { HEIGHT_KINDS, type HeightKind, type ProjectRole } from "../lib/types";
 import { Ltr } from "./Iso";
 import CloudImportForm from "./CloudImportForm";
@@ -70,6 +71,14 @@ type CloudExportKind = "cloud-xyz" | "cloud-section";
 export default function CloudPanel() {
   const { t } = useT();
   const [open, setOpen] = useState(false);
+  // Batch6: profile-canvas ink follows the theme (ramps are
+  // mid-tone and legible in both; intensity white end declared).
+  const [theme, setTheme] = useState<Theme>(() => currentTheme());
+  useEffect(() => {
+    const onTheme = (event: Event) => setTheme((event as CustomEvent<Theme>).detail);
+    window.addEventListener(THEME_EVENT, onTheme);
+    return () => window.removeEventListener(THEME_EVENT, onTheme);
+  }, []);
   const projectId = useSurvemStore((s) => s.activeProjectId);
   const datasetId = useSurvemStore((s) => s.activeDatasetId);
   const actingUserId = useSurvemStore((s) => s.actingUserId);
@@ -163,12 +172,12 @@ export default function CloudPanel() {
     for (const p of pts) { minZ = Math.min(minZ, p.elevation); maxZ = Math.max(maxZ, p.elevation); }
     const view = uniformScaleTransform(canvas.width, canvas.height,
       sectionPreview.result.lengthM, maxZ - minZ);
-    ctx.fillStyle = "#e5e5e5";
+    ctx.fillStyle = theme === "light" ? "#131e2c" : "#e5e5e5";
     for (const p of pts) {
       ctx.fillRect(view.offsetX + p.chainageM * view.scale,
         view.offsetY - (p.elevation - minZ) * view.scale, 2, 2);
     }
-  }, [sectionPreview]);
+  }, [sectionPreview, theme]);
   async function onFile(file: File | undefined): Promise<void> {
     if (file === undefined) return;
     const sizeRefusal = checkCloudFileSize(file.size);

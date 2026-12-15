@@ -41,6 +41,9 @@ export const EXPORT_FORMAT_LABELS: Record<ExportFormat, string> = {
   xyz: "XYZ",
   dxf: "DXF",
   kml: "KML",
+  landxml: "LandXML",
+  geojson: "GeoJSON",
+  xlsx: "XLSX",
 };
 
 const EXPORT_MIME_TYPES: Record<ExportFormat, string> = {
@@ -49,6 +52,9 @@ const EXPORT_MIME_TYPES: Record<ExportFormat, string> = {
   xyz: "text/plain;charset=utf-8",
   dxf: "text/plain;charset=utf-8",
   kml: "application/vnd.google-earth.kml+xml;charset=utf-8",
+  landxml: "application/xml;charset=utf-8",
+  geojson: "application/geo+json;charset=utf-8",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
 };
 
 /** Short hash for the records list (§6.4: بصمة مختصرة). */

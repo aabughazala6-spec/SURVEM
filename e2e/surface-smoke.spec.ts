@@ -90,6 +90,8 @@ test("Surface panel works end to end in the browser (compute → save → query 
     }
   }
 
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Terrain & Volumes" }).click();
   await expect(
     page.getByRole("heading", { name: "Terrain / Surface (TIN)" }),
   ).toBeVisible();
@@ -120,6 +122,8 @@ test("Surface panel works end to end in the browser (compute → save → query 
   await expect(page.getByText(/Elevation 101\.000 m/)).toBeVisible();
 
   await page.reload();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Terrain & Volumes" }).click();
   await expect(
     page.getByRole("heading", { name: "Terrain / Surface (TIN)" }),
   ).toBeVisible();

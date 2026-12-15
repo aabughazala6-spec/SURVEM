@@ -85,7 +85,12 @@ async function renderWorkspace(projectId: string, datasetId: string) {
       />
     </Suspense>,
   );
+  // A remount reopens on the hash-persisted tab; start from the
+  // overview so the points-table wait below is meaningful.
+  fireEvent.click(await screen.findByRole("tab", { name: "Overview" }));
   await screen.findByText("A1");
+  // Panels live behind workspace tabs now; QA is on QA/QC.
+  fireEvent.click(screen.getByRole("tab", { name: "QA/QC" }));
   await screen.findByText("No saved QA runs yet.");
 }
 

@@ -11,7 +11,11 @@
  */
 
 import type { TraverseDefinition } from "./traverse-runs";
-import type { TraverseType } from "./traverse-types";
+import {
+  DEFAULT_TRAVERSE_LSQ_SIGMAS,
+  type TraverseAdjustmentMethod,
+  type TraverseType,
+} from "./traverse-types";
 import type { ValidationResult } from "./validation";
 
 /** How the start direction is given (D-42): exactly one of the two. */
@@ -48,6 +52,14 @@ export interface TraverseFormInputs {
   closingAzimuth: string;
   /** Link only; "" means absent. */
   closingStationAngle: string;
+  /** Adjustment method (batch7): compass or least squares. */
+  adjustmentMethod: TraverseAdjustmentMethod;
+  /** LSQ angle sigma, arc-seconds as typed (batch7). */
+  lsqAngleSigmaArcsec: string;
+  /** LSQ distance sigma constant term, mm as typed (batch7). */
+  lsqDistanceSigmaMm: string;
+  /** LSQ distance sigma proportional term, ppm as typed (batch7). */
+  lsqDistanceSigmaPpm: string;
   legs: TraverseLegDraft[];
 }
 
@@ -73,6 +85,10 @@ export function initialTraverseInputs(): TraverseFormInputs {
     closingPointCode: "",
     closingAzimuth: "",
     closingStationAngle: "",
+    adjustmentMethod: "compass",
+    lsqAngleSigmaArcsec: String(DEFAULT_TRAVERSE_LSQ_SIGMAS.angleArcsec),
+    lsqDistanceSigmaMm: String(DEFAULT_TRAVERSE_LSQ_SIGMAS.distanceMm),
+    lsqDistanceSigmaPpm: String(DEFAULT_TRAVERSE_LSQ_SIGMAS.distancePpm),
     legs: [initialTraverseLegDraft(), initialTraverseLegDraft()],
   };
 }
@@ -157,6 +173,32 @@ export function buildTraverseDefinition(
     "closing station angle",
   );
   if (!closingStationAngle.ok) return closingStationAngle;
+  // LSQ sigmas are parsed only for the least-squares method; the
+  // compass path never reads them (batch7). Positivity is the
+  // pure layer's named error, not a form rule.
+  let lsqSigmas: TraverseDefinition["lsqSigmas"];
+  if (inputs.adjustmentMethod === "least-squares") {
+    const angleSigma = parseNumberField(
+      inputs.lsqAngleSigmaArcsec,
+      "angle sigma",
+    );
+    if (!angleSigma.ok) return angleSigma;
+    const distanceMm = parseNumberField(
+      inputs.lsqDistanceSigmaMm,
+      "distance sigma (mm)",
+    );
+    if (!distanceMm.ok) return distanceMm;
+    const distancePpm = parseNumberField(
+      inputs.lsqDistanceSigmaPpm,
+      "distance sigma (ppm)",
+    );
+    if (!distancePpm.ok) return distancePpm;
+    lsqSigmas = {
+      angleArcsec: angleSigma.value,
+      distanceMm: distanceMm.value,
+      distancePpm: distancePpm.value,
+    };
+  }
   if (inputs.legs.length < 2) {
     return { ok: false, errors: ["traverse needs at least 3 stations"] };
   }
@@ -203,6 +245,8 @@ export function buildTraverseDefinition(
       ...(closingStationAngle.value !== undefined
         ? { closingStationAngleDeg: closingStationAngle.value }
         : {}),
+      adjustmentMethod: inputs.adjustmentMethod,
+      ...(lsqSigmas !== undefined ? { lsqSigmas } : {}),
       legs,
     },
   };

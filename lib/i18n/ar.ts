@@ -22,6 +22,9 @@ import { arBasemap } from "./ar-basemap";
 import { arCloud } from "./ar-cloud";
 import { arAi } from "./ar-ai";
 import type { Messages } from "./en";
+import { arMembers } from "./ar-members";
+import { arBatch6 } from "./ar-batch6";
+import { arBatch7 } from "./ar-batch7";
 
 export const ar: Messages = {
   ...arCore,
@@ -38,4 +41,7 @@ export const ar: Messages = {
   ...arBasemap,
   ...arCloud,
   ...arAi,
+  ...arMembers,
+  ...arBatch6,
+  ...arBatch7,
 };

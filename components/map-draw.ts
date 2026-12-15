@@ -5,21 +5,46 @@
  * list; makes no display decisions.
  */
 import type { MapPanelSize, MapScene } from "../lib/map-types";
+import type { Theme } from "../lib/theme";
 
-const PALETTE = {
-  background: "#0a0a0a",
-  grid: "#262626",
-  gridLabel: "#737373",
-  active: "#38bdf8",
-  archived: "#a3a3a3",
-  label: "#d4d4d4",
-  selected: "#fbbf24",
-  scaleBar: "#d4d4d4",
-  north: "#d4d4d4",
-  contour: "#4ade80",
-  contourMajor: "#f87171",
-  triangle: "#525252",
-} as const;
+/**
+ * Canvas palettes per theme (batch6): canvas cannot read the
+ * CSS variables, so the map declares both. Dark is the
+ * pre-batch6 palette exactly; light is sunlight-readable —
+ * near-white ground, dark ink labels/grid, saturated points.
+ * Basemap tiles (PS-19) draw over the background either way;
+ * point/label colours stay legible on imagery in both.
+ */
+const PALETTES: Record<Theme, Record<string, string>> = {
+  dark: {
+    background: "#0a0a0a",
+    grid: "#262626",
+    gridLabel: "#737373",
+    active: "#38bdf8",
+    archived: "#a3a3a3",
+    label: "#d4d4d4",
+    selected: "#fbbf24",
+    scaleBar: "#d4d4d4",
+    north: "#d4d4d4",
+    contour: "#4ade80",
+    contourMajor: "#f87171",
+    triangle: "#525252",
+  },
+  light: {
+    background: "#f4f6f9",
+    grid: "#c9d4e2",
+    gridLabel: "#526276",
+    active: "#0369a1",
+    archived: "#64768c",
+    label: "#131e2c",
+    selected: "#b45309",
+    scaleBar: "#131e2c",
+    north: "#131e2c",
+    contour: "#15803d",
+    contourMajor: "#b91c1c",
+    triangle: "#aebccb",
+  },
+};
 
 
 /**
@@ -34,7 +59,9 @@ export function drawMapScene(
   scene: MapScene,
   size: MapPanelSize,
   underlay?: (ctx: CanvasRenderingContext2D) => void,
+  theme: Theme = "dark",
 ): void {
+  const PALETTE = PALETTES[theme];
   ctx.fillStyle = PALETTE.background;
   ctx.fillRect(0, 0, size.width, size.height);
   underlay?.(ctx);

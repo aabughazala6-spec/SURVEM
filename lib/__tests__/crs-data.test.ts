@@ -87,7 +87,7 @@ describe("converted readout (PS-09 P-04)", () => {
     }
     expect(readout.context.sourceCrs).toBe("EPSG:32636");
     expect(readout.context.targetCrs).toBe("EPSG:4326");
-    expect(readout.context.parameterSetVersion).toBe("crs-params-v1");
+    expect(readout.context.parameterSetVersion).toBe("crs-params-v2");
     expect(readout.context.validationStatus).toBe("reference-validated");
     expect(readout.context.datasetId).toBe(utm.id);
     expect(readout.context.datasetVersion).toBe(versionBefore);

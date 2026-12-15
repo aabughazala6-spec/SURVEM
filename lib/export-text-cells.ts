@@ -41,17 +41,30 @@ export function contentBoundTextCells(
   };
   switch (selection.kind) {
     case "points": {
-      if (parameters.format === "dxf") push(snapshot.datasetName);
+      if (
+        parameters.format === "dxf" ||
+        parameters.format === "landxml" ||
+        parameters.format === "geojson" ||
+        parameters.format === "xlsx"
+      )
+        push(snapshot.datasetName);
       for (const point of selection.points) {
         push(point.code);
         if (
           parameters.format === "csv" ||
           parameters.format === "txt" ||
-          parameters.format === "kml"
+          parameters.format === "kml" ||
+          parameters.format === "landxml" ||
+          parameters.format === "geojson" ||
+          parameters.format === "xlsx"
         ) {
           push(point.description, point.accuracy?.fix);
         }
-        if (parameters.format === "csv" || parameters.format === "txt") {
+        if (
+          parameters.format === "csv" ||
+          parameters.format === "txt" ||
+          parameters.format === "xlsx"
+        ) {
           push(
             point.heightKind,
             point.origin,
@@ -161,18 +174,31 @@ export function countLoneSurrogateCells(
       count += 1;
     }
   };
-  if (parameters.format === "dxf") scan(snapshot.datasetName);
+  if (
+    parameters.format === "dxf" ||
+    parameters.format === "landxml" ||
+    parameters.format === "geojson" ||
+    parameters.format === "xlsx"
+  )
+    scan(snapshot.datasetName);
   for (const point of selection.points) {
     scan(point.code);
     if (
       parameters.format === "csv" ||
       parameters.format === "txt" ||
-      parameters.format === "kml"
+      parameters.format === "kml" ||
+      parameters.format === "landxml" ||
+      parameters.format === "geojson" ||
+      parameters.format === "xlsx"
     ) {
       scan(point.description);
       scan(point.accuracy?.fix);
     }
-    if (parameters.format === "csv" || parameters.format === "txt") {
+    if (
+      parameters.format === "csv" ||
+      parameters.format === "txt" ||
+      parameters.format === "xlsx"
+    ) {
       scan(point.heightKind);
       scan(point.origin);
       scan(point.status);

@@ -79,7 +79,7 @@ describe("CRS panel (PS-09 P-05)", () => {
     expect(screen.getByText(/Longitude 31\.23570000°/)).toBeTruthy();
     expect(screen.getByText(/Latitude 30\.04440000°/)).toBeTruthy();
     expect(
-      screen.getByText(/EPSG:32636 → EPSG:4326 • parameters crs-params-v1/),
+      screen.getByText(/EPSG:32636 → EPSG:4326 • parameters crs-params-v2/),
     ).toBeTruthy();
     expect(screen.queryByText(/not ground-truth validated/)).toBeNull();
   });
@@ -132,6 +132,9 @@ describe("CRS panel (PS-09 P-05)", () => {
     // Export panel: choosing KML + target EPSG:4326 surfaces
     // the block reason and disables KML (display rule; the
     // data layer refuses regardless).
+    // Panels live behind workspace tabs now; Export is on
+    // Import & Export.
+    fireEvent.click(screen.getByRole("tab", { name: "Import & Export" }));
     await screen.findByText("No export records yet.");
     fireEvent.change(screen.getByLabelText("Export target CRS"), {
       target: { value: "EPSG:4326" },
@@ -146,6 +149,9 @@ describe("CRS panel (PS-09 P-05)", () => {
   it("converted KML export from UTM previews with conversion context", async () => {
     const { project, dataset } = await seedUtmWorkspace();
     renderWorkspace(project.id, dataset.id);
+    // Panels live behind workspace tabs now; Export is on
+    // Import & Export.
+    fireEvent.click(screen.getByRole("tab", { name: "Import & Export" }));
     await screen.findByText("No export records yet.");
     fireEvent.change(screen.getByLabelText("Export target CRS"), {
       target: { value: "EPSG:4326" },
@@ -157,7 +163,7 @@ describe("CRS panel (PS-09 P-05)", () => {
     await screen.findByText(/Export preview — ready to generate/);
     expect(
       screen.getByText(
-        /Converted export: EPSG:32636 → EPSG:4326 • parameters crs-params-v1 • reference-validated/,
+        /Converted export: EPSG:32636 → EPSG:4326 • parameters crs-params-v2 • reference-validated/,
       ),
     ).toBeTruthy();
   });

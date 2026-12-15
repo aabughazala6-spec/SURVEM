@@ -127,6 +127,8 @@ test("Leveling panel works end to end in the browser (compute → save → apply
 
   // Evaluate the link run: +8 mm misclosure, within tolerance,
   // result context (CRS, dataset version, distribution, kind).
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Compute" }).click();
   await expect(
     page.getByRole("heading", { name: "Leveling", exact: true }),
   ).toBeVisible();
@@ -191,6 +193,8 @@ test("Leveling panel works end to end in the browser (compute → save → apply
   await expect(
     page.getByText(/Not applied \(no existing point\): A1/),
   ).toBeVisible();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Overview" }).click();
   await expect(
     page.getByRole("cell", { name: "TP1-ADJ", exact: true }),
   ).toBeVisible();
@@ -204,6 +208,8 @@ test("Leveling panel works end to end in the browser (compute → save → apply
   await expect(
     page.getByRole("cell", { name: "A2-ADJ", exact: true }),
   ).toBeVisible();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Compute" }).click();
   await expect(
     page.getByText(/LV-01 — leveling \(link\) • applied/),
   ).toBeVisible();

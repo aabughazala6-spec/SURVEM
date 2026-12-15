@@ -374,7 +374,11 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
     });
   }
   if (
-    ((format === "dxf" || format === "kml") &&
+    ((format === "dxf" ||
+      format === "kml" ||
+      format === "landxml" ||
+      format === "geojson" ||
+      format === "xlsx") &&
       kind !== "points" &&
       kind !== "surface-contours" &&
       kind !== "cloud-xyz" &&
@@ -405,7 +409,7 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
     if (!isCrsId(parameters.targetCrs)) {
       problems.push({
         code: "invalid-export-parameter",
-        message: `unknown target CRS "${String(parameters.targetCrs)}" — the catalog is EPSG:4326, EPSG:32636, EPSG:22992`,
+        message: `unknown target CRS "${String(parameters.targetCrs)}" — the catalog is EPSG:4326, EPSG:32635, EPSG:32636, EPSG:22992`,
       });
     }
     if (kind !== "points") {
@@ -419,6 +423,25 @@ export function parameterProblems(parameters: ExportParameters): ExportProblem[]
         code: "invalid-export-combination",
         message:
           "DXF export stays in the dataset CRS; choose KML or tabular (CSV/TXT/XYZ) for a converted export",
+      });
+    }
+    // Batch5: LandXML likewise carries the dataset CRS as-is
+    // (identity only, declared); GeoJSON coordinates are
+    // longitude/latitude by definition (RFC 7946), so its only
+    // converted target is EPSG:4326 — projected coordinates are
+    // never written into a GeoJSON file under a lon/lat claim.
+    if (format === "landxml") {
+      problems.push({
+        code: "invalid-export-combination",
+        message:
+          "LandXML export stays in the dataset CRS; choose GeoJSON, KML or tabular (CSV/TXT/XYZ) for a converted export",
+      });
+    }
+    if (format === "geojson" && parameters.targetCrs !== "EPSG:4326") {
+      problems.push({
+        code: "invalid-export-combination",
+        message:
+          "GeoJSON coordinates are longitude/latitude (EPSG:4326); choose target CRS EPSG:4326 for a converted export",
       });
     }
   }

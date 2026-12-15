@@ -14,7 +14,7 @@ body {
     "Helvetica Neue", Arial, sans-serif;
   /* Subtle depth on the ink canvas; print overrides to white. */
   background-image:
-    radial-gradient(60rem 30rem at 50% -10rem, rgb(3 105 161 / 0.14), transparent 70%);
+    radial-gradient(60rem 30rem at 50% -10rem, rgb(var(--c-sky-700) / 0.14), transparent 70%);
   background-repeat: no-repeat;
   line-height: 1.55;
 }
@@ -26,24 +26,50 @@ body {
  * left/right properties anywhere below.
  */
 @layer base {
+  /*
+   * Theme tokens (batch6): every Tailwind colour utility reads
+   * these variables (tailwind.config.ts), so data-theme="light"
+   * on <html> re-skins the whole app — panels, tables, forms,
+   * alerts — with no markup churn. Dark values are exactly the
+   * pre-batch6 palette; light values invert the neutral scale
+   * (950 = page, 900 = panel, 50..300 = text) and darken the
+   * semantic text shades / lighten their backgrounds so field
+   * sunlight keeps AA contrast. Set pre-paint by
+   * THEME_INIT_SCRIPT (lib/theme.ts); dark is the default.
+   */
   :root {
     color-scheme: dark;
+    --c-shadow: 0 0 0;
+    --shadow-alpha: 0.35;
+    --shadow-alpha-card: 0.5;
+    --c-neutral-50: 246 248 250; --c-neutral-100: 238 242 246; --c-neutral-200: 219 227 236; --c-neutral-300: 195 206 219; --c-neutral-400: 163 176 194; --c-neutral-500: 139 152 169; --c-neutral-600: 91 106 125; --c-neutral-700: 61 74 92; --c-neutral-800: 38 49 63; --c-neutral-900: 20 29 41; --c-neutral-950: 10 15 22;
+    --c-sky-50: 240 249 255; --c-sky-100: 224 242 254; --c-sky-200: 186 230 253; --c-sky-300: 125 211 252; --c-sky-400: 56 189 248; --c-sky-500: 14 165 233; --c-sky-600: 2 132 199; --c-sky-700: 3 105 161; --c-sky-800: 7 89 133; --c-sky-900: 12 74 110; --c-sky-950: 8 47 73;
+    --c-amber-50: 255 251 235; --c-amber-100: 254 243 199; --c-amber-200: 253 230 138; --c-amber-300: 252 211 77; --c-amber-400: 251 191 36; --c-amber-500: 245 158 11; --c-amber-600: 217 119 6; --c-amber-700: 180 83 9; --c-amber-800: 146 64 14; --c-amber-900: 120 53 15; --c-amber-950: 69 26 3;
+    --c-red-50: 254 242 242; --c-red-100: 254 226 226; --c-red-200: 254 202 202; --c-red-300: 252 165 165; --c-red-400: 248 113 113; --c-red-500: 239 68 68; --c-red-600: 220 38 38; --c-red-700: 185 28 28; --c-red-800: 153 27 27; --c-red-900: 127 29 29; --c-red-950: 69 10 10;
+    --c-emerald-50: 236 253 245; --c-emerald-100: 209 250 229; --c-emerald-200: 167 243 208; --c-emerald-300: 110 231 183; --c-emerald-400: 52 211 153; --c-emerald-500: 16 185 129; --c-emerald-600: 5 150 105; --c-emerald-700: 4 120 87; --c-emerald-800: 6 95 70; --c-emerald-900: 6 78 59; --c-emerald-950: 2 44 34;
+    --c-green-50: 240 253 244; --c-green-100: 220 252 231; --c-green-200: 187 247 208; --c-green-300: 134 239 172; --c-green-400: 74 222 128; --c-green-500: 34 197 94; --c-green-600: 22 163 74; --c-green-700: 21 128 61; --c-green-800: 22 101 52; --c-green-900: 20 83 45; --c-green-950: 5 46 22;
+  }
+  :root[data-theme="light"] {
+    color-scheme: light;
+    --shadow-alpha: 0.12;
+    --shadow-alpha-card: 0.18;
+    --c-neutral-50: 10 18 32; --c-neutral-100: 19 30 44; --c-neutral-200: 29 41 57; --c-neutral-300: 44 58 77; --c-neutral-400: 63 80 105; --c-neutral-500: 82 98 118; --c-neutral-600: 91 106 125; --c-neutral-700: 100 118 140; --c-neutral-800: 201 212 226; --c-neutral-900: 255 255 255; --c-neutral-950: 244 246 249;
+    --c-sky-50: 240 249 255; --c-sky-100: 224 242 254; --c-sky-200: 7 89 133; --c-sky-300: 3 105 161; --c-sky-400: 3 105 161; --c-sky-500: 2 132 199; --c-sky-600: 7 89 133; --c-sky-700: 3 105 161; --c-sky-800: 12 74 110; --c-sky-900: 12 74 110; --c-sky-950: 224 242 254;
+    --c-amber-50: 255 251 235; --c-amber-100: 146 64 14; --c-amber-200: 146 64 14; --c-amber-300: 180 83 9; --c-amber-400: 217 119 6; --c-amber-500: 217 119 6; --c-amber-600: 180 83 9; --c-amber-700: 146 64 14; --c-amber-800: 180 83 9; --c-amber-900: 253 230 138; --c-amber-950: 254 243 199;
+    --c-red-50: 254 242 242; --c-red-100: 153 27 27; --c-red-200: 153 27 27; --c-red-300: 185 28 28; --c-red-400: 185 28 28; --c-red-500: 220 38 38; --c-red-600: 220 38 38; --c-red-700: 185 28 28; --c-red-800: 220 38 38; --c-red-900: 254 202 202; --c-red-950: 254 226 226;
+    --c-emerald-50: 236 253 245; --c-emerald-100: 6 95 70; --c-emerald-200: 6 95 70; --c-emerald-300: 6 95 70; --c-emerald-400: 4 120 87; --c-emerald-500: 5 150 105; --c-emerald-600: 5 150 105; --c-emerald-700: 4 120 87; --c-emerald-800: 5 150 105; --c-emerald-900: 167 243 208; --c-emerald-950: 209 250 229;
+    --c-green-50: 240 253 244; --c-green-100: 22 101 52; --c-green-200: 22 101 52; --c-green-300: 22 101 52; --c-green-400: 21 128 61; --c-green-500: 22 163 74; --c-green-600: 21 128 61; --c-green-700: 22 101 52; --c-green-800: 22 163 74; --c-green-900: 187 247 208; --c-green-950: 220 252 231;
   }
   ::selection {
-    background: rgb(14 165 233 / 0.35);
+    background: rgb(var(--c-sky-500) / 0.35);
   }
   :focus-visible {
-    outline: 2px solid #38bdf8;
+    outline: 2px solid rgb(var(--c-sky-400));
     outline-offset: 2px;
-  }
-  input,
-  select,
-  textarea {
-    color-scheme: dark;
   }
   input::placeholder,
   textarea::placeholder {
-    color: #8b98a9;
+    color: rgb(var(--c-neutral-500));
   }
   button {
     transition:
@@ -62,12 +88,12 @@ body {
   }
   thead th {
     font-weight: 600;
-    color: #c3cedb;
-    border-bottom: 1px solid #26313f;
+    color: rgb(var(--c-neutral-300));
+    border-bottom: 1px solid rgb(var(--c-neutral-800));
     padding-block: 0.45rem;
   }
   tbody td {
-    border-bottom: 1px solid rgb(38 49 63 / 0.55);
+    border-bottom: 1px solid rgb(var(--c-neutral-800) / 0.55);
     padding-block: 0.4rem;
     vertical-align: top;
   }
@@ -76,7 +102,10 @@ body {
   }
   @media (hover: hover) {
     tbody tr:hover {
-      background-color: rgb(20 29 41 / 0.7);
+      background-color: rgb(var(--c-neutral-900) / 0.7);
+    }
+    :root[data-theme="light"] tbody tr:hover {
+      background-color: rgb(var(--c-neutral-800) / 0.45);
     }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -122,6 +151,22 @@ body {
   .empty-state {
     @apply rounded-xl border border-dashed border-neutral-700 p-6 text-center text-sm text-neutral-400;
   }
+}
+
+/*
+ * The report print view is paper in both themes (batch6): its
+ * bg-white surface keeps dark ink even when the app is light
+ * (neutral-900 would otherwise flip to white-on-white).
+ */
+.report-print {
+  color: #141d29;
+}
+.report-print thead th {
+  color: inherit;
+  border-bottom-color: #c3cedb;
+}
+.report-print tbody td {
+  border-bottom-color: rgb(38 49 63 / 0.35);
 }
 
 /*
@@ -174,6 +219,14 @@ body {
     padding: 0 !important;
   }
   .report-panel-wrap {
+    /* The review/reports tabpanel: print it even when another tab
+       is active on screen (the [hidden] attribute would otherwise
+       suppress it), provided the tab was visited so the panel is
+       mounted. */
+    display: block !important;
+    margin: 0 !important;
+  }
+  .report-panel-wrap > div {
     margin: 0 !important;
   }
   .report-print {

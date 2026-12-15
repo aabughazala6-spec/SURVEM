@@ -117,7 +117,8 @@ export function effectiveExportUnits(
   snapshot: ExportSnapshot,
   parameters: ExportParameters,
 ): "metres" | "degrees" {
-  if (parameters.format === "kml") return "degrees";
+  if (parameters.format === "kml" || parameters.format === "geojson")
+    return "degrees";
   const target = parameters.targetCrs;
   if (target !== undefined && isCrsId(target) && snapshot.crs !== null) {
     return CRS_DEFINITIONS[target].units;

@@ -18,6 +18,9 @@ import {
 import { serializeTabularExport } from "./export-tabular";
 import { serializeDxfExport } from "./export-dxf";
 import { serializeKmlExport } from "./export-kml";
+import { serializeLandXmlExport } from "./export-landxml";
+import { serializeGeoJsonExport } from "./export-geojson";
+import { serializeXlsxExport } from "./export-xlsx";
 
 export { assessExport } from "./export-assess";
 export { validateExportParameters } from "./export-shared";
@@ -36,6 +39,12 @@ export function serializeExport(
       return serializeDxfExport(snapshot, parameters);
     case "kml":
       return serializeKmlExport(snapshot, parameters);
+    case "landxml":
+      return serializeLandXmlExport(snapshot, parameters);
+    case "geojson":
+      return serializeGeoJsonExport(snapshot, parameters);
+    case "xlsx":
+      return serializeXlsxExport(snapshot, parameters);
     default:
       throw new ExportError(
         "invalid-export-parameter",

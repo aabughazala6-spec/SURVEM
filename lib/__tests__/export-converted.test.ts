@@ -74,7 +74,7 @@ describe("converted export (PS-09 P-04)", () => {
     expect(preview.value.conversion).toEqual({
       sourceCrs: "EPSG:32636",
       targetCrs: "EPSG:4326",
-      parameterSetVersion: "crs-params-v1",
+      parameterSetVersion: "crs-params-v2",
       validationStatus: "reference-validated",
       failedCount: 0,
     });
@@ -94,7 +94,7 @@ describe("converted export (PS-09 P-04)", () => {
     // Longitude,latitude order at declared 8-decimal precision.
     expect(text).toContain("<coordinates>31.23570000,30.04440000,25</coordinates>");
     expect(text).toContain("converted export: sourceCrs=EPSG:32636");
-    expect(text).toContain("parameterSetVersion=crs-params-v1");
+    expect(text).toContain("parameterSetVersion=crs-params-v2");
     expect(text).toContain('<Data name="sourceCrs"><value>EPSG:32636</value></Data>');
     expect(generated.value.record.parameters.conversion).toEqual(
       preview.value.conversion,

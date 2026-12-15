@@ -70,7 +70,7 @@ function provenanceLines(
   const d = cloud.decimation;
   const datasetVersion = context.datasetVersion ?? cloud.datasetVersion;
   return [
-    "# SURVEM point-cloud export (PS-20, D-287)",
+    "# SURVEM point-cloud export",
     `# dataset-id: ${headerText(cloud.datasetId)}`,
     `# dataset-version: ${String(datasetVersion)}`,
     `# cloud-dataset-version: ${String(cloud.datasetVersion)}`,
@@ -81,7 +81,7 @@ function provenanceLines(
     `# source: ${cloud.source}`,
     `# crs: ${headerText(cloud.crs)}`,
     `# height-kind: ${cloud.heightKind}` +
-      (cloud.heightBasisUncertain ? " (basis uncertain, D-281)" : ""),
+      (cloud.heightBasisUncertain ? " (basis uncertain)" : ""),
     `# decimation: ${d.method}` +
       (d.cellSizeM === null ? "" : ` cell=${String(d.cellSizeM)}`) +
       (d.seed === null ? "" : ` seed=${String(d.seed)}`) +
@@ -91,8 +91,7 @@ function provenanceLines(
     ...(context.approval === undefined
       ? []
       : [`# SURVEM ${approvalHeaderLine(context.approval, datasetVersion)}`]),
-    "# original file and points are local to the importing" +
-      " device (D-273a/D-279)",
+    "# original file and points are local to the importing device",
   ];
 }
 
@@ -169,10 +168,10 @@ export function generateCloudSectionExport(
         ]),
     `# ground-selection: ${ground}` +
       (ground === "lowest-in-cell"
-        ? " (simple filter, declared limits D-278)"
+        ? " (simple filter, declared limits)"
         : ""),
     ...(product.unclassifiedWarning
-      ? ["# unclassified/all-points warning (D-277)"]
+      ? ["# unclassified/all-points warning"]
       : []),
   ];
   return {

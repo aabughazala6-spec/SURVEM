@@ -55,6 +55,10 @@ import {
   type ImportFileInput,
 } from "./import-parse";
 import {
+  isStructuredImportFormat,
+  parseStructuredImportFile,
+} from "./import-structured";
+import {
   MAX_STORED_ROW_ERRORS,
   type ImportFormat,
   type ImportMapping,
@@ -144,7 +148,40 @@ async function previewImportImpl(
       ],
     };
   }
-  if (dataset.crs.id !== input.fileCrs) {
+  // Batch5 CRS rules: identity (D-18) for tabular/LandXML/DXF;
+  // GeoJSON longitude/latitude (EPSG:4326) may convert into a
+  // UTM dataset (declared, reference-validated, warned in the
+  // preview) but never into Egypt 1907 (D-99 — unvalidated
+  // parameters write no engineering coordinates). LandXML/DXF
+  // are projected-metres formats: a geographic dataset refuses.
+  const geoJsonConversion =
+    input.format === "geojson" &&
+    input.fileCrs === "EPSG:4326" &&
+    (dataset.crs.id === "EPSG:32635" || dataset.crs.id === "EPSG:32636");
+  if (
+    (input.format === "landxml" || input.format === "dxf") &&
+    dataset.crs.family === "wgs84-geographic"
+  ) {
+    return {
+      ok: false,
+      errors: [
+        `${input.format === "landxml" ? "LandXML" : "DXF"} import requires a projected CRS in metres; this dataset is geographic (${dataset.crs.id})`,
+      ],
+    };
+  }
+  if (dataset.crs.id !== input.fileCrs && !geoJsonConversion) {
+    if (
+      input.format === "geojson" &&
+      input.fileCrs === "EPSG:4326" &&
+      dataset.crs.id === "EPSG:22992"
+    ) {
+      return {
+        ok: false,
+        errors: [
+          "GeoJSON longitude/latitude cannot be converted into an Egypt 1907 dataset — Egypt 1907 parameters are not ground-truth validated (D-99); import into a WGS84 or UTM dataset instead",
+        ],
+      };
+    }
     return {
       ok: false,
       errors: [
@@ -154,15 +191,29 @@ async function previewImportImpl(
   }
 
   const fileHash = await sha256Hex(input.bytes);
-  const parsed = parseImportFile(
-    {
-      fileName: input.fileName,
-      fileSizeBytes: input.fileSizeBytes,
-      bytes: input.bytes,
-    },
-    input.format,
-    input.delimiter,
-  );
+  const fileInput = {
+    fileName: input.fileName,
+    fileSizeBytes: input.fileSizeBytes,
+    bytes: input.bytes,
+  };
+  const structured = isStructuredImportFormat(input.format)
+    ? parseStructuredImportFile(fileInput, input.format, {
+        datasetCrsId: dataset.crs.id,
+        fileCrs: input.fileCrs,
+      })
+    : null;
+  const parsed =
+    structured !== null
+      ? structured.ok
+        ? {
+            ok: true as const,
+            value: {
+              headers: structured.value.headers,
+              rows: structured.value.rows,
+            },
+          }
+        : structured
+      : parseImportFile(fileInput, input.format, input.delimiter);
   if (!parsed.ok) {
     // File-level failure (§4.5): the session is recorded `failed`
     // — the proof record exists even though there is no preview.
@@ -224,6 +275,9 @@ async function previewImportImpl(
     existingCodes,
     sessionId,
     actor,
+    ...(structured !== null && structured.ok
+      ? { preRejected: structured.value.preRejected }
+      : {}),
   });
   const session = newSession(
     {
@@ -250,6 +304,9 @@ async function previewImportImpl(
       ? [
           `file "${input.fileName}" was already imported in session ${prior.id} — re-importing warns but does not block (D-22)`,
         ]
+      : []),
+    ...(structured !== null && structured.ok
+      ? structured.value.warnings
       : []),
     ...mapped.warnings,
   ];

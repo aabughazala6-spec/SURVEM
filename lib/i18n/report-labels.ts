@@ -40,7 +40,12 @@ import {
   CLOUD_PRODUCT_KEYS,
   CLOUD_DECIMATION_KEYS,
 } from "./enum-keys";
-import { translatorFor, type Locale, type TranslateFn } from "./index";
+import {
+  stripDecisionCodes,
+  translatorFor,
+  type Locale,
+  type TranslateFn,
+} from "./index";
 
 const ENUM_GROUPS: Record<string, Record<string, MessageKey>> = {
   heightKind: HEIGHT_KIND_KEYS,
@@ -111,7 +116,10 @@ export function reportColumnLabel(t: TranslateFn, column: string): string {
 /** Warning code -> localized text; `stored:` warnings are the
  * stored run's own declared text, shown verbatim (D-153). */
 export function reportWarningText(t: TranslateFn, warning: string): string {
-  if (warning.startsWith("stored:")) return warning.slice("stored:".length);
+  if (warning.startsWith("stored:")) {
+    // Stored text renders as stored, minus decision codes.
+    return stripDecisionCodes(warning.slice("stored:".length));
+  }
   return t(`report.warning.${warning}` as MessageKey);
 }
 

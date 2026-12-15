@@ -92,6 +92,14 @@ export interface CloudProjectSnapshot {
    *  read as absent-by-migration and their intents (plus
    *  field-origin points and dependents) hold by name. */
   tasksTableMissing?: boolean;
+  /** True when migration 0015 (batch5 interchange format
+   *  CHECKs + schema_markers row) is not applied yet:
+   *  new-format import/export records hold by name. */
+  interchangeFormatsMissing?: boolean;
+  /** True when migration 0016 (batch7 least-squares traverse
+   *  CHECK widening + lsq_stats column + schema_markers row) is
+   *  not applied yet: least-squares traverse runs hold by name. */
+  traverseLsqMissing?: boolean;
 }
 
 /** PostgREST/Postgres "table does not exist" (0006 pending). */
@@ -288,6 +296,30 @@ export async function fetchCloudProject(
     }
   }
 
+  // Batch5: probe the 0015 marker. A missing table/row (or
+  // any probe failure) holds only new-format records by name
+  // — never the whole run, and never a CHECK batch failure.
+  let interchangeFormatsMissing = false;
+  const marker = await client.selectRows(
+    "schema_markers",
+    [{ column: "marker", value: "0015_interchange_formats" }],
+    { from: 0, to: 0 },
+  );
+  if (!marker.ok || marker.value.length === 0) {
+    interchangeFormatsMissing = true;
+  }
+
+  // Batch7: same probe for the 0016 marker.
+  let traverseLsqMissing = false;
+  const lsqMarker = await client.selectRows(
+    "schema_markers",
+    [{ column: "marker", value: "0016_traverse_lsq" }],
+    { from: 0, to: 0 },
+  );
+  if (!lsqMarker.ok || lsqMarker.value.length === 0) {
+    traverseLsqMissing = true;
+  }
+
   let audit: CloudRow[] = [];
   let auditError: string | undefined;
   if (includeAudit && project !== null) {
@@ -331,6 +363,10 @@ export async function fetchCloudProject(
         ? { pointCloudsTableMissing: true }
         : {}),
       ...(tasksTableMissing ? { tasksTableMissing: true } : {}),
+      ...(interchangeFormatsMissing
+        ? { interchangeFormatsMissing: true }
+        : {}),
+      ...(traverseLsqMissing ? { traverseLsqMissing: true } : {}),
     },
   };
 }

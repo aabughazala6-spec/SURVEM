@@ -35,11 +35,17 @@ export interface ExportPreviewBinding {
 export const EXPORT_PREVIEW_STALE_MESSAGE =
   "the data changed since the preview — preview again before generating";
 
-/** Encode + SHA-256 the serialized content (the recorded hash). */
+/**
+ * Encode + SHA-256 the serialized content (the recorded hash).
+ * Binary writers (XLSX, batch5) pass their exact bytes: hashing
+ * a UTF-8 re-encode would record a hash of a file that never
+ * existed.
+ */
 export async function encodeAndHash(
   content: string,
+  binaryBytes?: Uint8Array,
 ): Promise<{ bytes: Uint8Array; fileHash: string }> {
-  const bytes = new TextEncoder().encode(content);
+  const bytes = binaryBytes ?? new TextEncoder().encode(content);
   const fileHash = await sha256Hex(
     bytes.buffer.slice(
       bytes.byteOffset,

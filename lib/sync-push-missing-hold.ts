@@ -28,6 +28,14 @@ import {
   taskDependentLabel,
   taskHoldReason,
 } from "./sync-push-task-hold";
+import {
+  interchangeDependentLabel,
+  interchangeHoldReason,
+} from "./sync-push-interchange-hold";
+import {
+  traverseLsqDependentLabel,
+  traverseLsqHoldReason,
+} from "./sync-push-lsq-hold";
 import type { LocalSyncRecord, SyncEntity } from "./sync-types";
 
 type Hold = (
@@ -178,11 +186,23 @@ export function applyMissingTableHolds(
       label: stakeoutDependentLabel,
       reason: stakeoutHoldReason,
     },
+    {
+      missing: cloud.interchangeFormatsMissing === true,
+      label: interchangeDependentLabel,
+      reason: interchangeHoldReason,
+    },
+    {
+      missing: cloud.traverseLsqMissing === true,
+      label: traverseLsqDependentLabel,
+      reason: traverseLsqHoldReason,
+    },
   ];
   for (const dependent of dependentHolds) {
     if (
       !dependent.missing ||
-      ![ "qaIssues", "exports", "reports", "points"].includes(current.entity)
+      !["qaIssues", "exports", "reports", "points", "imports", "traverses"].includes(
+        current.entity,
+      )
     ) {
       continue;
     }

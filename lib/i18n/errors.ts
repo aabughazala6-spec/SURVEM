@@ -23,7 +23,11 @@
 import type { MessageKey } from "./en";
 import { MORE_PATTERNS, type Pattern } from "./error-patterns";
 import { EXACT_MESSAGES as EXACT } from "./error-exact";
-import type { TranslateFn, TranslateParams } from "./index";
+import {
+  stripDecisionCodes,
+  type TranslateFn,
+  type TranslateParams,
+} from "./index";
 
 import {
   AUTH_DETAIL_KEYS,
@@ -69,22 +73,22 @@ const PATTERNS: Pattern[] = [
     params: (t, m) => ({ detail: localizeMessage(t, m[1]) }),
   },
   {
-    re: /^(sign-in|sign-up|sign-out) failed — unknown Auth error$/,
+    re: /^(sign-in|sign-up|sign-out|password-reset|password-update) failed — unknown Auth error$/,
     key: "error.authFailedUnknown",
     params: (_t, m) => ({ operation: m[1] }),
   },
   {
-    re: /^(sign-in|sign-up|sign-out) failed: enter a valid email address$/,
+    re: /^(sign-in|sign-up|sign-out|password-reset|password-update) failed: enter a valid email address$/,
     key: "error.authValidEmail",
     params: (_t, m) => ({ operation: m[1] }),
   },
   {
-    re: /^(sign-in|sign-up|sign-out) failed: password must be at least 6 characters$/,
+    re: /^(sign-in|sign-up|sign-out|password-reset|password-update) failed: password must be at least 6 characters$/,
     key: "error.authPasswordLength",
     params: (_t, m) => ({ operation: m[1] }),
   },
   {
-    re: /^(sign-in|sign-up|sign-out) failed — Auth request failed \((.*)\)$/,
+    re: /^(sign-in|sign-up|sign-out|password-reset|password-update) failed — Auth request failed \((.*)\)$/,
     key: "error.authRequestFailed",
     params: (t, m) => ({
       operation: m[1],
@@ -92,7 +96,7 @@ const PATTERNS: Pattern[] = [
     }),
   },
   {
-    re: /^(sign-in|sign-up|sign-out) failed: (.+)$/,
+    re: /^(sign-in|sign-up|sign-out|password-reset|password-update) failed: (.+)$/,
     key: "error.authFailedDetail",
     params: (t, m) => ({
       operation: m[1],
@@ -333,12 +337,16 @@ function translateParams(
 function localizeOne(t: TranslateFn, message: string): string | null {
   const exact = EXACT[message];
   if (exact !== undefined) {
-    return t(exact);
+    return stripDecisionCodes(t(exact));
   }
   for (const pattern of [...PATTERNS, ...MORE_PATTERNS]) {
     const match = message.match(pattern.re);
     if (match !== null) {
-      return t(pattern.key, translateParams(t, pattern.params(t, match)));
+      // Wrapper patterns embed the raw message as a param, so
+      // strip decision codes from the rendered result too.
+      return stripDecisionCodes(
+        t(pattern.key, translateParams(t, pattern.params(t, match))),
+      );
     }
   }
   return null;
@@ -391,7 +399,7 @@ function segmentJoined(t: TranslateFn, message: string): string | null {
 export function localizeMessage(t: TranslateFn, message: string): string {
   const exact = EXACT[message];
   if (exact !== undefined) {
-    return t(exact);
+    return stripDecisionCodes(t(exact));
   }
   if (message.includes("; ")) {
     const segmented = segmentJoined(t, message);
@@ -404,11 +412,12 @@ export function localizeMessage(t: TranslateFn, message: string): string {
     return whole;
   }
   if (!message.includes("; ")) {
-    return message;
+    // Unmatched: shown verbatim, minus internal decision codes.
+    return stripDecisionCodes(message);
   }
   return message
     .split("; ")
-    .map((part) => localizeOne(t, part) ?? part)
+    .map((part) => localizeOne(t, part) ?? stripDecisionCodes(part))
     .join("; ");
 }
 

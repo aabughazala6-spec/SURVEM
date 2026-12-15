@@ -16,12 +16,15 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import AdoptionPanel from "../../components/AdoptionPanel";
+import BackupPanel from "../../components/BackupPanel";
+import DemoProjectPanel from "../../components/DemoProjectPanel";
 import CreateProjectForm from "../../components/CreateProjectForm";
 import { Bidi } from "../../components/Iso";
 import { formatDate } from "../../lib/i18n";
 import { localizeMessage } from "../../lib/i18n/errors";
 import { PROJECT_STATUS_KEYS } from "../../lib/i18n/enum-keys";
 import { useT } from "../../lib/i18n/provider";
+import { isDemoProject } from "../../lib/demo-project";
 import { useSurvemStore } from "../../lib/store";
 
 export default function ProjectsPage() {
@@ -36,6 +39,22 @@ export default function ProjectsPage() {
     void loadProjects();
   }, [loadProjects]);
 
+  // /projects#new (dashboard "New project"): bring the create
+  // form into view and focus its first field, on arrival and
+  // on a later hash change to #new.
+  useEffect(() => {
+    const openNew = () => {
+      if (window.location.hash !== "#new") return;
+      document
+        .getElementById("new")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+      document.getElementById("create-project-name")?.focus();
+    };
+    openNew();
+    window.addEventListener("hashchange", openNew);
+    return () => window.removeEventListener("hashchange", openNew);
+  }, []);
+
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
       <h1 className="text-2xl font-bold tracking-tight text-neutral-50">{t("projects.title")}</h1>
@@ -47,6 +66,10 @@ export default function ProjectsPage() {
           onCreated={(projectId) => router.push(`/projects/${projectId}`)}
         />
       </div>
+
+      {!loading && projects.length === 0 && <DemoProjectPanel />}
+
+      <BackupPanel />
 
       {error !== null && (
         <p role="alert" className="mt-6 text-sm text-red-400">

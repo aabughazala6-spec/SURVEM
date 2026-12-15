@@ -23,6 +23,9 @@
 
 "use client";
 
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { PointSortKey } from "../lib/points-query";
+
 import {
   HEIGHT_KIND_RAW_KEYS,
   POINT_ORIGIN_KEYS,
@@ -82,6 +85,64 @@ export default function PointsTable({
   const { t } = useT();
   const archivePoint = useSurvemStore((s) => s.archivePoint);
   const unarchivePoint = useSurvemStore((s) => s.unarchivePoint);
+  // Batch6 search/sort: local input state, debounced into the
+  // store query so typing never scans per keystroke; the store
+  // reloads page 0 of the filtered order (capped page render).
+  const pointsQuery = useSurvemStore((s) => s.pointsQuery);
+  const pointsTotal = useSurvemStore((s) => s.pointsTotal);
+  const setPointsQuery = useSurvemStore((s) => s.setPointsQuery);
+  const [searchInput, setSearchInput] = useState(pointsQuery.search);
+  const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    setSearchInput(pointsQuery.search);
+  }, [pointsQuery.search]);
+  useEffect(
+    () => () => {
+      if (searchTimer.current !== null) clearTimeout(searchTimer.current);
+    },
+    [],
+  );
+  const sortIndicator = useMemo(
+    () => (key: PointSortKey) =>
+      pointsQuery.sortKey === key
+        ? pointsQuery.sortDir === "asc"
+          ? " ▲"
+          : " ▼"
+        : "",
+    [pointsQuery.sortKey, pointsQuery.sortDir],
+  );
+  function toggleSort(key: PointSortKey) {
+    const sortDir =
+      pointsQuery.sortKey === key && pointsQuery.sortDir === "asc"
+        ? "desc"
+        : "asc";
+    void setPointsQuery({ sortKey: key, sortDir });
+  }
+  function sortHeader(key: PointSortKey, label: string) {
+    const active = pointsQuery.sortKey === key;
+    return (
+      <th
+        className="px-2 py-1"
+        aria-sort={
+          active
+            ? pointsQuery.sortDir === "asc"
+              ? "ascending"
+              : "descending"
+            : undefined
+        }
+      >
+        <button
+          type="button"
+          aria-label={t("points.sortBy", { column: label })}
+          onClick={() => toggleSort(key)}
+          className="font-semibold hover:text-sky-300"
+        >
+          {label}
+          <span aria-hidden="true">{sortIndicator(key)}</span>
+        </button>
+      </th>
+    );
+  }
 
   return (
     <section
@@ -106,19 +167,49 @@ export default function PointsTable({
           {t("common.pointsFrozenNote")}
         </p>
       )}
+      <div className="mt-3 flex flex-wrap items-center gap-3">
+        <label className="flex items-center gap-2 text-sm text-neutral-300">
+          {t("points.search")}
+          <input
+            type="search"
+            value={searchInput}
+            placeholder={t("points.searchPlaceholder")}
+            onChange={(event) => {
+              const value = event.target.value;
+              setSearchInput(value);
+              if (searchTimer.current !== null) {
+                clearTimeout(searchTimer.current);
+              }
+              searchTimer.current = setTimeout(() => {
+                void setPointsQuery({ search: value });
+              }, 250);
+            }}
+            className="rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-1.5 text-sm text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
+          />
+        </label>
+        {pointsTotal !== null && (
+          <span className="text-sm text-neutral-400" role="status">
+            {t("points.matching", { count: pointsTotal })}
+          </span>
+        )}
+      </div>
       {points.length === 0 ? (
         <p className="mt-3 text-sm text-neutral-400">
-          {loading ? t("points.loading") : t("points.empty")}
+          {loading
+            ? t("points.loading")
+            : pointsQuery.search.trim().length > 0
+              ? t("points.noMatches")
+              : t("points.empty")}
         </p>
       ) : (
         <div className="mt-3 overflow-x-auto">
           <table className="w-full text-start text-sm">
             <thead>
               <tr className="text-neutral-400">
-                <th className="px-2 py-1">{t("common.code")}</th>
-                <th className="px-2 py-1">{t("common.easting")}</th>
-                <th className="px-2 py-1">{t("common.northing")}</th>
-                <th className="px-2 py-1">{t("common.elevationM")}</th>
+                {sortHeader("code", t("common.code"))}
+                {sortHeader("easting", t("common.easting"))}
+                {sortHeader("northing", t("common.northing"))}
+                {sortHeader("elevation", t("common.elevationM"))}
                 <th className="px-2 py-1">{t("common.heightKind")}</th>
                 <th className="px-2 py-1">{t("common.accuracy")}</th>
                 <th className="px-2 py-1">{t("common.origin")}</th>
@@ -235,7 +326,7 @@ export default function PointsTable({
           onClick={() => {
             void loadPoints(pointsPage - 1);
           }}
-          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 disabled:opacity-50"
+          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {t("points.previous")}
         </button>
@@ -251,7 +342,7 @@ export default function PointsTable({
           onClick={() => {
             void loadPoints(pointsPage + 1);
           }}
-          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 disabled:opacity-50"
+          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {t("points.next")}
         </button>

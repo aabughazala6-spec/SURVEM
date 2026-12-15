@@ -14,6 +14,7 @@ import { APP_VERSION } from "../lib/app-version";
 import { useT } from "../lib/i18n/provider";
 import AuthForm from "./AuthForm";
 import LocaleSwitcher from "./LocaleSwitcher";
+import ThemeToggle from "./ThemeToggle";
 
 export default function AppHeader() {
   const { t } = useT();
@@ -52,6 +53,7 @@ export default function AppHeader() {
           {APP_VERSION}
         </span>
         <span className="ms-auto flex flex-wrap items-center gap-4">
+          <ThemeToggle />
           <LocaleSwitcher />
           <AuthForm />
         </span>

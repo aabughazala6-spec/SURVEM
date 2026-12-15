@@ -129,7 +129,17 @@ async function commitImportImpl(
       point.datasetId !== datasetId ||
       point.sourceRecordId !== sessionId ||
       point.origin !== "imported" ||
-      point.crs !== session.fileCrs
+      // Batch5: converted GeoJSON points carry the DATASET
+      // CRS (their coordinates were converted at preview);
+      // every other format's points carry the file CRS,
+      // which equals the dataset CRS by D-18.
+      point.crs !==
+        (session.format === "geojson" &&
+        session.fileCrs === "EPSG:4326" &&
+        scope.value.crs !== undefined &&
+        scope.value.crs.id !== session.fileCrs
+          ? scope.value.crs.id
+          : session.fileCrs)
     ) {
       return {
         ok: false,
@@ -147,7 +157,17 @@ async function commitImportImpl(
       ],
     };
   }
-  if (scope.value.crs.id !== session.fileCrs) {
+  // Batch5: the one declared import conversion — GeoJSON
+  // longitude/latitude into UTM (never Egypt 1907, D-99) —
+  // re-checked here exactly as at preview, so a dataset CRS
+  // changed between preview and commit refuses.
+  const datasetCrsId = scope.value.crs.id;
+  const geoJsonConversion =
+    session.format === "geojson" &&
+    session.fileCrs === "EPSG:4326" &&
+    (scope.value.crs.id === "EPSG:32635" ||
+      scope.value.crs.id === "EPSG:32636");
+  if (scope.value.crs.id !== session.fileCrs && !geoJsonConversion) {
     return {
       ok: false,
       errors: [
@@ -188,7 +208,10 @@ async function commitImportImpl(
           dbInstance,
           projectId,
           datasetId,
-          session.fileCrs,
+          // Expected CRS inside the transaction is the
+          // dataset CRS the points carry (== file CRS except
+          // converted GeoJSON, batch5).
+          datasetCrsId,
           "points",
         );
         if (!dataset.ok) return dataset;

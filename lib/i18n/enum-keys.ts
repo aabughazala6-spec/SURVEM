@@ -51,6 +51,16 @@ export const DATASET_TYPE_SHORT_KEYS: Record<DatasetType, MessageKey> = {
   "point-cloud": "common.datasetTypeShort.point-cloud",
 };
 
+/** Dataset source kind: stored as a free string, so known
+ * kinds map to labels and unknown kinds fall back to raw. */
+export const SOURCE_KIND_KEYS: Record<string, MessageKey> = {
+  manual: "common.sourceKind.manual",
+  "csv-import": "common.sourceKind.csv-import",
+  "design-file": "common.sourceKind.design-file",
+  field: "common.sourceKind.field",
+  "total-station": "common.sourceKind.total-station",
+};
+
 export const HEIGHT_KIND_KEYS: Record<HeightKind, MessageKey> = {
   orthometric: "common.heightKindValue.orthometric",
   ellipsoidal: "common.heightKindValue.ellipsoidal",
@@ -206,6 +216,9 @@ export const EXPORT_FORMAT_KEYS: Record<ExportFormat, MessageKey> = {
   xyz: "export.format.xyz",
   dxf: "export.format.dxf",
   kml: "export.format.kml",
+  landxml: "export.format.landxml",
+  geojson: "export.format.geojson",
+  xlsx: "export.format.xlsx",
 };
 
 import type { ProjectRole } from "../types";

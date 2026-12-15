@@ -10,7 +10,11 @@ import { useCallback, useEffect, useState } from "react";
 import { db } from "../lib/db";
 import { listDatasets } from "../lib/datasets";
 import { localizeMessage } from "../lib/i18n/errors";
-import { TASK_STATUS_KEYS } from "../lib/i18n/enum-keys";
+import {
+  DATASET_TYPE_SHORT_KEYS,
+  ROLE_KEYS,
+  TASK_STATUS_KEYS,
+} from "../lib/i18n/enum-keys";
 import { useT } from "../lib/i18n/provider";
 import { useSurvemStore } from "../lib/store";
 import {
@@ -157,7 +161,7 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
             <option value="">{t("task.unassigned")}</option>
             {members.map((member) => (
               <option key={member.id} value={member.userId}>
-                {member.userId} ({member.role})
+                {member.userId} ({t(ROLE_KEYS[member.role])})
               </option>
             ))}
           </select>
@@ -170,7 +174,9 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
             <label key={dataset.id} className="flex items-center gap-3">
               <span className="min-w-40">
                 <Bidi>{dataset.name}</Bidi>{" "}
-                <Ltr className="text-neutral-500">{dataset.type}</Ltr>
+                <span className="text-neutral-500">
+                  {t(DATASET_TYPE_SHORT_KEYS[dataset.type])}
+                </span>
               </span>
               <select
                 className="min-h-11 rounded border border-neutral-700 bg-neutral-900 px-2"
@@ -302,7 +308,7 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
                 <option value="__unassign__">{t("task.unassign")}</option>
                 {members.map((member) => (
                   <option key={member.id} value={member.userId}>
-                    {member.userId} ({member.role})
+                    {member.userId} ({t(ROLE_KEYS[member.role])})
                   </option>
                 ))}
               </select>

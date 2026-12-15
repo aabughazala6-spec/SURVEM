@@ -92,7 +92,13 @@ async function waitForWorkspaceReady() {
   // The page effect re-selects the dataset on mount (async), and the
   // re-select clears transient COGO state — wait for the points
   // table to load before typing, so the load has settled.
+  // A remount reopens on the hash-persisted tab; start from the
+  // overview so the points-table wait below is meaningful.
+  fireEvent.click(await screen.findByRole("tab", { name: "Overview" }));
   await screen.findByText("P1");
+  // Panels live behind workspace tabs now; COGO is on Compute.
+  fireEvent.click(screen.getByRole("tab", { name: "Compute" }));
+  await screen.findByRole("button", { name: "Run COGO" });
 }
 
 function setField(label: string, value: string) {

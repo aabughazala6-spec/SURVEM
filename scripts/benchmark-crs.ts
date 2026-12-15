@@ -54,6 +54,11 @@ const BAR_MS = 2000;
 
 const CRS: Record<CrsId, CrsDescriptor> = {
   "EPSG:4326": { id: "EPSG:4326", name: "WGS84", family: "wgs84-geographic" },
+  "EPSG:32635": {
+    id: "EPSG:32635",
+    name: "WGS84 / UTM zone 35N",
+    family: "utm",
+  },
   "EPSG:32636": {
     id: "EPSG:32636",
     name: "WGS84 / UTM zone 36N",

@@ -154,7 +154,7 @@ async function previewExportImpl(
   let binding: ExportPreviewBinding | null = null;
   if (assessment.errors.length === 0) {
     const serialized = serializeExport(snapshot, parameters);
-    const { bytes, fileHash } = await encodeAndHash(serialized.content);
+    const { bytes, fileHash } = await encodeAndHash(serialized.content, serialized.bytes);
     binding = {
       parameters,
       datasetVersion: dataset.version,
@@ -227,7 +227,7 @@ async function generateExportImpl(
     }
     throw caught;
   }
-  const { bytes, fileHash } = await encodeAndHash(serialized.content);
+  const { bytes, fileHash } = await encodeAndHash(serialized.content, serialized.bytes);
   const fileName = exportFileName(dataset.name, parameters, dataset.version);
   // Preview binding (P-07 M1, D-77): when the caller holds a
   // preview, the file about to be recorded must BE the previewed

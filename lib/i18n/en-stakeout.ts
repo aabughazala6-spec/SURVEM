@@ -9,7 +9,7 @@ export const enStakeout = {
   "stakeout.loading": "Loading stakeout runs…",
   "stakeout.openPanel": "Open stakeout panel",
   "stakeout.closePanel": "Close stakeout panel",
-  "stakeout.fieldNote": "Field members can compute and read stakeout comparisons; saving a run is Admin/Engineer only (D-187).",
+  "stakeout.fieldNote": "Field members can compute and read stakeout comparisons; saving a run is Admin/Engineer only.",
   "stakeout.designDataset": "Design dataset",
   "stakeout.asBuiltDataset": "As-built dataset",
   "stakeout.selectDataset": "Select a dataset",
@@ -24,7 +24,7 @@ export const enStakeout = {
   "stakeout.summary": "{matched} matched • {within} within tolerance • {outside} outside • {unmatchedDesign} design unmatched • {unmatchedAsBuilt} as-built unmatched",
   "stakeout.archivedExcluded": "Archived points excluded from matching: {design} design, {asBuilt} as-built (declared).",
   "stakeout.designApproved": "Design approved on version {version}.",
-  "stakeout.designUnapproved": "Design NOT approved on its current version — the run proceeds and is marked unapproved (D-184).",
+  "stakeout.designUnapproved": "Design NOT approved on its current version — the run proceeds and is marked unapproved.",
   "stakeout.verdict.within": "Within tolerance",
   "stakeout.verdict.outside": "Outside tolerance",
   "stakeout.verdict.no-matches": "No matched points",
@@ -97,7 +97,7 @@ export const enStakeout = {
   "error.stakeoutCrsMismatch": "stakeout-crs-mismatch: design CRS {designCrs} differs from as-built CRS {asBuiltCrs} — comparison across CRSs is refused, no conversion is performed",
   "error.stakeoutToleranceInvalid": "stakeout-tolerance-invalid: tolerances must be finite, above 0 and at most {max} m (got horizontal {horizontal}, vertical {vertical})",
   "error.stakeoutDuplicateCode": "stakeout-duplicate-code: the {side} dataset carries two active points with normalized code \"{code}\" — matching by code would be ambiguous",
-  "error.stakeoutCapExceeded": "stakeout-cap-exceeded: more than {cap} matched points — a stored run carries at most {cap} results (D-194); split the datasets, nothing was truncated",
+  "error.stakeoutCapExceeded": "stakeout-cap-exceeded: more than {cap} matched points — a stored run carries at most {cap} results; split the datasets, nothing was truncated",
   "error.stakeoutInputInvalid": "stakeout-input-invalid: {detail}",
   "error.stakeoutUnmatchedCapExceeded": "stakeout-cap-exceeded: more than {cap} unmatched {side} points — a stored run carries at most {cap} unmatched codes per side; split the datasets, nothing was truncated",
   "error.stakeoutRunNotFound": "stakeout run {id} not found in dataset {dataset}",
@@ -107,9 +107,9 @@ export const enStakeout = {
   "qa.stakeoutSkipNoRun": "no stakeout run stored for this as-built dataset — deviation against design has not been judged",
   "qa.stakeoutNoteStale": "stakeout-run-stale: latest run is bound to as-built version {boundVersion}, current version is {currentVersion} — deviations judge the bound version",
   "qa.stakeoutNoteDesignStale": "stakeout-run-design-stale: latest run is bound to design version {boundVersion}, current design version is {currentVersion} — deviations judge the bound design version",
-  "qa.stakeoutNoteDesignUnapproved": "stakeout-design-unapproved: the design dataset was not approved on its bound version at run time (D-184)",
+  "qa.stakeoutNoteDesignUnapproved": "stakeout-design-unapproved: the design dataset was not approved on its bound version at run time",
   "qa.stakeoutNoteUnmatched": "stakeout-unmatched: {designCount} design and {asBuiltCount} as-built active points had no code match",
-  "qa.stakeoutNoteHorizontalOnly": "stakeout-horizontal-only: {count} matched points were judged horizontal-only (ΔH unavailable, D-182)",
+  "qa.stakeoutNoteHorizontalOnly": "stakeout-horizontal-only: {count} matched points were judged horizontal-only (ΔH unavailable)",
 } as const;
 
 export type EnStakeout = typeof enStakeout;

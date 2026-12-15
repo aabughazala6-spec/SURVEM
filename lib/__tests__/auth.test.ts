@@ -11,10 +11,12 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   getSessionUser,
+  requestPasswordReset,
   signInWithEmail,
   signOutUser,
   signUpWithEmail,
   subscribeToAuthChanges,
+  updatePassword,
 } from "../auth";
 import {
   getSupabaseClient,
@@ -35,6 +37,9 @@ interface MockOverrides {
   signUpUser?: MockUser | null;
   signUpError?: string | null;
   signOutError?: string | null;
+  resetError?: string | null;
+  updateUser?: MockUser | null;
+  updateError?: string | null;
 }
 
 /** A hand-built Supabase client whose auth calls are fully canned. */
@@ -94,6 +99,29 @@ function makeMockClient(overrides: MockOverrides = {}) {
         }
         return {
           data: { user: signUpUser, session: null },
+          error: null,
+        };
+      }),
+      resetPasswordForEmail: vi.fn(async () => {
+        if (overrides.resetError) {
+          return { data: {}, error: { message: overrides.resetError } };
+        }
+        return { data: {}, error: null };
+      }),
+      updateUser: vi.fn(async () => {
+        if (overrides.updateError) {
+          return {
+            data: { user: null },
+            error: { message: overrides.updateError },
+          };
+        }
+        return {
+          data: {
+            user:
+              overrides.updateUser === undefined
+                ? { id: "user-1", email: "a@example.com" }
+                : overrides.updateUser,
+          },
           error: null,
         };
       }),
@@ -257,6 +285,76 @@ describe("lib/auth (Auth wiring)", () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.errors[0]).toContain("session missing");
+    }
+  });
+
+  it("requestPasswordReset sends the reset email with the redirect", async () => {
+    const { client, calls } = makeMockClient();
+    const result = await requestPasswordReset(
+      "a@example.com",
+      "https://app.example/reset-password",
+      client,
+    );
+    expect(result).toEqual({ ok: true, value: null });
+    expect(calls.resetPasswordForEmail).toHaveBeenCalledWith(
+      "a@example.com",
+      { redirectTo: "https://app.example/reset-password" },
+    );
+  });
+
+  it("requestPasswordReset rejects a bad email without calling Supabase", async () => {
+    const { client, calls } = makeMockClient();
+    const result = await requestPasswordReset(
+      "not-an-email",
+      "https://app.example/reset-password",
+      client,
+    );
+    expect(result.ok).toBe(false);
+    expect(calls.resetPasswordForEmail).not.toHaveBeenCalled();
+  });
+
+  it("requestPasswordReset returns a Result error when Supabase refuses", async () => {
+    const { client } = makeMockClient({
+      resetError: "rate limit exceeded",
+    });
+    const result = await requestPasswordReset(
+      "a@example.com",
+      "https://app.example/reset-password",
+      client,
+    );
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors[0]).toContain("rate limit exceeded");
+    }
+  });
+
+  it("updatePassword sets the new password and returns the user", async () => {
+    const { client, calls } = makeMockClient();
+    const result = await updatePassword("new-password-1", client);
+    expect(result).toEqual({
+      ok: true,
+      value: { id: "user-1", email: "a@example.com" },
+    });
+    expect(calls.updateUser).toHaveBeenCalledWith({
+      password: "new-password-1",
+    });
+  });
+
+  it("updatePassword rejects a short password without calling Supabase", async () => {
+    const { client, calls } = makeMockClient();
+    const result = await updatePassword("short", client);
+    expect(result.ok).toBe(false);
+    expect(calls.updateUser).not.toHaveBeenCalled();
+  });
+
+  it("updatePassword returns a Result error without a session", async () => {
+    const { client } = makeMockClient({
+      updateError: "Auth session missing!",
+    });
+    const result = await updatePassword("new-password-1", client);
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.errors[0]).toContain("Auth session missing!");
     }
   });
 

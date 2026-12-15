@@ -52,6 +52,12 @@ export interface MapRowsInput {
   existingCodes: ReadonlySet<string>;
   sessionId: string;
   actor: string;
+  /**
+   * Per-row refusals known before mapping (batch5 structured
+   * parsers): rowNumber -> reason. The row rejects with
+   * exactly that reason; its code claims nothing.
+   */
+  preRejected?: ReadonlyMap<number, string>;
 }
 
 export interface MapRowsResult {
@@ -100,6 +106,11 @@ export async function mapRowsToPoints(
       const reject = (reason: string): void => {
         rowErrors.push({ rowNumber, reason });
       };
+      const preRejected = input.preRejected?.get(rowNumber);
+      if (preRejected !== undefined) {
+        reject(preRejected);
+        continue;
+      }
 
       // XYZ shape: the code source fixes the expected field count
       // (§4.5) — a row with the wrong count is rejected, not the file.

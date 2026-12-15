@@ -90,11 +90,16 @@ export default function TraverseResultView({
             })}
       </h3>
       <p className="mt-1 text-sm text-neutral-400">
-        {t("trav.resultMeta", {
-          crs: run.crs,
-          version: run.datasetVersion,
-          time: formatDateTime(locale, run.computedAt),
-        })}
+        {t(
+          run.adjustmentMethod === "least-squares"
+            ? "trav.resultMetaLsq"
+            : "trav.resultMeta",
+          {
+            crs: run.crs,
+            version: run.datasetVersion,
+            time: formatDateTime(locale, run.computedAt),
+          },
+        )}
       </p>
 
       <p className="mt-2 text-sm">
@@ -192,6 +197,97 @@ export default function TraverseResultView({
         </tbody>
         </table>
       </div>
+
+      {run.leastSquares !== undefined && (
+        <div className="mt-4">
+          <h4 className="text-sm font-semibold">{t("trav.lsqTitle")}</h4>
+          <p className="mt-1 text-sm">
+            {t("trav.lsqChiSquare", {
+              value: run.leastSquares.chiSquare.toFixed(3),
+              critical: run.leastSquares.chiSquareCritical95.toFixed(3),
+              dof: run.leastSquares.degreesOfFreedom,
+            })}
+          </p>
+          <p
+            className={
+              run.leastSquares.chiSquarePass
+                ? "mt-1 text-sm text-neutral-400"
+                : "mt-1 text-sm text-amber-300"
+            }
+          >
+            {t(run.leastSquares.chiSquarePass ? "trav.lsqPass" : "trav.lsqFail")}
+          </p>
+          <p className="mt-1 text-sm text-neutral-400">
+            {t("trav.lsqSigma0", {
+              value: run.leastSquares.sigma0Hat.toFixed(3),
+              p: run.leastSquares.pValue.toFixed(4),
+              observations: run.leastSquares.observationCount,
+              unknowns: run.leastSquares.unknownCount,
+            })}
+          </p>
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full text-start text-sm">
+              <caption className="mb-1 text-start text-sm font-medium text-neutral-300">
+                {t("trav.lsqResidualsCaption")}
+              </caption>
+              <thead>
+                <tr className="text-neutral-400">
+                  <th className="pe-2 font-medium">{t("trav.lsqObservation")}</th>
+                  <th className="pe-2 font-medium">{t("trav.lsqResidual")}</th>
+                  <th className="pe-2 font-medium">{t("trav.lsqSigma")}</th>
+                  <th className="font-medium">{t("trav.lsqStandardized")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {run.leastSquares.residuals.map((residual, i) => (
+                  <tr
+                    key={`${i}-${residual.kind}-${residual.stationCode}`}
+                    className="border-t border-neutral-800"
+                  >
+                    <td className="py-1 pe-2">
+                      {residual.kind === "angle"
+                        ? t("trav.lsqKind.angle", {
+                            station: residual.stationCode,
+                          })
+                        : t(
+                            residual.kind === "azimuth"
+                              ? "trav.lsqKind.azimuth"
+                              : "trav.lsqKind.distance",
+                            {
+                              station: residual.stationCode,
+                              to: residual.toCode ?? "",
+                            },
+                          )}
+                      {residual.outlier && (
+                        <span className="ms-2 text-amber-300">
+                          {t("trav.lsqOutlier")}
+                        </span>
+                      )}
+                    </td>
+                    <td className="py-1 pe-2">
+                      <Ltr>
+                        {residual.kind === "distance"
+                          ? `${displayNumber(residual.residual, fullPrecision, 3)} m`
+                          : `${residual.residual.toFixed(2)}″`}
+                      </Ltr>
+                    </td>
+                    <td className="py-1 pe-2">
+                      <Ltr>
+                        {residual.kind === "distance"
+                          ? `${displayNumber(residual.sigma, fullPrecision, 3)} m`
+                          : `${residual.sigma.toFixed(2)}″`}
+                      </Ltr>
+                    </td>
+                    <td className="py-1">
+                      <Ltr>{residual.standardizedResidual.toFixed(2)}</Ltr>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       {showSave && canSave && !saveFrozen && (
         <div className="mt-4">

@@ -11,11 +11,11 @@
  * status, and units never leaves the engine (invariant 4).
  */
 
-/** The three catalog CRS ids (D-106 — no catalog expansion). */
-export const CRS_IDS = ["EPSG:4326", "EPSG:32636", "EPSG:22992"] as const;
+/** Catalog CRS ids (batch5: UTM zone 35N added beside 36N). */
+export const CRS_IDS = ["EPSG:4326", "EPSG:32635", "EPSG:32636", "EPSG:22992"] as const;
 export type CrsId = (typeof CRS_IDS)[number];
 
-/** True when `value` is one of the three catalog CRS ids. */
+/** True when `value` is one of the catalog CRS ids. */
 export function isCrsId(value: string): value is CrsId {
   return (CRS_IDS as readonly string[]).includes(value);
 }

@@ -172,7 +172,7 @@ describe("generateExport (D-71/D-73/D-76/D-77)", () => {
         previousVersion: null,
       },
     });
-    expect(content).toContain("# SURVEM UNAPPROVED (PS-14 D-171)");
+    expect(content).toContain("# SURVEM UNAPPROVED");
     expect(record.datasetVersion).toBe(versionBefore);
     expect(record.crs).toBe("EPSG:22992");
     expect(record.fileName).toBe(`Dataset-A-points-v${versionBefore}.csv`);

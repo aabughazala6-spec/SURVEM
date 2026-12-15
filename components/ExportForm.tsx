@@ -181,7 +181,7 @@ export default function ExportForm({
         ))}
       </div>
 
-      {inputs.kind === "points" && inputs.format !== "dxf" && (
+      {inputs.kind === "points" && inputs.format !== "dxf" && inputs.format !== "landxml" && (
         <div>
           <label
             htmlFor="export-target-crs"

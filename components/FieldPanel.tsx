@@ -15,6 +15,7 @@ import {
   autoSyncPreference,
   runAutoSync,
   setAutoSyncPreference,
+  type AutoSyncPreviewSummary,
 } from "../lib/field-autosync";
 import { localizeMessage } from "../lib/i18n/errors";
 import { TASK_STATUS_KEYS } from "../lib/i18n/enum-keys";
@@ -25,7 +26,7 @@ import { listTasks, transitionTask } from "../lib/task-records";
 import type { TaskView } from "../lib/task-types";
 import type { Dataset, Project, ProjectRole } from "../lib/types";
 import FieldCaptureForm from "./FieldCaptureForm";
-import { Bidi, Ltr } from "./Iso";
+import { Bidi } from "./Iso";
 
 const inputClass =
   "min-h-12 w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-base";
@@ -45,7 +46,7 @@ export default function FieldPanel() {
   const [pending, setPending] = useState(0);
   const [online, setOnline] = useState(true);
   const [autoSync, setAutoSync] = useState(false);
-  const [quota, setQuota] = useState<string | null>(null);
+  const [quota, setQuota] = useState<{ usage: string; quota: string } | null>(null);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [syncing, setSyncing] = useState(false);
@@ -53,7 +54,8 @@ export default function FieldPanel() {
   const seenTaskIds = useRef<Set<string> | null>(null);
   const seenReturnedIds = useRef<Set<string>>(new Set());
   const [held, setHeld] = useState(0);
-  const [previewSummary, setPreviewSummary] = useState<string | null>(null);
+  const [previewSummary, setPreviewSummary] =
+    useState<AutoSyncPreviewSummary | null>(null);
 
   const reload = useCallback(async () => {
     const projectRows = await listProjects(db, actingUserId);
@@ -153,7 +155,7 @@ export default function FieldPanel() {
           if (estimate.quota !== undefined) {
             const usedMb = ((estimate.usage ?? 0) / 1048576).toFixed(1);
             const quotaMb = (estimate.quota / 1048576).toFixed(0);
-            setQuota(`${usedMb} / ${quotaMb} MB`);
+            setQuota({ usage: `${usedMb} MB`, quota: `${quotaMb} MB` });
           }
         })
         .catch(() => undefined);
@@ -218,12 +220,12 @@ export default function FieldPanel() {
       <h1 className="text-2xl font-bold tracking-tight text-neutral-50">{t("field.title")}</h1>
       <p className="mt-1 text-sm text-neutral-400">
         {online ? t("field.online") : t("field.offline")} ·{" "}
-        {t("field.pendingCount")}: <Ltr>{pending}</Ltr> ·{" "}
-        {t("field.version")}: <Ltr>{APP_VERSION}</Ltr>
+        {t("field.pendingCount", { count: pending })} ·{" "}
+        {t("field.version", { version: APP_VERSION })}
       </p>
       {quota !== null && (
         <p className="text-sm text-neutral-400">
-          {t("field.storageQuota")}: <Ltr>{quota}</Ltr>
+          {t("field.storageQuota", quota)}
           {persisted !== null &&
             ` · ${persisted ? t("field.storagePersisted") : t("field.storageNotPersisted")}`}
         </p>
@@ -281,12 +283,19 @@ export default function FieldPanel() {
       <p className="text-xs text-neutral-400">{t("field.autoSyncNote")}</p>
       {previewSummary !== null && (
         <p className="text-xs text-neutral-400">
-          {t("field.previewSummary")}: <Ltr>{previewSummary}</Ltr>
+          {t("field.previewSummary")}:{" "}
+          {t("field.previewSummaryValue", {
+            pending: previewSummary.pending,
+            conflicts: previewSummary.conflicts,
+            cloud: previewSummary.cloudExists
+              ? t("field.cloudExists")
+              : t("field.cloudAbsent"),
+          })}
         </p>
       )}
       {held > 0 && (
         <p className="text-xs text-amber-300">
-          <Ltr>{held}</Ltr> held
+          {t("field.heldCount", { count: held })}
         </p>
       )}
 

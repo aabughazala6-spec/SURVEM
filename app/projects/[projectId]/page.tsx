@@ -20,6 +20,7 @@
 import Link from "next/link";
 import { use, useEffect, useState, type FormEvent } from "react";
 import AuditPanel from "../../../components/AuditPanel";
+import BackupPanel from "../../../components/BackupPanel";
 import DatasetSwitcher from "../../../components/DatasetSwitcher";
 import { Bidi } from "../../../components/Iso";
 import { formatDate } from "../../../lib/i18n";
@@ -33,9 +34,11 @@ import {
   PROJECT_STATUS_KEYS,
 } from "../../../lib/i18n/enum-keys";
 import { useT } from "../../../lib/i18n/provider";
+import MembersPanel from "../../../components/MembersPanel";
 import SyncPanel from "../../../components/SyncPanel";
 import TasksPanel from "../../../components/TasksPanel";
 import { listDatasets } from "../../../lib/datasets";
+import { deleteDemoProject, isDemoProject } from "../../../lib/demo-project";
 import {
   archiveProject,
   getProjectById,
@@ -278,6 +281,9 @@ export default function ProjectOverviewPage({
       </p>
       <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-50">
         <Bidi>{project.name}</Bidi>
+        {isDemoProject(project) && (
+          <span className="badge ms-3 align-middle">{t("demo.badge")}</span>
+        )}
       </h1>
       {project.description !== undefined && (
         <p className="mt-2 text-neutral-300">
@@ -302,6 +308,28 @@ export default function ProjectOverviewPage({
           ? t("overview.unarchiveProject")
           : t("overview.archiveProject")}
       </button>
+      {isDemoProject(project) && (
+        <button
+          type="button"
+          onClick={() => {
+            if (!window.confirm(t("demo.deleteConfirm"))) return;
+            void (async () => {
+              const result = await deleteDemoProject(
+                project.id,
+                undefined,
+                actingUserId,
+              );
+              if (result.ok) {
+                await useSurvemStore.getState().loadProjects();
+                window.location.assign("/projects");
+              }
+            })();
+          }}
+          className="ms-3 mt-4 rounded border border-red-800 px-4 py-2 text-sm text-red-300"
+        >
+          {t("demo.delete")}
+        </button>
+      )}
 
       <div className="mt-6">
         <DatasetSwitcher />
@@ -363,9 +391,13 @@ export default function ProjectOverviewPage({
 
       <TasksPanel projectId={project.id} />
 
+      <MembersPanel projectId={project.id} />
+
       <SyncPanel />
 
       <AuditPanel />
+
+      <BackupPanel projectId={project.id} />
 
       <ProjectEditForm
         project={project}

@@ -53,6 +53,7 @@ import {
   type CloudRow,
 } from "./sync-convert-shared";
 import {
+  TRAVERSE_ADJUSTMENT_METHODS,
   TRAVERSE_RUN_STATUSES,
   TRAVERSE_TYPES,
   type TraverseRun,
@@ -139,7 +140,15 @@ export function traverseRunToCloud(run: TraverseRun): CloudRow {
     dataset_version: reqFiniteNumber("local", "traverses", id, "datasetVersion", run.datasetVersion),
     crs: reqString("local", "traverses", id, "crs", run.crs),
     units: cloneJson("local", "traverses", id, "units", run.units),
-    adjustment_method: reqEnum("local", "traverses", id, "adjustmentMethod", run.adjustmentMethod, ["compass"] as const),
+    adjustment_method: reqEnum("local", "traverses", id, "adjustmentMethod", run.adjustmentMethod, TRAVERSE_ADJUSTMENT_METHODS),
+    // Batch7: lsq_stats exists only after migration 0016, so it is
+    // sent only when present — a compass run's payload stays
+    // byte-identical and lands on a pre-0016 cloud; a
+    // least-squares run holds by name while 0016 is pending
+    // (sync-push-lsq-hold).
+    ...(run.leastSquares !== undefined
+      ? { lsq_stats: cloneJson("local", "traverses", id, "leastSquares", run.leastSquares) }
+      : {}),
     computed_at: epochToIso("traverses", id, "computedAt", run.computedAt),
   };
 }
@@ -185,7 +194,18 @@ export function traverseRunFromCloud(value: unknown): TraverseRun {
     datasetVersion: reqFiniteNumber("cloud", "traverses", id, "dataset_version", row.dataset_version),
     crs: reqString("cloud", "traverses", id, "crs", row.crs),
     units: cloneJson<TraverseRun["units"]>("cloud", "traverses", id, "units", row.units as TraverseRun["units"]),
-    adjustmentMethod: reqEnum("cloud", "traverses", id, "adjustment_method", row.adjustment_method, ["compass"] as const),
+    adjustmentMethod: reqEnum("cloud", "traverses", id, "adjustment_method", row.adjustment_method, TRAVERSE_ADJUSTMENT_METHODS),
+    ...(row.lsq_stats !== null && row.lsq_stats !== undefined
+      ? {
+          leastSquares: cloneJson<TraverseRun["leastSquares"]>(
+            "cloud",
+            "traverses",
+            id,
+            "lsq_stats",
+            row.lsq_stats as TraverseRun["leastSquares"],
+          ),
+        }
+      : {}),
     computedAt: isoToEpoch("traverses", id, "computed_at", row.computed_at),
   };
 }

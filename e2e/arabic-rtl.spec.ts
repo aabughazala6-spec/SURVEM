@@ -75,6 +75,8 @@ test("Arabic RTL journey: projects, dataset, point, COGO, export", async ({
   }
 
   // COGO inverse in Arabic, Western digits (D-127).
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "الحسابات" }).click();
   await expect(
     page.getByRole("heading", { name: "COGO", exact: true }),
   ).toBeVisible();
@@ -86,6 +88,8 @@ test("Arabic RTL journey: projects, dataset, point, COGO, export", async ({
 
   // Export panel in Arabic; preview only (download bytes are
   // locale-invariant, proved in the unit suite, D-130).
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "الاستيراد والتصدير" }).click();
   await expect(
     page.getByRole("heading", { name: "التصدير", exact: true }),
   ).toBeVisible();

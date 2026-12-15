@@ -126,6 +126,8 @@ test("Traverse panel works end to end in the browser (AC-01/AC-04)", async ({
 
   // Evaluate the closed square: zero misclosure, perfect
   // precision, result context (CRS, dataset version, method).
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Compute" }).click();
   await expect(
     page.getByRole("heading", { name: "Traverse", exact: true }),
   ).toBeVisible();
@@ -164,6 +166,8 @@ test("Traverse panel works end to end in the browser (AC-01/AC-04)", async ({
       /Applied 3 adjusted points: S2-ADJ, S3-ADJ, S4-ADJ — dataset v\d+/,
     ),
   ).toBeVisible();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Overview" }).click();
   await expect(
     page.getByRole("cell", { name: "S2-ADJ", exact: true }),
   ).toBeVisible();
@@ -174,6 +178,8 @@ test("Traverse panel works end to end in the browser (AC-01/AC-04)", async ({
   await expect(
     page.getByRole("cell", { name: "S4-ADJ", exact: true }),
   ).toBeVisible();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Compute" }).click();
   await expect(
     page.getByText(/TR-01 — traverse \(closed\) • applied/),
   ).toBeVisible();
@@ -185,6 +191,8 @@ test("traverse evaluation stays responsive in the browser (AC-09)", async ({
   const projectId = await createProject(page, "E2E Traverse Responsive");
   await createDataset(page, projectId, "E2E trav square");
   await createSquare(page);
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Compute" }).click();
   await fillSquareForm(page);
 
   const runStart = Date.now();

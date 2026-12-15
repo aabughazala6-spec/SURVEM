@@ -89,6 +89,8 @@ test("Stakeout panel works end to end in the browser (compute → save → reloa
   await createPoint(page, "A1", "500000.01", "100.005");
   await createPoint(page, "A2", "500100.09", "100");
 
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Compute" }).click();
   await expect(
     page.getByRole("heading", { name: "Stakeout / As-Built" }),
   ).toBeVisible();
@@ -108,6 +110,8 @@ test("Stakeout panel works end to end in the browser (compute → save → reloa
   await expect(page.getByText(/2 matched, 1 outside/)).toBeVisible();
 
   await page.reload();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Compute" }).click();
   await expect(
     page.getByRole("heading", { name: "Stakeout / As-Built" }),
   ).toBeVisible();

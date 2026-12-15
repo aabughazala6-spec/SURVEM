@@ -87,6 +87,8 @@ test("Export panel previews, downloads, and records in the browser (AC-04)", asy
   await createDataset(page, projectId, "E2E export A");
   await createPoints(page);
 
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Import & Export" }).click();
   await expect(
     page.getByRole("heading", { name: "Export", exact: true }),
   ).toBeVisible();
@@ -98,6 +100,8 @@ test("Export panel previews, downloads, and records in the browser (AC-04)", asy
 
   // Preview: counts, CRS context, deterministic file name — and
   // still no record (D-77).
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Import & Export" }).click();
   await page.getByRole("button", { name: "Preview export" }).click();
   await expect(
     page.getByText("Export preview — ready to generate"),
@@ -158,9 +162,13 @@ test("Export panel previews, downloads, and records in the browser (AC-04)", asy
   // Reload: the record persists; the preview does not, so
   // generation is disarmed until a fresh preview (D-77).
   await page.reload();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Overview" }).click();
   await expect(
     page.getByRole("cell", { name: "A3", exact: true }),
   ).toBeVisible();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Import & Export" }).click();
   await expect(page.getByText(fileName, { exact: true })).toBeVisible();
   await expect(
     page.getByText(new RegExp(`SHA-256 ${shortHashMatch[1]}…`)),
@@ -178,6 +186,8 @@ test("Export preview and download stay responsive in the browser (AC-09)", async
   await createPoints(page);
 
   const runStart = Date.now();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Import & Export" }).click();
   await page.getByRole("button", { name: "Preview export" }).click();
   await expect(
     page.getByText("Export preview — ready to generate"),

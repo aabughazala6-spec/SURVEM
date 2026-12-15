@@ -20,7 +20,7 @@ export const enBasemap = {
   "basemap.unavailableNoKey":
     "Basemap unavailable: no Esri API key is configured (NEXT_PUBLIC_ESRI_API_KEY). The grid map keeps working.",
   "basemap.blockedEgypt1907":
-    "Basemap blocked on Egypt 1907 datasets until owner ground-truth validation (D-99/D-260): satellite imagery under unvalidated coordinates would mislead.",
+    "Basemap blocked on Egypt 1907 datasets until owner ground-truth validation: satellite imagery under unvalidated coordinates would mislead.",
   "basemap.crsUndeclared":
     "Basemap unavailable: this dataset has no declared CRS, so its points cannot be placed on the earth.",
   "basemap.loadError":

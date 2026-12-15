@@ -6,7 +6,8 @@
  * sampled (counts as 3, operation as sign-in, entity/kind as
  * points, …), and the result is probed through localizeMessage:
  * a user-facing message must localize into Arabic, and its
- * English rendering must stay byte-identical. Anything that does
+ * English rendering must stay identical except internal
+ * decision codes (D-xxx), which users never see. Anything that does
  * not localize must be declared below as a non-UI exclusion with
  * its reason — a new unmapped user-facing literal fails here.
  */
@@ -15,13 +16,26 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import { translatorFor } from "../index";
+import { stripDecisionCodes, translatorFor } from "../index";
 import { localizeMessage } from "../errors";
 
 const LIB = join(__dirname, "..", "..");
 
 /** Declared non-UI literals (exact sampled text), by reason. */
 const EXCLUSIONS: ReadonlySet<string> = new Set([
+  // Batch7: sync hold "what" label + LSQ sigma field labels —
+  // fragments of localized messages, never rendered alone
+  "least-squares traverse run",
+  "angle sigma",
+  "distance sigma (mm)",
+  "distance sigma (ppm)",
+  // Batch6: pre-paint theme script (lib/theme.ts), never rendered
+  "(function(){try{var t=window.localStorage.getItem({});if(t===\"light\"||t===\"dark\"){var d=document.documentElement;d.dataset.theme=t;d.style.colorScheme=t;var m=document.querySelector('meta[name=\"theme-color\"]');if(m){m.content=t===\"light\"?{}:{};}}}catch(e){}})();",
+  // Batch 3 members: PostgREST select column lists, never rendered
+  "id, user_id, role, created_at",
+  "id, email, display_name",
+  "id, project_id, email, role, status, created_at",
+  "id, email",
   // PS-19 basemap: Esri tile URL templates and the mandatory
   // attribution text (D-256: shown verbatim, never translated),
   // internal error strings, EPSG:3857 proj4 definition
@@ -218,6 +232,37 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "converted export: sourceCrs=EPSG:32636; targetCrs=EPSG:32636; units=3; axes=3; parameterSetVersion=3; validationStatus=unvalidated; sigmaE/sigmaN/sigmaH as recorded in source CRS (EPSG:32636), metres, not transformed; elevation as recorded in metres, not converted",
   "crs: EPSG:32636",
   "crs: EPSG:32636; units: degrees (elevation metres); datasetVersion: 3; kind: points; recordCount: 3; 3; 3",
+  // batch5 LandXML/GeoJSON/XLSX file-format bytes + hold labels
+  "+proj=utm +zone=35 +datum=WGS84 +units=m +no_defs +type=crs",
+  "UTM zone 35N (longitude 24°E–30°E, latitude 0°–84°N)",
+  "WGS84 / UTM zone 35N",
+  "degrees (elevation metres)",
+  "<Property label=\"3\" value=\"3\"/>",
+  " desc=\"3\"",
+  "<CgPoint name=\"3\"3>3<Feature code=\"SURVEM\">3</Feature></CgPoint>",
+  "crs: EPSG:32636; units: metres; datasetVersion: 3; kind: points; recordCount: 3; 3",
+  "<LandXML xmlns=\"http://www.landxml.org/schema/LandXML-1.2\" version=\"1.2\">",
+  "<Units><Metric areaUnit=\"squareMeter\" linearUnit=\"meter\" volumeUnit=\"cubicMeter\" temperatureUnit=\"celsius\" pressureUnit=\"milliBars\"/></Units>",
+  "<CoordinateSystem name=\"3\" epsgCode=\"3\"/>",
+  "<Application name=\"SURVEM\" desc=\"3\"/>",
+  "<CgPoints name=\"3\">",
+  "application/xml;charset=utf-8",
+  "application/geo+json;charset=utf-8",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "<c r=\"3\" t=\"inlineStr\"><is><t xml:space=\"preserve\">3</t></is></c>",
+  "<row r=\"3\">3</row>",
+  "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>3</sheetData></worksheet>\n",
+  "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/><Override PartName=\"/xl/worksheets/sheet2.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/></Types>\n",
+  "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>\n",
+  "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Points\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Context\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>\n",
+  "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet2.xml\"/></Relationships>\n",
+  "xl/_rels/workbook.xml.rels",
+  "AutoCAD Binary DXF",
+  "row 3: 3",
+  "csv import session",
+  "csv export record",
+  "./sync-push-interchange-hold",
+
   // PS-14 export approval header bytes + converter problem strings
   // (internal named-refusal detail, same class as "cloud row is
   // not an object") and the approval warning code.
@@ -226,7 +271,7 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "# SURVEM 33# SURVEM 33",
   "approval-previous-version",
   "approval: approved by 3 at 3, dataset version 3, QA verdict 3, self-approval (sole approver)",
-  "UNAPPROVED (PS-14 D-171): dataset version 3 has no current approval (approval exists on previous version 3)",
+  "UNAPPROVED: dataset version 3 has no current approval (approval exists on previous version 3)",
   "approval.status must be approved or unapproved",
   "an approved mark carries its proof (record, actor, time, version, QA verdict)",
   "an unapproved mark carries no approval proof",
@@ -656,19 +701,19 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "stats.classCounts must sum to stats.rawCount",
   "id, datasetId",
   "id, projectId, datasetId, cloudId, createdAt, [datasetId+createdAt], [cloudId+createdAt]",
-  "# SURVEM point-cloud export (PS-20, D-287)",
+  "# SURVEM point-cloud export",
   "# cloud-id: 3",
   "# original-file: 3",
   "# original-sha256: 3",
   "# format: csv",
   "# source: 3",
-  "# height-kind: 3 (basis uncertain, D-281)",
+  "# height-kind: 3 (basis uncertain)",
   "# decimation: manual target=3",
   "# raw-points: 3 stored-points: 3",
-  "# original file and points are local to the importing device (D-273a/D-279)",
+  "# original file and points are local to the importing device",
   "# product-id: 3",
-  "# ground-selection: 3 (simple filter, declared limits D-278)",
-  "# unclassified/all-points warning (D-277)",
+  "# ground-selection: 3 (simple filter, declared limits)",
+  "# unclassified/all-points warning",
   "csv csv",
   "enum:cloudDecimation:manual target=3",
   "point cloud",
@@ -760,7 +805,7 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "height kind",
   "out of range",
   "Empty question — ask about a supported record count/list.",
-  "The assistant is read/explain only: no approval, editing, or engineering computation (D-289/D-294).",
+  "The assistant is read/explain only: no approval, editing, or engineering computation.",
   "Verdict of the latest stored QA run",
   "outside tolerance",
   "out of tolerance",
@@ -902,14 +947,14 @@ describe("lib message coverage (M2)", () => {
     expect(literals.size).toBeGreaterThan(500);
   });
 
-  it("every non-excluded literal localizes; English is identical", () => {
+  it("every non-excluded literal localizes; English matches minus D-codes", () => {
     const unmapped: string[] = [];
     const englishDiffs: string[] = [];
     for (const [text, file] of literals) {
       if (EXCLUSIONS.has(text)) continue;
       if (localizeMessage(ar, text) === text) {
         unmapped.push(`${file} :: ${JSON.stringify(text)}`);
-      } else if (localizeMessage(en, text) !== text) {
+      } else if (localizeMessage(en, text) !== stripDecisionCodes(text)) {
         englishDiffs.push(
           `${file} :: ${JSON.stringify(text)} => ${JSON.stringify(localizeMessage(en, text))}`,
         );

@@ -24,6 +24,9 @@ import { enField } from "./en-field";
 import { enBasemap } from "./en-basemap";
 import { enCloud } from "./en-cloud";
 import { enAi } from "./en-ai";
+import { enMembers } from "./en-members";
+import { enBatch6 } from "./en-batch6";
+import { enBatch7 } from "./en-batch7";
 
 export const en = {
   ...enCore,
@@ -40,6 +43,9 @@ export const en = {
   ...enBasemap,
   ...enCloud,
   ...enAi,
+  ...enMembers,
+  ...enBatch6,
+  ...enBatch7,
 } as const;
 
 /** Same keys as English, string values: a missing/extra Arabic key

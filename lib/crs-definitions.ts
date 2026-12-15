@@ -12,10 +12,15 @@
  * records point at the version that produced them (D-105).
  *
  * Sources (accessed 2026-12-14):
- * - EPSG:4326 / EPSG:32636: EPSG Geodetic Parameter Dataset
- *   definitions (WGS84 ellipsoid; UTM zone 36N Transverse
- *   Mercator, central meridian 33°E, k0 = 0.9996, false easting
- *   500,000 m, false northing 0 m).
+ * - EPSG:4326 / EPSG:32635 / EPSG:32636: EPSG Geodetic Parameter
+ *   Dataset definitions (WGS84 ellipsoid; UTM Transverse
+ *   Mercator, k0 = 0.9996, false easting 500,000 m, false
+ *   northing 0 m; zone 35N central meridian 27°E, zone 36N
+ *   central meridian 33°E). Zone 35N added in batch5 under
+ *   parameter-set v2 — existing definitions unchanged, so v1
+ *   results reproduce exactly; the version moves because the
+ *   SET grew and a v1 record must not claim a 35N definition
+ *   it never carried.
  * - EPSG:22992 Egypt 1907 / Red Belt: EPSG Geodetic Parameter
  *   Dataset via the PROJ 9.5.1 mirror of the dataset — datum
  *   Egypt 1907 on the Helmert 1906 ellipsoid (a = 6,378,200 m,
@@ -41,8 +46,8 @@
  */
 import type { CrsId, CrsUnits, CrsValidationStatus } from "./crs-types";
 
-/** First parameter-set version (§4.2). */
-export const CRS_PARAMETER_SET_VERSION = "crs-params-v1";
+/** Parameter-set version (§4.2); v2 = v1 + EPSG:32635 (batch5). */
+export const CRS_PARAMETER_SET_VERSION = "crs-params-v2";
 
 /** proj4 version the definitions are pinned against (D-96). */
 export const CRS_PROJ4_VERSION = "2.23.0";
@@ -91,6 +96,24 @@ export const CRS_DEFINITIONS: Record<CrsId, CrsDefinition> = {
       minLatitude: -90,
       maxLatitude: 90,
       label: "longitude [-180, 180], latitude [-90, 90]",
+    },
+  },
+  "EPSG:32635": {
+    id: "EPSG:32635",
+    proj4:
+      "+proj=utm +zone=35 +datum=WGS84 +units=m +no_defs +type=crs",
+    units: "metres",
+    geographic: false,
+    validity: {
+      // UTM zone 35N: longitude inside the zone (western Egypt),
+      // northern latitude inside the UTM definition. A point east
+      // of 30°E belongs to zone 36N — refused here, never
+      // silently projected into the neighbouring zone.
+      minLongitude: 24,
+      maxLongitude: 30,
+      minLatitude: 0,
+      maxLatitude: 84,
+      label: "UTM zone 35N (longitude 24°E–30°E, latitude 0°–84°N)",
     },
   },
   "EPSG:32636": {

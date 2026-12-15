@@ -20,10 +20,18 @@ import type { HeightKind, SurveyPoint } from "./types";
 // ---------------------------------------------------------------------------
 
 /**
- * Tabular formats only (D-13, approved 2026-12-05): CSV / TXT / XYZ.
- * DXF / KML / KMZ are a later spec, not a fourth value here.
+ * Tabular CSV / TXT / XYZ (D-13) plus batch5 structured points
+ * interchange: LandXML (CgPoints), GeoJSON (Point features),
+ * DXF (POINT entities). KML/KMZ import remains out of scope.
  */
-export const IMPORT_FORMATS = ["csv", "txt", "xyz"] as const;
+export const IMPORT_FORMATS = [
+  "csv",
+  "txt",
+  "xyz",
+  "landxml",
+  "geojson",
+  "dxf",
+] as const;
 export type ImportFormat = (typeof IMPORT_FORMATS)[number];
 
 /**
@@ -252,4 +260,28 @@ export interface ImportPickedFile {
   format: ImportFormat;
   /** The file CRS the user declared in step 1 ("" = not yet chosen). */
   fileCrs: string;
+}
+
+/**
+ * A structured-format parse (batch5): the file's points as
+ * synthetic tabular rows under declared headers, so the SAME
+ * mapping step, dry-run preview, duplicate rules, session
+ * record and commit path judge them as a CSV — no second
+ * import pipeline. `preRejected` carries per-row refusals the
+ * parser already knows (a non-Point GeoJSON feature, a GeoJSON
+ * coordinate outside the target UTM validity): those rows stay
+ * in `rows` (row numbers and generated codes stay aligned) and
+ * the row mapper rejects them with exactly that reason.
+ * `declaredCrs` is the CRS the file itself declares (LandXML
+ * CoordinateSystem epsgCode, GeoJSON legacy crs member, DXF
+ * SURVEM header comment) or null — it auto-fills the wizard
+ * declaration, never silently overrides a user declaration.
+ */
+export interface StructuredImportParse {
+  format: ImportFormat;
+  headers: string[];
+  rows: string[][];
+  warnings: string[];
+  declaredCrs: string | null;
+  preRejected: ReadonlyMap<number, string>;
 }

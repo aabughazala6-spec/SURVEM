@@ -232,7 +232,7 @@ export const PARAM_VALUE_KEYS: Record<
     "orthometric",
     "ellipsoidal", "unknown", "geographic", "projected",
   ]),
-  format: prefixed("error.format.", ["csv", "txt", "xyz", "dxf", "kml"]),
+  format: prefixed("error.format.", ["csv", "txt", "xyz", "dxf", "kml", "landxml", "geojson", "xlsx"]),
   fn: prefixed("cogo.fnShort.", [
     "inverse", "forward", "angle", "bearingBearing",
     "distanceDistance", "offset", "polygon",

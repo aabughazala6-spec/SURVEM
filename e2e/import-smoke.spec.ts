@@ -74,6 +74,8 @@ async function runWizardToPreview(
   fileName: string,
   csv: string,
 ): Promise<void> {
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Import & Export" }).click();
   await page.getByRole("button", { name: "Start import" }).click();
   await expect(
     page.getByRole("heading", { name: "Step 1 of 4: File" }),
@@ -123,9 +125,13 @@ test("import wizard works end to end in the browser (AC-01/AC-02)", async ({
   await expect(
     page.getByText("no points are written until you confirm."),
   ).toBeVisible();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Overview" }).click();
   await expect(
     page.getByText("No points yet in this dataset."),
   ).toBeVisible();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Import & Export" }).click();
 
   // Confirm: the report shows the committed session (AC-01).
   await page.getByRole("button", { name: "Import 2 points" }).click();

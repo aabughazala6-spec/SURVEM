@@ -56,6 +56,12 @@ import {
   type CreatePointInput,
   type PointUpdate,
 } from "./points";
+import {
+  DEFAULT_POINTS_QUERY,
+  isPointsQueryActive,
+  queryPointsPage,
+  type PointsQuery,
+} from "./points-query";
 import type { SurvemState } from "./store";
 import type { Observation, SurveyPoint } from "./types";
 
@@ -82,6 +88,10 @@ export interface PointsStateData {
   observationsPointId: string | null;
   /** True when more than the first page of observations exists. */
   hasMoreObservations: boolean;
+  /** Batch6 search/sort view state (default = creation paging). */
+  pointsQuery: PointsQuery;
+  /** Matching total while search/sort is active, else null. */
+  pointsTotal: number | null;
 }
 
 export interface PointsStateActions {
@@ -93,6 +103,8 @@ export interface PointsStateActions {
   clearPoints: () => void;
   /** Toggle the archived-points filter and reload page 0. */
   setShowArchivedPoints: (show: boolean) => Promise<void>;
+  /** Batch6: set search/sort and reload page 0. */
+  setPointsQuery: (query: Partial<PointsQuery>) => Promise<void>;
   /**
    * Create a point in the active dataset. The `crs` is taken from the
    * active dataset (D-06: it must equal the dataset's CRS) — the
@@ -126,6 +138,8 @@ export function initialPointsData(): PointsStateData {
     observations: [],
     observationsPointId: null,
     hasMoreObservations: false,
+    pointsQuery: { ...DEFAULT_POINTS_QUERY },
+    pointsTotal: null,
   };
 }
 
@@ -187,6 +201,39 @@ export function createPointsState(
       const nextPage = page ?? get().pointsPage;
       const archived = includeArchived ?? get().pointsIncludeArchived;
       set({ loading: true, error: null });
+      // Batch6: search/sort scans the dataset once and pages the
+      // filtered order; the default view keeps O(page) paging.
+      if (isPointsQueryActive(get().pointsQuery)) {
+        const queried = await queryPointsPage(
+          context.projectId,
+          context.datasetId,
+          get().pointsQuery,
+          {
+            limit: PAGE_PROBE,
+            offset: nextPage * POINTS_PAGE_SIZE,
+            includeArchived: archived,
+          },
+          dbInstance,
+          get().actingUserId,
+        );
+        if (!queried.ok) {
+          set({ loading: false, error: queried.errors.join("; ") });
+          return;
+        }
+        const hasMoreQ = queried.value.points.length > POINTS_PAGE_SIZE;
+        set({
+          points: hasMoreQ
+            ? queried.value.points.slice(0, POINTS_PAGE_SIZE)
+            : queried.value.points,
+          pointsPage: nextPage,
+          hasMorePoints: hasMoreQ,
+          pointsIncludeArchived: archived,
+          pointsTotal: queried.value.total,
+          loading: false,
+          error: null,
+        });
+        return;
+      }
       const result = await listPointsData(
         context.projectId,
         context.datasetId,
@@ -211,6 +258,7 @@ export function createPointsState(
         pointsPage: nextPage,
         hasMorePoints: hasMore,
         pointsIncludeArchived: archived,
+        pointsTotal: null,
         loading: false,
         error: null,
       });
@@ -260,6 +308,11 @@ export function createPointsState(
     setShowArchivedPoints: async (show) => {
       set({ pointsIncludeArchived: show });
       await get().loadPoints(0, show);
+    },
+
+    setPointsQuery: async (query) => {
+      set({ pointsQuery: { ...get().pointsQuery, ...query } });
+      await get().loadPoints(0);
     },
 
     createPoint: async (input) => {

@@ -8,6 +8,25 @@ import type { MessageKey } from "./en";
 
 /** Exact-message -> key. English value equals the message itself. */
 export const EXACT_MESSAGES: Record<string, MessageKey> = {
+  "deleting the demo project requires an admin of the project":
+    "error.demoDeleteAdmin",
+  "only a demo project can be deleted; real projects are archived":
+    "error.demoDeleteOnly",
+  "project backup export requires an admin of the project":
+    "error.backupExportAdmin",
+  "backup file is not valid JSON": "error.backupNotJson",
+  "backup file must be a JSON object": "error.backupNotObject",
+  "backup file is missing its hash/tables": "error.backupMissingHash",
+  "backup content hash mismatch — the file is corrupt or altered":
+    "error.backupHashMismatch",
+  "a dataset in the backup belongs to another project":
+    "error.backupDatasetForeign",
+  "invite is no longer pending and cannot change":
+    "error.inviteNotPending",
+  "accept returned no result": "error.inviteAcceptNoResult",
+  "accept returned no role": "error.inviteAcceptNoRole",
+  "membership change was refused (not an admin, or already removed)":
+    "error.membershipChangeRefused",
   "code generation needs a non-empty prefix (§4.4)":
     "error.codePrefixEmpty",
   "Reading file…": "error.readingFile",
@@ -32,6 +51,8 @@ export const EXACT_MESSAGES: Record<string, MessageKey> = {
   "could not read the session": "error.authSessionRead",
   "sign-in failed: no user came back with the session": "error.authSignInNoUser",
   "sign-up failed: no user came back from the sign-up": "error.authSignUpNoUser",
+  "password-update failed: no user came back from the update":
+    "error.authPasswordUpdateNoUser",
   "COGO requires a projected CRS": "error.cogoProjectedCrs",
   "coincident points — azimuth undefined": "error.cogoCoincident",
   "bearings are parallel — no intersection": "error.cogoParallel",
@@ -167,6 +188,12 @@ export const EXACT_MESSAGES: Record<string, MessageKey> = {
   "closing point code is required": "error.travClosingCodeRequired",
   "backsight point code is required": "error.travBacksightCodeRequired",
   "traverse needs at least 3 stations": "error.travMinStations",
+  "least squares sigmas must be finite numbers": "error.travLsqSigmasFinite",
+  "least squares angle sigma must be positive": "error.travLsqAngleSigmaPositive",
+  "least squares distance sigma must be positive (mm and/or ppm)": "error.travLsqDistanceSigmaPositive",
+  "least squares normal matrix is singular — the traverse geometry does not determine the stations": "error.travLsqSingular",
+  "least squares adjustment hit coincident stations — the geometry does not determine the stations": "error.travLsqCoincident",
+  "least squares adjustment did not converge": "error.travLsqNoConverge",
   "traverse run already applied": "error.travAlreadyApplied",
   "traverse run carries a control station as an intermediate station — control points are never applied (D-46)": "error.travControlIntermediate",
   "exactly one of backsight or start azimuth is required": "error.travExactlyOneStart",
@@ -352,4 +379,11 @@ export const EXACT_MESSAGES: Record<string, MessageKey> = {
   "cloud datasets type CHECK does not know point-cloud yet (migration 0012 has not been applied — owner step); point-cloud dataset entries stay pending locally": "error.syncCloudDatasetTypeHeld",
   "Point cloud XYZ (decimated)": "export.kind.cloud-xyz",
   "Cross-section CSV": "export.kind.cloud-section",
+  "coordinates outside longitude/latitude range cannot be written to GeoJSON": "error.exportGeoRange",
+  "text longer than the XLSX cell limit of 32767 characters cannot be written to XLSX": "error.exportXlsxCellLimit",
+  "LandXML export stays in the dataset CRS; choose GeoJSON, KML or tabular (CSV/TXT/XYZ) for a converted export": "error.exportLandxmlDatasetCrs",
+  "GeoJSON coordinates are longitude/latitude (EPSG:4326); choose target CRS EPSG:4326 for a converted export": "error.exportGeojsonLonLatOnly",
+  "XLSX file would exceed the 4 GiB store-only ZIP limit (no zip64)": "error.exportXlsxZipLimit",
+  "GeoJSON longitude/latitude cannot be converted into an Egypt 1907 dataset — Egypt 1907 parameters are not ground-truth validated (D-99); import into a WGS84 or UTM dataset instead": "error.importGeojsonEgyptBlocked",
+
 };

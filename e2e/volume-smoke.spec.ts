@@ -93,6 +93,8 @@ test("Volume panel works end to end in the browser (surface → datum volume →
   }
 
   await page.waitForLoadState("networkidle");
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Terrain & Volumes" }).click();
   await page
     .getByRole("button", { name: "Open surface panel" })
     .click();

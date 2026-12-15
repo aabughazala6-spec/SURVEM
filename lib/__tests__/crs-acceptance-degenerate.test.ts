@@ -112,7 +112,7 @@ describe("CRS acceptance degenerate/reverse (PS-09 P-07, §8)", () => {
       expect(csv.value.record.parameters.conversion).toEqual({
         sourceCrs: "EPSG:4326",
         targetCrs: "EPSG:32636",
-        parameterSetVersion: "crs-params-v1",
+        parameterSetVersion: "crs-params-v2",
         validationStatus: "reference-validated",
         failedCount: 0,
       });

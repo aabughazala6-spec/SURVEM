@@ -38,6 +38,12 @@ export const arCore: { [K in keyof EnCore]: string } = {
   "dashboard.datasets": "مجموعات البيانات",
   "dashboard.points": "النقاط",
   "dashboard.archived": "{count} مؤرشف",
+  "dashboard.archivedCounts":
+    "المؤرشف (غير محسوب أعلاه): {projects} مشروع، {datasets} مجموعة بيانات، {points} نقطة.",
+  "dashboard.loading": "جارٍ التحميل…",
+  "dashboard.loadError": "تعذّر تحميل لوحة التحكم من هذا الجهاز.",
+  "dashboard.retry": "إعادة المحاولة",
+  "dashboard.syncChecking": "جارٍ التحقق من حالة المزامنة…",
   "dashboard.recent": "أحدث المشاريع",
   "dashboard.noProjects": "لا توجد مشاريع بعد — أنشئ أول مشروع.",
   "dashboard.newProject": "مشروع جديد",
@@ -46,9 +52,16 @@ export const arCore: { [K in keyof EnCore]: string } = {
   "dashboard.syncNotConfigured": "السحابة غير مهيأة في هذه البيئة؛ العمل المحلي يستمر.",
   "dashboard.syncSignedOut": "سجّل الدخول للمزامنة مع السحابة؛ العمل المحلي يستمر.",
   "dashboard.syncPending": "{count} تغيير بانتظار المزامنة.",
-  "dashboard.syncUpToDate": "كل شيء متزامن.",
+  "dashboard.syncUpToDate": "لا تغييرات بانتظار المزامنة على هذا الجهاز.",
 
   // Shared words
+  "common.errorTitle": "حدث خطأ ما",
+  "common.errorBody":
+    "تعذّر عرض هذه الصفحة. عملك المحفوظ على هذا الجهاز لم يتغيّر بسبب هذا الخطأ.",
+  "common.errorRetry": "حاول مرة أخرى",
+  "common.notFoundTitle": "الصفحة غير موجودة",
+  "common.notFoundBody": "الصفحة التي طلبتها غير موجودة أو ربما نُقلت.",
+  "common.goDashboard": "الذهاب إلى لوحة التحكم",
   "common.cancel": "إلغاء",
   "common.save": "حفظ",
   "common.saveChanges": "حفظ التغييرات",
@@ -121,6 +134,11 @@ export const arCore: { [K in keyof EnCore]: string } = {
   "common.method.level": "ميزان",
   "common.method.manual": "يدوي",
   "common.method.other": "أخرى",
+  "common.sourceKind.manual": "يدوي",
+  "common.sourceKind.csv-import": "استيراد CSV",
+  "common.sourceKind.design-file": "ملف تصميم",
+  "common.sourceKind.field": "ميداني",
+  "common.sourceKind.total-station": "محطة شاملة",
 
   // Auth
   "auth.notConfigured": "المصادقة غير مهيأة — وضع محلي فقط",
@@ -136,6 +154,36 @@ export const arCore: { [K in keyof EnCore]: string } = {
   "auth.createAccount": "إنشاء حساب",
   "auth.createInstead": "إنشاء حساب بدلًا من ذلك",
   "auth.signInInstead": "تسجيل الدخول بدلًا من ذلك",
+  // Batch 4: password reset + sign-out local-data lock
+  "auth.forgotPassword": "نسيت كلمة المرور؟",
+  "auth.sendResetLink": "إرسال رابط إعادة التعيين",
+  "auth.sendingResetLink": "جارٍ الإرسال…",
+  "auth.resetLinkSent":
+    "إذا وُجد حساب للبريد {email}، فستصلك رسالة فيها رابط إعادة تعيين كلمة المرور. تحقق من البريد الوارد (وغير المرغوب فيه).",
+  "auth.backToSignIn": "عودة إلى تسجيل الدخول",
+  "auth.resetTitle": "تعيين كلمة مرور جديدة",
+  "auth.newPassword": "كلمة المرور الجديدة",
+  "auth.confirmPassword": "تأكيد كلمة المرور الجديدة",
+  "auth.passwordMismatch": "كلمتا المرور غير متطابقتين.",
+  "auth.updatePassword": "تحديث كلمة المرور",
+  "auth.updatingPassword": "جارٍ التحديث…",
+  "auth.passwordUpdated":
+    "تم تحديث كلمة المرور. أنت مسجّل الدخول الآن — تابع إلى التطبيق.",
+  "auth.resetLinkInvalid":
+    "رابط إعادة التعيين هذا غير صالح أو منتهي الصلاحية. اطلب رابطًا جديدًا من نموذج تسجيل الدخول.",
+  "auth.resetChecking": "جارٍ التحقق من رابط إعادة التعيين…",
+  "auth.goHome": "الذهاب إلى التطبيق",
+  "auth.signOutPendingWarning":
+    "لديك {count} تغيير غير مُزامَن على هذا الجهاز. تسجيل الخروج يمسح النسخة المحلية، وستضيع تلك التغييرات نهائيًا. زامِن أولًا إذا كنت تحتاجها.",
+  "auth.signOutEraseWarning":
+    "تسجيل الخروج يمسح النسخة المحلية من بياناتك على هذا الجهاز. البيانات المُزامَنة ستُنزَّل مجددًا عند تسجيل الدخول مرة أخرى.",
+  "auth.signOutAndErase": "تسجيل الخروج والمسح",
+  "auth.signingOut": "جارٍ تسجيل الخروج…",
+  "auth.staySignedIn": "البقاء مسجّلًا",
+  "auth.signOutCheckFailed":
+    "تعذر التحقق من التغييرات غير المُزامَنة، فأُوقف تسجيل الخروج. حاول مرة أخرى.",
+  "auth.signOutWipeFailed":
+    "تعذر مسح البيانات المحلية، فما زلت مسجّلًا الدخول. لم يُسجَّل الخروج — حاول مرة أخرى.",
 
   // Projects list + create form
   "projects.title": "المشاريع",
@@ -176,7 +224,7 @@ export const arCore: { [K in keyof EnCore]: string } = {
   "datasets.unknownCrs": "تم اختيار CRS غير معروف.",
   "datasets.noCrsYet": "لا يوجد CRS بعد",
   "datasets.crsFrozen":
-    "CRS: {crs} — مجمّد طالما تحتوي مجموعة البيانات على نقاط (D-06).",
+    "CRS: {crs} — مجمّد طالما تحتوي مجموعة البيانات على نقاط.",
   "datasets.projectArchivedNote":
     "المشروع مؤرشف — تغييرات مجموعات البيانات مجمّدة حتى إلغاء أرشفته.",
   "datasets.archivedNote":
@@ -211,6 +259,16 @@ export const arCore: { [K in keyof EnCore]: string } = {
   "workspace.createdOn": "— أُنشئت في {date}",
   "workspace.scopeNote":
     "كل عملية هنا تعمل على مجموعة البيانات هذه فقط (معزولة بمجموعة البيانات بالبناء، FR-07). لا يجوز تشغيل أي عملية خاصة بمجموعة بيانات من مسار دون datasetId صريح (§6.1).",
+  "workspace.tabsLabel": "أقسام مساحة عمل مجموعة البيانات",
+  "workspace.tab.overview": "نظرة عامة",
+  "workspace.tab.map": "الخريطة",
+  "workspace.tab.transfer": "الاستيراد والتصدير",
+  "workspace.tab.compute": "الحسابات",
+  "workspace.tab.qa": "الجودة",
+  "workspace.tab.terrain": "التضاريس والحجوم",
+  "workspace.tab.review": "المراجعة والتقارير",
+  "workspace.tab.assistant": "المساعد",
+  "workspace.tabLoading": "جارٍ تحميل القسم…",
 
   // Points table + create/edit forms
   "points.title": "النقاط",
@@ -228,7 +286,7 @@ export const arCore: { [K in keyof EnCore]: string } = {
   "points.page": "الصفحة {page} — {size} في الصفحة",
   "points.new": "نقطة جديدة",
   "points.crsReadOnly":
-    "CRS: {id} — {name} (للقراءة فقط؛ تسجل النقاط CRS الخاص بمجموعة البيانات، D-06)",
+    "CRS: {id} — {name} (للقراءة فقط؛ تسجل النقاط CRS الخاص بمجموعة البيانات)",
   "points.noCrsNote":
     "مجموعة البيانات هذه ليس لها CRS معلن — أعلنه قبل إضافة النقاط (FR-09).",
   "points.elevationOptional": "المنسوب (م، اختياري)",
@@ -247,7 +305,7 @@ export const arCore: { [K in keyof EnCore]: string } = {
   // Observations
   "obs.title": "الأرصاد",
   "obs.intro":
-    "أدلة قياس خام (D-05): الأرصاد لا تُعدَّل أبدًا — التصحيح رصد جديد. الأرشفة/إلغاء الأرشفة هما التغيير الوحيد.",
+    "أدلة قياس خام: الأرصاد لا تُعدَّل أبدًا — التصحيح رصد جديد. الأرشفة/إلغاء الأرشفة هما التغيير الوحيد.",
   "obs.showingForPoint": "عرض أرصاد النقطة {code}.",
   "obs.showingForDataset": "عرض أرصاد مجموعة البيانات هذه.",
   "obs.showAll": "عرض كل أرصاد مجموعة البيانات",

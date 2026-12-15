@@ -3,6 +3,7 @@ import AppHeader from "../components/AppHeader";
 import ServiceWorkerRegister from "../components/ServiceWorkerRegister";
 import AuthProvider from "../components/AuthProvider";
 import { LOCALE_INIT_SCRIPT } from "../lib/i18n";
+import { THEME_COLORS, THEME_INIT_SCRIPT } from "../lib/theme";
 import { ar } from "../lib/i18n/ar";
 import { LocaleProvider } from "../lib/i18n/provider";
 import "./globals.css";
@@ -27,7 +28,7 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  themeColor: "#0a0f1a",
+  themeColor: THEME_COLORS.dark,
 };
 
 export default function RootLayout({
@@ -47,6 +48,12 @@ export default function RootLayout({
             declared storage key in lib/i18n; no user input. */}
         <script
           dangerouslySetInnerHTML={{ __html: LOCALE_INIT_SCRIPT }}
+        />
+        {/* Pre-paint theme (batch6): stored light/dark applies
+            before first paint — no flash either way. Static
+            string from the declared key in lib/theme. */}
+        <script
+          dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }}
         />
         <LocaleProvider>
           <AuthProvider>

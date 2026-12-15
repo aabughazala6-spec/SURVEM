@@ -299,7 +299,7 @@ function DatasetRow({
                 setCrsId(dataset.crs?.id ?? "");
                 setHasPoints(null);
               }}
-              className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 text-sm"
+              className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 text-sm"
             >
               {t("common.cancel")}
             </button>
@@ -313,7 +313,7 @@ function DatasetRow({
             onClick={() => {
               void handleEditClick();
             }}
-            className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 text-sm disabled:opacity-50"
+            className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 text-sm"
           >
             {t("common.edit")}
           </button>
@@ -323,7 +323,7 @@ function DatasetRow({
             onClick={() => {
               void handleArchiveToggle();
             }}
-            className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 text-sm disabled:opacity-50"
+            className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50 text-sm"
           >
             {archived ? t("common.unarchive") : t("common.archive")}
           </button>

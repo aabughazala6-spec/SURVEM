@@ -126,6 +126,9 @@ describe("ImportWizard (PS-03 P-05)", () => {
       </Suspense>,
     );
     await screen.findByRole("heading", { name: "Field A" });
+    // Panels live behind workspace tabs now; Import is on
+    // Import & Export.
+    fireEvent.click(screen.getByRole("tab", { name: "Import & Export" }));
     fireEvent.click(
       await screen.findByRole("button", { name: "Start import" }),
     );
@@ -141,7 +144,9 @@ describe("ImportWizard (PS-03 P-05)", () => {
     );
     await screen.findByRole("heading", { name: "Step 4 of 4: Report" });
     await screen.findByText(/Version: v2/);
-    // The imported points show in the table (AC-01).
+    // The imported points show in the table (AC-01) — on the
+    // Overview tab.
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
     await screen.findByText("P-001");
     await screen.findByText("P-002");
     const points = await listPoints(
@@ -276,6 +281,9 @@ describe("ImportWizard (PS-03 P-05)", () => {
       </Suspense>,
     );
     await screen.findByRole("heading", { name: "Field A" });
+    // Panels live behind workspace tabs now; Import is on
+    // Import & Export.
+    fireEvent.click(screen.getByRole("tab", { name: "Import & Export" }));
     fireEvent.click(
       await screen.findByRole("button", { name: "Start import" }),
     );

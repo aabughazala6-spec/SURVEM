@@ -69,6 +69,16 @@ export function auditRecordEntity(
   if (entry.action === "task.create") return "tasks";
   if (entry.action === "task.transition") return "taskEvents";
   if (entry.action === "field.note") return "fieldNotes";
+  // Batch5: an export/import audit row holds with its record
+  // while migration 0015 is pending (the audit trigger
+  // requires the record cloud-side).
+  if (entry.action === "export.generate") return "exports";
+  // Batch7: a least-squares traverse run holds while migration
+  // 0016 is pending; its save/apply audit rows hold with it.
+  if (entry.action === "traverse.save" || entry.action === "traverse.apply") {
+    return "traverses";
+  }
+  if (entry.action === "import.commit") return "imports";
   if (entry.action === "point.create") return "points";
   if (entry.action === "observation.create") return "observations";
   if (entry.action === "field.capture") {
@@ -102,6 +112,9 @@ export function auditRecordHeldReason(
   if (entity === "tasks" || entity === "taskEvents" ||
       entity === "fieldNotes" || entity === "fieldChecks") {
     return `task/field audit row held: ${entity} record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
+  }
+  if (entity === "exports" || entity === "imports" || entity === "traverses") {
+    return `audit row held: ${entity} record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
   }
   if (entity === "points" || entity === "observations") {
     return `audit row held: ${entity} record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;

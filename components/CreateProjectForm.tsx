@@ -64,6 +64,7 @@ export default function CreateProjectForm({
 
   return (
     <form
+      id="new"
       onSubmit={(event) => {
         void handleSubmit(event);
       }}

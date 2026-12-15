@@ -102,6 +102,8 @@ test("QA/QC panel works end to end in the browser (AC-04)", async ({
   // Evaluate with defaults: the duplicate pair is a warning,
   // checks with nothing to examine are skipped with reasons —
   // never counted as passed (invariant 6).
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "QA/QC" }).click();
   await expect(
     page.getByRole("heading", { name: "QA/QC", exact: true }),
   ).toBeVisible();
@@ -155,9 +157,13 @@ test("QA/QC panel works end to end in the browser (AC-04)", async ({
 
   // Reload: the run record and the resolution both persist.
   await page.reload();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Overview" }).click();
   await expect(
     page.getByRole("cell", { name: "A1-DUP", exact: true }),
   ).toBeVisible();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "QA/QC" }).click();
   await expect(
     page.getByText(/QA-01 — verdict: Pass with warnings/),
   ).toBeVisible();
@@ -175,6 +181,8 @@ test("QA evaluation stays responsive in the browser (AC-09)", async ({
   await createPoints(page);
 
   const runStart = Date.now();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "QA/QC" }).click();
   await page.getByRole("button", { name: "Evaluate QA/QC" }).click();
   await expect(
     page.getByText("QA result — verdict: Pass with warnings"),

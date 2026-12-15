@@ -41,10 +41,14 @@ import { resolveActingUserId } from "./permissions";
 import { withStorageErrors } from "./storage-errors";
 import { now } from "./time";
 import { computeTraverse as computeTraversePure, normalizeStationCode } from "./traverse";
+import { computeTraverseLeastSquares } from "./traverse-lsq";
 import {
+  DEFAULT_TRAVERSE_LSQ_SIGMAS,
   TraverseError,
+  type TraverseAdjustmentMethod,
   type TraverseComputeInput,
   type TraverseLeg,
+  type TraverseLsqSigmas,
   type TraverseRun,
   type TraverseType,
 } from "./traverse-types";
@@ -77,6 +81,16 @@ export interface TraverseDefinition {
   closingAzimuth?: number;
   closingStationAngleDeg?: number;
   legs: TraverseLeg[];
+  /**
+   * Adjustment method (batch7); absent = `"compass"` (the PS-05
+   * behaviour, so existing callers are unchanged).
+   */
+  adjustmentMethod?: TraverseAdjustmentMethod;
+  /**
+   * Least-squares observation sigmas (batch7); absent fields take
+   * `DEFAULT_TRAVERSE_LSQ_SIGMAS`. Ignored by the compass method.
+   */
+  lsqSigmas?: Partial<TraverseLsqSigmas>;
 }
 
 /**
@@ -323,9 +337,16 @@ async function computeTraverseImpl(
       : {}),
     legs: legInputs,
   };
+  const adjustmentMethod = definition.adjustmentMethod ?? "compass";
   let output;
   try {
-    output = computeTraversePure(pureInput);
+    output =
+      adjustmentMethod === "least-squares"
+        ? computeTraverseLeastSquares(pureInput, {
+            ...DEFAULT_TRAVERSE_LSQ_SIGMAS,
+            ...definition.lsqSigmas,
+          })
+        : computeTraversePure(pureInput);
   } catch (caught) {
     // Degenerate inputs are named errors (D-49), not storage
     // failures: convert to a Result error. Anything else is
@@ -343,7 +364,10 @@ async function computeTraverseImpl(
       datasetVersion: scope.value.version,
       crs: crs.value,
       units: { distance: "metres", angle: "degrees" },
-      adjustmentMethod: "compass",
+      adjustmentMethod,
+      ...(output.leastSquares !== undefined
+        ? { leastSquares: output.leastSquares }
+        : {}),
       computedAt: now(),
       // Canonical station codes (M2): the resolved points' own
       // codes, not the entered case/whitespace variants.

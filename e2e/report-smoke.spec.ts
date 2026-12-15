@@ -61,6 +61,8 @@ test("Report preview, generate, register, reprint (AC-01/AC-05)", async ({
   const projectId = await createProject(page, "E2E Report Metro");
   await createDatasetWithPoints(page, projectId, "E2E report A");
 
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Review & Reports" }).click();
   await expect(
     page.getByRole("heading", { name: "Reports and delivery register" }),
   ).toBeVisible();

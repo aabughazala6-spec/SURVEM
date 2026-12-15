@@ -52,7 +52,7 @@ describe("export marking (D-171)", () => {
     expect(before.ok).toBe(true);
     if (!before.ok) return;
     const beforeText = new TextDecoder().decode(before.value.bytes);
-    expect(beforeText).toContain("# SURVEM UNAPPROVED (PS-14 D-171)");
+    expect(beforeText).toContain("# SURVEM UNAPPROVED");
     expect(before.value.record.parameters.approval?.status).toBe(
       "unapproved",
     );

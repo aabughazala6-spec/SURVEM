@@ -108,6 +108,7 @@ export function buildExportParameters(
       // still a named invalid combination there.
       ...(inputs.kind === "points" &&
       inputs.format !== "dxf" &&
+      inputs.format !== "landxml" &&
       isCrsId(inputs.targetCrs)
         ? { targetCrs: inputs.targetCrs as CrsId }
         : {}),
@@ -142,11 +143,14 @@ export function exportFormatBlockReason(
     format !== "txt" &&
     !(kind === "leveling-runs" && format === "xyz")
   ) {
+    // Batch5 points-only formats fall through here too:
+    // LandXML/GeoJSON/XLSX carry points coordinates only.
     return kind === "leveling-runs"
       ? `${format.toUpperCase()} export is points-only; leveling-runs exports as CSV/TXT/XYZ`
       : `${format.toUpperCase()} export is points-only; ${kind} exports as CSV/TXT`;
   }
-  if (format === "kml") {
+  if (format === "kml" || format === "geojson") {
+    const name = format === "kml" ? "KML" : "GeoJSON";
     // PS-09 D-95: KML from a projected dataset is an explicit
     // converted export to EPSG:4326; Egypt 1907 conversion is
     // blocked before ground-truth validation (D-99).
@@ -161,17 +165,18 @@ export function exportFormatBlockReason(
     }
     if (effective !== "EPSG:4326") {
       return crs === null
-        ? "KML requires WGS84 geographic coordinates (EPSG:4326); this dataset has no declared CRS, so there is nothing to convert from"
-        : `KML requires WGS84 geographic coordinates (EPSG:4326); this dataset is ${crs.id} — choose target CRS EPSG:4326 for an explicit converted export`;
+        ? `${name} requires WGS84 geographic coordinates (EPSG:4326); this dataset has no declared CRS, so there is nothing to convert from`
+        : `${name} requires WGS84 geographic coordinates (EPSG:4326); this dataset is ${crs.id} — choose target CRS EPSG:4326 for an explicit converted export`;
     }
   }
   if (
-    format === "dxf" &&
+    (format === "dxf" || format === "landxml") &&
     (crs === null || crs.family === "wgs84-geographic")
   ) {
+    const name = format === "dxf" ? "DXF" : "LandXML";
     return crs === null
-      ? "DXF requires a declared projected CRS in metres; this dataset has no declared CRS"
-      : `DXF requires a projected CRS in metres; this dataset is geographic (${crs.id})`;
+      ? `${name} requires a declared projected CRS in metres; this dataset has no declared CRS`
+      : `${name} requires a projected CRS in metres; this dataset is geographic (${crs.id})`;
   }
   return null;
 }

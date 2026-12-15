@@ -149,6 +149,8 @@ test("Map panel: fit, click-pick, search, layers, staleness in the browser (AC-0
   // add-point staleness path is exercised explicitly below).
   await page.reload();
 
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Map" }).click();
   const mapSection = page.getByRole("region", { name: "Map" });
   await expect(
     mapSection.getByRole("heading", { name: "Map", exact: true }),
@@ -268,7 +270,11 @@ test("Map panel: fit, click-pick, search, layers, staleness in the browser (AC-0
 
   // Adding a point announces staleness again; reload lands it
   // and search finds it.
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Overview" }).click();
   await createPoint(page, "A5", "500050", "1000050");
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Map" }).click();
   await expect(
     mapSection.getByText(/The data changed since this snapshot/),
   ).toBeVisible();
@@ -295,6 +301,8 @@ test("Geographic map declares degrees; keyboard and pinch gestures work (AC-05/0
   await createPoint(page, "G3", "31.26", "30.06");
   await page.reload();
 
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Map" }).click();
   const mapSection = page.getByRole("region", { name: "Map" });
   await expect(
     mapSection.getByText(/CRS: EPSG:4326 · Units: degrees/),

@@ -10,9 +10,10 @@ import { CRS_CATALOG, crsLabel, findCrsById } from "../crs";
 import { validateCrsDescriptor } from "../validation";
 
 describe("CRS catalog (§4.4)", () => {
-  it("has exactly the three descriptors P-07 named", () => {
+  it("has exactly the catalog descriptors (35N added batch5)", () => {
     expect(CRS_CATALOG.map((entry) => entry.id)).toEqual([
       "EPSG:4326",
+      "EPSG:32635",
       "EPSG:32636",
       "EPSG:22992",
     ]);

@@ -84,7 +84,13 @@ async function waitForWorkspaceReady() {
   // The page effect re-selects the dataset on mount (async) — wait
   // for the points table to load before typing, so the load has
   // settled.
+  // A remount reopens on the hash-persisted tab; start from the
+  // overview so the points-table wait below is meaningful.
+  fireEvent.click(await screen.findByRole("tab", { name: "Overview" }));
   await screen.findByText("S1");
+  // Panels live behind workspace tabs now; Traverse is on Compute.
+  fireEvent.click(screen.getByRole("tab", { name: "Compute" }));
+  await screen.findByRole("region", { name: "Traverse" });
 }
 
 function setField(label: string, value: string) {

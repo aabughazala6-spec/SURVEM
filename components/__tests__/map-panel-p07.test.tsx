@@ -100,6 +100,9 @@ function renderWorkspace(projectId: string, datasetId: string) {
 
 beforeEach(() => {
   stubCanvasContext();
+  // Panels live behind workspace tabs now; the workspace opens on
+  // the tab named by the URL hash.
+  window.location.hash = "#map";
 });
 
 afterEach(() => {

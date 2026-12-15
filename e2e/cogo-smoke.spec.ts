@@ -96,6 +96,8 @@ test("COGO panel works end to end in the browser (AC-01/AC-02/AC-04)", async ({
   // result context (CRS, dataset version, units) — AC-01/AC-02.
   // Exact match: the dataset title ("E2E cogo A") also contains
   // "cogo" and would otherwise collide with the panel heading.
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Compute" }).click();
   await expect(
     page.getByRole("heading", { name: "COGO", exact: true }),
   ).toBeVisible();
@@ -138,6 +140,8 @@ test("COGO panel works end to end in the browser (AC-01/AC-02/AC-04)", async ({
     page.getByRole("cell", { name: "C-01", exact: true }),
   ).toBeVisible();
   await page.reload();
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Overview" }).click();
   await expect(
     page.getByRole("cell", { name: "C-01", exact: true }),
   ).toBeVisible();
@@ -158,6 +162,8 @@ test("polygon run stays responsive in the browser (AC-09)", async ({
   await createPoint(page, "P4", "500100", "1000100");
   await createPoint(page, "P5", "500000", "1000100");
 
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Compute" }).click();
   await page.getByLabel("COGO function").selectOption("polygon");
   // Exact match: once the 4th vertex exists, the "Remove vertex N"
   // buttons also contain "Vertex N" in their accessible names.

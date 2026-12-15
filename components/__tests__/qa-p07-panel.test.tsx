@@ -199,6 +199,8 @@ describe("QA panel — archived dataset journey (P-07 m7)", () => {
     );
     // Workspace opens on the archived dataset (no error page).
     await screen.findByText(/Status: archived/);
+    // Panels live behind workspace tabs now; QA is on QA/QC.
+    fireEvent.click(screen.getByRole("tab", { name: "QA/QC" }));
     await screen.findByText("No saved QA runs yet.");
 
     fireEvent.click(screen.getByRole("button", { name: "Evaluate QA/QC" }));

@@ -15,7 +15,7 @@ import type {
   FieldPhotoMeta,
 } from "../lib/field-types";
 import { useT } from "../lib/i18n/provider";
-import { Bidi, Ltr } from "./Iso";
+import { Bidi } from "./Iso";
 
 const inputClass =
   "min-h-12 w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-base";
@@ -101,8 +101,7 @@ export default function FieldNotePhotoForm({
             }} />
         </label>
         <p className="text-sm text-neutral-300">
-          {t("field.photoCount")}: <Ltr>{photos.length}</Ltr> (
-          {t("field.photoLocalOnly")})
+          {t("field.photoCount", { count: photos.length })}
         </p>
       </fieldset>
     </>

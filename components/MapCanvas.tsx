@@ -22,6 +22,7 @@ import { drawMapScene } from "./map-draw";
 import BasemapControls from "./BasemapControls";
 import { useBasemap, type BasemapTileImage } from "./use-basemap";
 import { useT } from "../lib/i18n/provider";
+import { THEME_EVENT, currentTheme, type Theme } from "../lib/theme";
 import type {
   MapPanelSize,
   MapScene,
@@ -195,6 +196,15 @@ export default function MapCanvas(props: MapCanvasProps) {
   // context is a declared error state (P-07 m8), retried on
   // every scene/size change — never cached silently forever.
   const [contextUnavailable, setContextUnavailable] = useState(false);
+  // Batch6: canvas palette follows the theme; redraw on toggle.
+  const [theme, setTheme] = useState<Theme>(() => currentTheme());
+  useEffect(() => {
+    const onTheme = (event: Event) => {
+      setTheme((event as CustomEvent<Theme>).detail);
+    };
+    window.addEventListener(THEME_EVENT, onTheme);
+    return () => window.removeEventListener(THEME_EVENT, onTheme);
+  }, []);
   // Structured announcement (m2): re-rendered via the current
   // announcements prop, so a locale switch re-translates it.
   const [announcement, setAnnouncement] = useState<
@@ -225,11 +235,17 @@ export default function MapCanvas(props: MapCanvasProps) {
     }
     setContextUnavailable(false);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    drawMapScene(ctx, scene, size, (underCtx) => {
-      drawBasemapTiles(underCtx, basemapTiles, dpr);
-      underCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    });
-  }, [scene, size, basemapTiles]);
+    drawMapScene(
+      ctx,
+      scene,
+      size,
+      (underCtx) => {
+        drawBasemapTiles(underCtx, basemapTiles, dpr);
+        underCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      },
+      theme,
+    );
+  }, [scene, size, basemapTiles, theme]);
 
   // Wheel zoom around cursor; non-passive (no page scroll).
   useEffect(() => {

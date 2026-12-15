@@ -21,6 +21,7 @@
 import { useEffect, useState } from "react";
 import { formatDateTime } from "../lib/i18n";
 import {
+  HEIGHT_KIND_KEYS,
   VOLUME_METHOD_KEYS,
   VOLUME_PURPOSE_KEYS,
 } from "../lib/i18n/enum-keys";
@@ -127,7 +128,7 @@ export default function VolumePanel() {
         preview.comparisonApproval.status !== "approved"));
 
   const optionLabel = (option: (typeof options)[number]): string =>
-    `${option.datasetName} • v${option.datasetVersion} • ${option.usedCount} pts • ${option.heightKind} • ${formatDateTime(locale, option.createdAt)}`;
+    `${option.datasetName} • v${option.datasetVersion} • ${t("volume.optionPoints", { count: option.usedCount })} • ${t(HEIGHT_KIND_KEYS[option.heightKind])} • ${formatDateTime(locale, option.createdAt)}`;
 
   return (
     <section

@@ -1,14 +1,16 @@
 /**
  * Data-layer error localization — SURVEM-PS-11 P-05 (D-125, FR-06).
  *
- * English rendering of every matched message is byte-identical to
- * the data layer's original string; Arabic rendering translates the
- * message while keeping identifiers, codes, and named refusals
- * visible; unmatched messages pass through verbatim.
+ * English rendering of every matched message is identical to
+ * the data layer's original string except internal decision
+ * codes (D-xxx), which are never shown to users; Arabic
+ * rendering translates the message while keeping identifiers
+ * and named refusals visible; unmatched messages pass through
+ * verbatim, again minus decision codes.
  */
 
 import { describe, expect, it } from "vitest";
-import { translatorFor } from "../index";
+import { stripDecisionCodes, translatorFor } from "../index";
 import { localizeMessage, localizeMessages, localizeNamed } from "../errors";
 
 const en = translatorFor("en");
@@ -38,9 +40,12 @@ const SAMPLES = [
 ];
 
 describe("localizeMessage", () => {
-  it("English output is byte-identical for matched messages", () => {
+  it("English output matches, minus decision codes", () => {
     for (const sample of SAMPLES) {
-      expect(localizeMessage(en, sample), sample).toBe(sample);
+      expect(localizeMessage(en, sample), sample).toBe(
+        stripDecisionCodes(sample),
+      );
+      expect(localizeMessage(en, sample), sample).not.toMatch(/D-\d/);
     }
   });
 
@@ -59,6 +64,13 @@ describe("localizeMessage", () => {
     const raw = "some future refusal nobody mapped yet";
     expect(localizeMessage(en, raw)).toBe(raw);
     expect(localizeMessage(ar, raw)).toBe(raw);
+    // Decision codes are stripped even without a mapping.
+    expect(localizeMessage(en, "future refusal (D-999) by name")).toBe(
+      "future refusal by name",
+    );
+    expect(localizeMessage(ar, "future refusal (D-999) by name")).toBe(
+      "future refusal by name",
+    );
   });
 
   it("'; '-joined lists localize part by part", () => {
@@ -103,9 +115,11 @@ describe("P-07 M1: joined errors localize part by part", () => {
     "target CRS EPSG:32636 is the dataset CRS — same system, no conversion and no parameters applied; the file carries stored coordinates; identity is not a converted export, so the Egypt 1907 ground-truth block (D-99) does not apply",
   ];
 
-  it("English output is byte-identical", () => {
+  it("English output matches, minus decision codes", () => {
     for (const message of JOINED) {
-      expect(localizeMessage(en, message), message).toBe(message);
+      expect(localizeMessage(en, message), message).toBe(
+        stripDecisionCodes(message),
+      );
     }
   });
 
@@ -152,9 +166,11 @@ describe("P-07 M2: common lib messages are mapped", () => {
     "sync push points record p1: local record is missing — intent kept, nothing sent",
   ];
 
-  it("English byte-identical, Arabic translated", () => {
+  it("English matches minus decision codes, Arabic translated", () => {
     for (const message of MAPPED) {
-      expect(localizeMessage(en, message), message).toBe(message);
+      expect(localizeMessage(en, message), message).toBe(
+        stripDecisionCodes(message),
+      );
       const arabic = localizeMessage(ar, message);
       expect(/[\u0600-\u06FF]/.test(arabic), message).toBe(true);
       expect(arabic, message).not.toBe(message);

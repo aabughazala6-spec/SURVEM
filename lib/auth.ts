@@ -208,6 +208,92 @@ export async function signUpWithEmail(
   }
 }
 
+/**
+ * Request a password-reset email (batch 4). `redirectTo` is where
+ * the emailed link lands — the app passes its own
+ * `/reset-password` URL on the current origin; that origin must be
+ * in the Supabase project's redirect allow-list or Supabase falls
+ * back to the site URL. Success does NOT prove the account exists
+ * (Supabase answers the same either way, by design) — the UI words
+ * it that way and never confirms an address is registered.
+ */
+export async function requestPasswordReset(
+  email: string,
+  redirectTo: string,
+  client?: SupabaseClient,
+): Promise<AuthResult<null>> {
+  if (email.trim().length === 0 || !email.includes("@")) {
+    return failure<null>(
+      "password-reset failed: enter a valid email address",
+    );
+  }
+  const resolved = resolveClient(client);
+  if (!resolved.ok) {
+    return resolved;
+  }
+  try {
+    const { error } = await resolved.value.auth.resetPasswordForEmail(
+      email.trim(),
+      { redirectTo },
+    );
+    if (error !== null) {
+      return failure<null>(authErrorMessage("password-reset", error));
+    }
+    return { ok: true, value: null };
+  } catch (caught) {
+    const detail =
+      caught instanceof Error ? caught.message : String(caught);
+    return failure<null>(
+      `password-reset failed — Auth request failed (${detail})`,
+    );
+  }
+}
+
+/**
+ * Set a new password for the current session (batch 4). Used by
+ * the /reset-password page after the recovery link establishes a
+ * session; it equally serves an already-signed-in user changing
+ * their password, which is the same authenticated operation.
+ * Without a session Supabase refuses and that refusal is returned,
+ * never swallowed.
+ */
+export async function updatePassword(
+  newPassword: string,
+  client?: SupabaseClient,
+): Promise<AuthResult<AuthUser>> {
+  if (newPassword.length < 6) {
+    return failure<AuthUser>(
+      "password-update failed: password must be at least 6 characters",
+    );
+  }
+  const resolved = resolveClient(client);
+  if (!resolved.ok) {
+    return resolved;
+  }
+  try {
+    const { data, error } = await resolved.value.auth.updateUser({
+      password: newPassword,
+    });
+    if (error !== null) {
+      return failure<AuthUser>(
+        authErrorMessage("password-update", error),
+      );
+    }
+    if (data.user === null) {
+      return failure<AuthUser>(
+        "password-update failed: no user came back from the update",
+      );
+    }
+    return { ok: true, value: toAuthUser(data.user) };
+  } catch (caught) {
+    const detail =
+      caught instanceof Error ? caught.message : String(caught);
+    return failure<AuthUser>(
+      `password-update failed — Auth request failed (${detail})`,
+    );
+  }
+}
+
 /** Sign out and clear the local session. */
 export async function signOutUser(
   client?: SupabaseClient,

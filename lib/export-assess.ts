@@ -63,11 +63,11 @@ function eligibilityProblems(
     return problems;
   }
   if (conversion.kind === "unknown-source") {
-    problems.push({ code: "export-crs-ineligible", message: `converted export to ${conversion.targetCrs} refused: the dataset CRS "${conversion.sourceCrs}" is unknown or corrupt — the catalog is EPSG:4326, EPSG:32636, EPSG:22992 and no CRS is guessed from coordinate magnitude` });
+    problems.push({ code: "export-crs-ineligible", message: `converted export to ${conversion.targetCrs} refused: the dataset CRS "${conversion.sourceCrs}" is unknown or corrupt — the catalog is EPSG:4326, EPSG:32635, EPSG:32636, EPSG:22992 and no CRS is guessed from coordinate magnitude` });
     return problems;
   }
   if (conversion.kind === "unknown-target") {
-    problems.push({ code: "invalid-export-parameter", message: `unknown target CRS "${conversion.targetCrs}" — the catalog is EPSG:4326, EPSG:32636, EPSG:22992` });
+    problems.push({ code: "invalid-export-parameter", message: `unknown target CRS "${conversion.targetCrs}" — the catalog is EPSG:4326, EPSG:32635, EPSG:32636, EPSG:22992` });
     return problems;
   }
   if (conversion.kind === "undeclared-source") {
@@ -78,25 +78,30 @@ function eligibilityProblems(
     return problems;
   }
   const effectiveCrs = parameters.targetCrs ?? crs?.id;
-  if (parameters.format === "kml" && effectiveCrs !== "EPSG:4326") {
+  if (
+    (parameters.format === "kml" || parameters.format === "geojson") &&
+    effectiveCrs !== "EPSG:4326"
+  ) {
+    const name = parameters.format === "kml" ? "KML" : "GeoJSON";
     problems.push({
       code: "export-crs-ineligible",
       message:
         crs === null
-          ? "KML export requires WGS84 geographic coordinates (EPSG:4326); this dataset has no declared CRS, so there is nothing to convert from"
-          : `KML export requires WGS84 geographic coordinates (EPSG:4326); this dataset is ${crs.id} — choose target CRS EPSG:4326 for an explicit converted export`,
+          ? `${name} export requires WGS84 geographic coordinates (EPSG:4326); this dataset has no declared CRS, so there is nothing to convert from`
+          : `${name} export requires WGS84 geographic coordinates (EPSG:4326); this dataset is ${crs.id} — choose target CRS EPSG:4326 for an explicit converted export`,
     });
   }
   if (
-    parameters.format === "dxf" &&
+    (parameters.format === "dxf" || parameters.format === "landxml") &&
     (crs === null || crs.family === "wgs84-geographic")
   ) {
+    const name = parameters.format === "dxf" ? "DXF" : "LandXML";
     problems.push({
       code: "export-crs-ineligible",
       message:
         crs === null
-          ? "DXF export requires a declared projected CRS in metres; this dataset has no declared CRS"
-          : `DXF export requires a projected CRS in metres; this dataset is geographic (${crs.id})`,
+          ? `${name} export requires a declared projected CRS in metres; this dataset has no declared CRS`
+          : `${name} export requires a projected CRS in metres; this dataset is geographic (${crs.id})`,
     });
   }
   if (parameters.runId !== undefined) {
@@ -148,6 +153,7 @@ function pointProblems(
   const kmlOutOfRange: string[] = [];
   const kmlInvalidText: string[] = [];
   const dxfInvalidText: string[] = [];
+  const xlsxLongText: string[] = [];
   for (const point of points) {
     const sigmaBad = [point.accuracy?.sigmaE, point.accuracy?.sigmaN, point.accuracy?.sigmaH]
       .some((sigma) => sigma !== undefined && !Number.isFinite(sigma));
@@ -165,7 +171,7 @@ function pointProblems(
       if (point.elevation === null) xyzMissingElevation.push(point.code);
       if (/\s/.test(point.code)) xyzSpaceCode.push(point.code);
     }
-    if (parameters.format === "kml") {
+    if (parameters.format === "kml" || parameters.format === "geojson") {
       // Range is judged on the coordinates the file will carry:
       // stored values when unconverted; converted values are
       // in-range by engine validity (PS-09 §5.5) and their
@@ -187,6 +193,28 @@ function pointProblems(
         kmlInvalidText.push(point.code);
       }
     }
+    if (
+      parameters.format === "landxml" ||
+      parameters.format === "xlsx"
+    ) {
+      if (
+        hasInvalidXmlChars(point.code) ||
+        hasInvalidXmlChars(point.description ?? "") ||
+        hasInvalidXmlChars(point.accuracy?.fix ?? "")
+      ) {
+        kmlInvalidText.push(point.code);
+      }
+      // Excel caps a cell at 32,767 characters; a longer text
+      // cell is declared unrepresentable, never truncated.
+      if (
+        parameters.format === "xlsx" &&
+        [point.code, point.description ?? "", point.accuracy?.fix ?? ""].some(
+          (value) => value.length > 32767,
+        )
+      ) {
+        xlsxLongText.push(point.code);
+      }
+    }
     if (parameters.format === "dxf") {
       // XDATA strings cap at 255 bytes (§5.3): an escaped code past
       // the cap cannot be carried honestly, so it is declared
@@ -200,8 +228,26 @@ function pointProblems(
     problem("points with non-finite values cannot be exported", nonFinite),
     problem("XYZ requires an elevation on every point", xyzMissingElevation),
     problem("XYZ cannot carry a point code containing whitespace", xyzSpaceCode),
-    problem("coordinates outside longitude/latitude range cannot be written to KML", kmlOutOfRange),
-    problem("text with characters XML cannot carry cannot be written to KML", kmlInvalidText),
+    problem(
+      `coordinates outside longitude/latitude range cannot be written to ${parameters.format === "geojson" ? "GeoJSON" : "KML"}`,
+      kmlOutOfRange,
+    ),
+    problem(
+      `text with characters XML cannot carry cannot be written to ${parameters.format === "landxml" ? "LandXML" : parameters.format === "xlsx" ? "XLSX" : "KML"}`,
+      kmlInvalidText,
+    ),
+    problem(
+      "text longer than the XLSX cell limit of 32767 characters cannot be written to XLSX",
+      xlsxLongText,
+    ),
+    // Excel sheet cap: header + points must fit 1,048,576 rows.
+    parameters.format === "xlsx" && points.length > 1_048_575
+      ? {
+          code: "export-unrepresentable" as const,
+          message: `points exceed the XLSX sheet row limit of 1048576 rows: ${points.length} record(s)`,
+          count: points.length,
+        }
+      : null,
     problem("point codes DXF text/XDATA cannot carry", dxfInvalidText),
   ].filter((entry): entry is ExportProblem => entry !== null);
 }
@@ -225,13 +271,20 @@ function textProblems(
   // characters there would make the whole file invalid XML, so
   // they refuse by name exactly like point text (D-75).
   if (
-    parameters.format === "kml" &&
+    (parameters.format === "kml" ||
+      parameters.format === "landxml" ||
+      parameters.format === "xlsx") &&
     hasInvalidXmlChars(snapshot.datasetName)
   ) {
+    const name =
+      parameters.format === "kml"
+        ? "KML"
+        : parameters.format === "landxml"
+          ? "LandXML"
+          : "XLSX";
     problems.push({
       code: "export-unrepresentable",
-      message:
-        "the dataset name contains characters XML cannot carry and cannot be written to KML",
+      message: `the dataset name contains characters XML cannot carry and cannot be written to ${name}`,
       count: 1,
     });
   }

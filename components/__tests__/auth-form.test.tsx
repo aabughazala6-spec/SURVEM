@@ -14,6 +14,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AuthForm from "../AuthForm";
 import AuthProvider from "../AuthProvider";
+import { db } from "../../lib/db";
 
 const mocks = vi.hoisted(() => ({
   configured: true,
@@ -40,6 +41,11 @@ vi.mock("../../lib/auth", () => ({
     value: { id: "user-2", email: "b@example.com" },
   }),
   signOutUser: async () => ({ ok: true, value: null }),
+  requestPasswordReset: async () => ({ ok: true, value: null }),
+  updatePassword: async () => ({
+    ok: true,
+    value: { id: "user-1", email: "a@example.com" },
+  }),
   subscribeToAuthChanges: () => ({ ok: true, value: () => {} }),
 }));
 
@@ -104,11 +110,94 @@ describe("AuthForm (Auth wiring)", () => {
     ).toBeTruthy();
   });
 
+  it("forgot password: sends a reset link and confirms neutrally", async () => {
+    renderForm();
+    fireEvent.click(
+      await screen.findByText("Sign in", { selector: "button" }),
+    );
+    fireEvent.click(screen.getByText("Forgot password?"));
+    expect(screen.queryByPlaceholderText("Password")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("Email"), {
+      target: { value: "a@example.com" },
+    });
+    fireEvent.click(
+      screen.getByText("Send reset link", {
+        selector: "button[type=submit]",
+      }),
+    );
+    expect(
+      await screen.findByText(/If an account exists for a@example\.com/),
+    ).toBeTruthy();
+  });
+
   it("signed in: shows the email and a Sign out button", async () => {
     mocks.sessionUser = { id: "user-1", email: "a@example.com" };
     renderForm();
     expect(await screen.findByText("a@example.com")).toBeTruthy();
     expect(screen.getByText("Sign out")).toBeTruthy();
     expect(screen.queryByPlaceholderText("Email")).toBeNull();
+  });
+
+  it("sign-out with unsynced work warns; cancel stays signed in, data intact", async () => {
+    mocks.sessionUser = { id: "user-1", email: "a@example.com" };
+    await db.syncOutbox.add({
+      id: "outbox-1",
+      projectId: "p1",
+      entity: "projects",
+      recordId: "p1",
+      operation: "upsert",
+      actorId: "user-1",
+      createdAt: 1,
+      attempts: 0,
+    });
+    renderForm();
+    fireEvent.click(await screen.findByText("Sign out"));
+    expect(
+      await screen.findByText(/1 unsynced change\(s\) on this device/),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByText("Stay signed in"));
+    expect(await screen.findByText("a@example.com")).toBeTruthy();
+    expect(await db.syncOutbox.count()).toBe(1);
+  });
+
+  it("sign-out confirmed wipes the local replica and signs out", async () => {
+    mocks.sessionUser = { id: "user-1", email: "a@example.com" };
+    await db.projects.add({
+      id: "p1",
+      name: "Local project",
+      status: "active",
+      createdBy: "user-1",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    await db.syncOutbox.add({
+      id: "outbox-1",
+      projectId: "p1",
+      entity: "projects",
+      recordId: "p1",
+      operation: "upsert",
+      actorId: "user-1",
+      createdAt: 1,
+      attempts: 0,
+    });
+    renderForm();
+    fireEvent.click(await screen.findByText("Sign out"));
+    fireEvent.click(await screen.findByText("Sign out and erase"));
+    // Signed-out state returns and every table is empty.
+    expect(
+      await screen.findByText("Sign in", { selector: "button" }),
+    ).toBeTruthy();
+    expect(await db.projects.count()).toBe(0);
+    expect(await db.syncOutbox.count()).toBe(0);
+  });
+
+  it("sign-out with an empty replica needs no confirmation", async () => {
+    mocks.sessionUser = { id: "user-1", email: "a@example.com" };
+    renderForm();
+    fireEvent.click(await screen.findByText("Sign out"));
+    expect(
+      await screen.findByText("Sign in", { selector: "button" }),
+    ).toBeTruthy();
+    expect(screen.queryByText("Sign out and erase")).toBeNull();
   });
 });

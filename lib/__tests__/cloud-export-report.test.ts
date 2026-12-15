@@ -177,7 +177,7 @@ describe("M8 gated cloud export", () => {
     expect(file.content).toContain(`# cloud-id: ${s.cloud.id}`);
     expect(file.content).toContain(`# original-sha256: ${HASH}`);
     expect(file.content).toContain("# decimation: grid-closest cell=1");
-    expect(file.content).toContain("UNAPPROVED (PS-14 D-171)");
+    expect(file.content).toContain("UNAPPROVED");
     expect(await db.exports.count()).toBe(1);
     const audit = await db.auditLog
       .where("action").equals("export.generate").toArray();

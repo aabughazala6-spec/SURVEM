@@ -264,6 +264,40 @@ function fail(message: string): { ok: false; errors: string[] } {
 }
 
 /**
+ * Shared intake guards (§4.5): size limit before decoding,
+ * UTF-8 fatal decode, BOM strip. The structured parsers
+ * (batch5) run exactly these, so no format gets a laxer door.
+ */
+export function decodeImportText(
+  input: ImportFileInput,
+): ValidationResult<string> {
+  if (input.fileSizeBytes > MAX_IMPORT_FILE_BYTES) {
+    return fail(
+      `file "${input.fileName}" is ${input.fileSizeBytes} bytes — over the 10 MB import limit (D-21)`,
+    );
+  }
+  if (input.bytes.byteLength > MAX_IMPORT_FILE_BYTES) {
+    return fail(
+      `file "${input.fileName}" is ${input.bytes.byteLength} bytes — over the 10 MB import limit (D-21)`,
+    );
+  }
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true }).decode(input.bytes);
+  } catch {
+    return fail(
+      `file "${input.fileName}" is not valid UTF-8 — only UTF-8 files can be imported (§4.5)`,
+    );
+  }
+  // A leading BOM is stripped when present (§4.5); anything else
+  // about the encoding is already rejected above.
+  if (text.charCodeAt(0) === 0xfeff) {
+    text = text.slice(1);
+  }
+  return { ok: true, value: text };
+}
+
+/**
  * Parse file bytes into raw cells. Pure except for the UTF-8 decode
  * (fatal) — no storage access, no side effects. File-level problems
  * return `{ ok: false }` with a message the caller surfaces and
@@ -280,34 +314,14 @@ export function parseImportFile(
   format: ImportFormat,
   delimiter?: ImportDelimiter,
 ): ValidationResult<ParsedFile> {
-  if (input.fileSizeBytes > MAX_IMPORT_FILE_BYTES) {
-    return fail(
-      `file "${input.fileName}" is ${input.fileSizeBytes} bytes — over the 10 MB import limit (D-21)`,
-    );
-  }
-  if (input.bytes.byteLength > MAX_IMPORT_FILE_BYTES) {
-    return fail(
-      `file "${input.fileName}" is ${input.bytes.byteLength} bytes — over the 10 MB import limit (D-21)`,
-    );
-  }
   if (delimiter !== undefined && !isImportDelimiter(delimiter)) {
     return fail(
       `file "${input.fileName}" has an unsupported delimiter "${delimiter}" — use comma, semicolon, Tab or pipe (§4.5)`,
     );
   }
-  let text: string;
-  try {
-    text = new TextDecoder("utf-8", { fatal: true }).decode(input.bytes);
-  } catch {
-    return fail(
-      `file "${input.fileName}" is not valid UTF-8 — only UTF-8 files can be imported (§4.5)`,
-    );
-  }
-  // A leading BOM is stripped when present (§4.5); anything else
-  // about the encoding is already rejected above.
-  if (text.charCodeAt(0) === 0xfeff) {
-    text = text.slice(1);
-  }
+  const decoded = decodeImportText(input);
+  if (!decoded.ok) return decoded;
+  let text = decoded.value;
   // NUL bytes cannot appear in UTF-8 text: a file that decodes
   // "successfully" but contains them is almost certainly UTF-16
   // without a BOM (UTF-16 with a BOM is already rejected by the

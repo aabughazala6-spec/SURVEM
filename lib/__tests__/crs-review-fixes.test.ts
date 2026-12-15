@@ -72,7 +72,7 @@ describe("CRS review fixes (PS-09 P-08)", () => {
     const text = generatedText(converted.value);
     expect(text.startsWith("# SURVEM converted export: sourceCrs=EPSG:32636")).toBe(true);
     expect(text).toContain("targetCrs=EPSG:4326");
-    expect(text).toContain("parameterSetVersion=crs-params-v1");
+    expect(text).toContain("parameterSetVersion=crs-params-v2");
     expect(text).toContain("axes=longitude,latitude");
     expect(text).toContain("row format: code longitude latitude elevation(metres)");
     expect(text).toContain("U1 31.23570000 30.04440000 25\r\n");
@@ -105,7 +105,7 @@ describe("CRS review fixes (PS-09 P-08)", () => {
     // PS-14 D-171 declared byte change: unconverted XYZ now carries
     // the UNAPPROVED header line (no conversion context).
     expect(generatedText(plain.value).startsWith(
-      "# SURVEM UNAPPROVED (PS-14 D-171):",
+      "# SURVEM UNAPPROVED:",
     )).toBe(true);
     expect(generatedText(plain.value)).not.toContain("converted export");
     expect(plain.value.record.fileName).not.toContain("-to-epsg");

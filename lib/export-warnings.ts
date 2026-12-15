@@ -35,7 +35,8 @@ export function exportWarnings(
   const tabular =
     parameters.format === "csv" ||
     parameters.format === "txt" ||
-    parameters.format === "xyz";
+    parameters.format === "xyz" ||
+    parameters.format === "xlsx";
   if (tabular && snapshot.crs === null && parameters.targetCrs === undefined) {
     warnings.push({
       code: "undeclared-crs",
@@ -78,14 +79,21 @@ export function exportWarnings(
       });
     }
   }
-  if (parameters.format === "kml" && selection.kind === "points") {
+  if (
+    (parameters.format === "kml" || parameters.format === "geojson") &&
+    selection.kind === "points"
+  ) {
     const nonOrthometric = selection.points.filter(
       (p) => p.elevation !== null && p.heightKind !== "orthometric",
     ).length;
     if (nonOrthometric > 0) {
+      const name = parameters.format === "kml" ? "KML" : "GeoJSON";
       warnings.push({
-        code: "kml-height-kind",
-        message: `${nonOrthometric} elevated point(s) are not orthometric; KML altitude is written as recorded with heightKind declared, no geoid conversion`,
+        code:
+          parameters.format === "kml"
+            ? "kml-height-kind"
+            : "geojson-height-kind",
+        message: `${nonOrthometric} elevated point(s) are not orthometric; ${name} altitude is written as recorded with heightKind declared, no geoid conversion`,
         count: nonOrthometric,
       });
     }

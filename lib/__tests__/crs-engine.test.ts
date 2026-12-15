@@ -64,7 +64,7 @@ describe("definitions (D-97/D-98)", () => {
     expect(CRS_DEFINITIONS["EPSG:22992"].proj4).toContain("+lon_0=31");
     expect(CRS_DEFINITIONS["EPSG:22992"].proj4).toContain("+x_0=615000");
     expect(CRS_DEFINITIONS["EPSG:22992"].proj4).toContain("+y_0=810000");
-    expect(CRS_PARAMETER_SET_VERSION).toBe("crs-params-v1");
+    expect(CRS_PARAMETER_SET_VERSION).toBe("crs-params-v2");
   });
 
   it("validation status and export block follow D-99", () => {

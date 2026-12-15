@@ -8,11 +8,11 @@
 export const enAi = {
   "ai.title": "AI Assistant",
   "ai.note":
-    "Explanation assistant only: the deterministic engine is the numerical truth. Every output is a generated draft, its numbers copied from stored records and cited. The assistant never calculates, writes, or approves (D-289/D-294).",
+    "Explanation assistant only: the deterministic engine is the numerical truth. Every output is a generated draft, its numbers copied from stored records and cited. The assistant never calculates, writes, or approves.",
   "ai.loading": "Loading assistant records…",
   "ai.notMember": "You are not a member of this project.",
   "ai.roleDenied":
-    "The assistant is available to Admin and Engineer members in v1; Field explanation is deferred (D-302).",
+    "The assistant is available to Admin and Engineer members in v1; Field explanation is deferred.",
   "ai.loadError": "Assistant records could not be loaded: {error}",
   "ai.scopeNote":
     "Scope: this dataset's points, the latest stored QA run and its issues, stored reports, and this project's tasks — read under your own permissions, offline-capable.",
@@ -112,7 +112,7 @@ export const enAi = {
   "ai.error.unauthorized":
     "Not authorized: sign in again, then retry. Nothing was sent to a provider.",
   "ai.error.roleDenied":
-    "Role denied: the cloud assistant is Admin/Engineer only (D-302).",
+    "Role denied: the cloud assistant is Admin/Engineer only.",
   "ai.error.invalid":
     "The request was refused as invalid. Nothing was sent to a provider.",
   "ai.error.tooLarge":

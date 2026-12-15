@@ -33,6 +33,12 @@ export const enCore = {
   "dashboard.datasets": "Datasets",
   "dashboard.points": "Points",
   "dashboard.archived": "{count} archived",
+  "dashboard.archivedCounts":
+    "Archived (not counted above): {projects} project(s), {datasets} dataset(s), {points} point(s).",
+  "dashboard.loading": "Loading…",
+  "dashboard.loadError": "Could not load the dashboard from this device.",
+  "dashboard.retry": "Retry",
+  "dashboard.syncChecking": "Checking sync status…",
   "dashboard.recent": "Recent projects",
   "dashboard.noProjects": "No projects yet — create your first project.",
   "dashboard.newProject": "New project",
@@ -41,9 +47,18 @@ export const enCore = {
   "dashboard.syncNotConfigured": "Cloud is not configured in this environment; local work continues.",
   "dashboard.syncSignedOut": "Sign in to sync with the cloud; local work continues.",
   "dashboard.syncPending": "{count} change(s) waiting to sync.",
-  "dashboard.syncUpToDate": "Everything is synced.",
+  "dashboard.syncUpToDate":
+    "No changes waiting to sync on this device.",
 
   // Shared words
+  "common.errorTitle": "Something went wrong",
+  "common.errorBody":
+    "This page could not be shown. Your saved work on this device is not changed by this error.",
+  "common.errorRetry": "Try again",
+  "common.notFoundTitle": "Page not found",
+  "common.notFoundBody":
+    "The page you asked for does not exist or may have moved.",
+  "common.goDashboard": "Go to Dashboard",
   "common.cancel": "Cancel",
   "common.save": "Save",
   "common.saveChanges": "Save changes",
@@ -120,6 +135,13 @@ export const enCore = {
   "common.method.manual": "Manual",
   "common.method.other": "Other",
 
+  // Dataset source kinds (English matches the stored kind text).
+  "common.sourceKind.manual": "manual",
+  "common.sourceKind.csv-import": "csv-import",
+  "common.sourceKind.design-file": "design-file",
+  "common.sourceKind.field": "field",
+  "common.sourceKind.total-station": "total-station",
+
   // Auth (header form; Supabase email templates are out of scope, D-131)
   "auth.notConfigured": "Auth not configured — local-only mode",
   "auth.notConfiguredTitle":
@@ -134,6 +156,36 @@ export const enCore = {
   "auth.createAccount": "Create account",
   "auth.createInstead": "Create an account instead",
   "auth.signInInstead": "Sign in instead",
+  // Batch 4: password reset + sign-out local-data lock
+  "auth.forgotPassword": "Forgot password?",
+  "auth.sendResetLink": "Send reset link",
+  "auth.sendingResetLink": "Sending…",
+  "auth.resetLinkSent":
+    "If an account exists for {email}, a password-reset link is on its way. Check your inbox (and spam).",
+  "auth.backToSignIn": "Back to sign in",
+  "auth.resetTitle": "Set a new password",
+  "auth.newPassword": "New password",
+  "auth.confirmPassword": "Confirm new password",
+  "auth.passwordMismatch": "The two passwords do not match.",
+  "auth.updatePassword": "Update password",
+  "auth.updatingPassword": "Updating…",
+  "auth.passwordUpdated":
+    "Password updated. You are signed in — continue to the app.",
+  "auth.resetLinkInvalid":
+    "This reset link is invalid or has expired. Request a new one from the sign-in form.",
+  "auth.resetChecking": "Checking the reset link…",
+  "auth.goHome": "Go to the app",
+  "auth.signOutPendingWarning":
+    "You have {count} unsynced change(s) on this device. Signing out erases the local copy, and those changes will be permanently lost. Sync first if you need them.",
+  "auth.signOutEraseWarning":
+    "Signing out erases this device's local copy of your data. Synced data will download again when you sign back in.",
+  "auth.signOutAndErase": "Sign out and erase",
+  "auth.signingOut": "Signing out…",
+  "auth.staySignedIn": "Stay signed in",
+  "auth.signOutCheckFailed":
+    "Could not check for unsynced changes, so sign-out was stopped. Try again.",
+  "auth.signOutWipeFailed":
+    "Could not erase the local data, so you are still signed in. Nothing was signed out — try again.",
 
   // Projects list + create form
   "projects.title": "Projects",
@@ -175,7 +227,7 @@ export const enCore = {
   "datasets.unknownCrs": "Unknown CRS selected.",
   "datasets.noCrsYet": "No CRS yet",
   "datasets.crsFrozen":
-    "CRS: {crs} — frozen while this dataset has points (D-06).",
+    "CRS: {crs} — frozen while this dataset has points.",
   "datasets.projectArchivedNote":
     "Project is archived — dataset changes are frozen until it is unarchived.",
   "datasets.archivedNote":
@@ -210,6 +262,16 @@ export const enCore = {
   "workspace.createdOn": "— created {date}",
   "workspace.scopeNote":
     "Every operation here runs against this dataset only (dataset-scoped by construction, FR-07). No dataset-scoped operation may run from a route without an explicit datasetId (§6.1).",
+  "workspace.tabsLabel": "Dataset workspace sections",
+  "workspace.tab.overview": "Overview",
+  "workspace.tab.map": "Map",
+  "workspace.tab.transfer": "Import & Export",
+  "workspace.tab.compute": "Compute",
+  "workspace.tab.qa": "QA/QC",
+  "workspace.tab.terrain": "Terrain & Volumes",
+  "workspace.tab.review": "Review & Reports",
+  "workspace.tab.assistant": "Assistant",
+  "workspace.tabLoading": "Loading section…",
 
   // Points table + create/edit forms
   "points.title": "Points",
@@ -227,7 +289,7 @@ export const enCore = {
   "points.page": "Page {page} — {size} per page",
   "points.new": "New point",
   "points.crsReadOnly":
-    "CRS: {id} — {name} (read-only; points record the dataset's CRS, D-06)",
+    "CRS: {id} — {name} (read-only; points record the dataset's CRS)",
   "points.noCrsNote":
     "This dataset has no declared CRS — declare it before adding points (FR-09).",
   "points.elevationOptional": "Elevation (m, optional)",
@@ -246,7 +308,7 @@ export const enCore = {
   // Observations
   "obs.title": "Observations",
   "obs.intro":
-    "Raw-measurement evidence (D-05): observations are never edited — a correction is a new observation. Archive/Unarchive are the only changes.",
+    "Raw-measurement evidence: observations are never edited — a correction is a new observation. Archive/Unarchive are the only changes.",
   "obs.showingForPoint": "Showing observations for point {code}.",
   "obs.showingForDataset": "Showing observations for this dataset.",
   "obs.showAll": "Show all dataset observations",

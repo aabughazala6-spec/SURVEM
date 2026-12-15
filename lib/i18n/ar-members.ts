@@ -1,0 +1,51 @@
+/**
+ * Arabic members & invites messages — batch 3 (migration 0014).
+ * Western digits everywhere (D-127). Typed by the English keys:
+ * a missing or extra key fails tsc.
+ */
+import type { EnMembers } from "./en-members";
+
+export const arMembers: Record<keyof EnMembers, string> = {
+  "members.title": "أعضاء المشروع",
+  "members.note": "إدارة الأعضاء سحابية فقط: تحتاج تسجيل دخول واتصالًا، وغير متاحة دون اتصال أو في الوضع المحلي، ولا تُحفظ لتُزامَن لاحقًا. تُطبَّق التغييرات في السحابة فورًا وتصل الأجهزة الأخرى عند مزامنتها التالية. حتى يُزامن جهاز العضو المحذوف، قد يظل المشروع ظاهرًا عنده محليًا، لكن وصوله السحابي ممنوع بالفعل.",
+  "members.notConfigured": "السحابة غير مُهيأة في هذا النشر، فلا يمكن إدارة الأعضاء من هنا.",
+  "members.signedOut": "سجّل الدخول لعرض أعضاء هذا المشروع وإدارتهم.",
+  "members.notReady": "الأعضاء غير متاحين بعد: لم يُطبَّق ترحيل السحابة الخاص بالأعضاء والدعوات (0014). لا يتأثر أي شيء آخر.",
+  "members.loading": "جارٍ تحميل الأعضاء…",
+  "members.loadError": "تعذّر تحميل الأعضاء: {error}",
+  "members.empty": "لا يوجد أعضاء سحابيون لهذا المشروع بعد. زامن المشروع إلى السحابة أولًا، ثم أدر الأعضاء من هنا.",
+  "members.you": "أنت",
+  "members.unknownMember": "عضو (لم يُسجَّل ملفه بعد)",
+  "members.readOnlyNote": "مشرفو المشروع فقط يمكنهم الدعوة أو تغيير الأدوار أو حذف الأعضاء.",
+  "members.inviteTitle": "دعوة بالبريد الإلكتروني",
+  "members.inviteEmail": "البريد الإلكتروني",
+  "members.inviteRole": "الدور",
+  "members.inviteSend": "إرسال الدعوة",
+  "members.inviteSending": "جارٍ الإرسال…",
+  "members.inviteSent": "أُرسلت الدعوة إلى {email}. ستظهر له في لوحته بعد تسجيل الدخول بهذا العنوان — SURVEM نفسه لا يرسل بريدًا.",
+  "members.inviteInvalidEmail": "أدخل بريدًا إلكترونيًا صحيحًا.",
+  "members.inviteAlreadyMember": "{email} عضو بالفعل في هذا المشروع.",
+  "members.inviteAlreadyPending": "توجد دعوة معلّقة لـ {email} بالفعل. ألغِها أولًا إن احتجت دورًا مختلفًا.",
+  "members.pendingTitle": "الدعوات المعلّقة",
+  "members.pendingEmpty": "لا توجد دعوات معلّقة.",
+  "members.revoke": "إلغاء",
+  "members.revoked": "أُلغيت دعوة {email}.",
+  "members.remove": "حذف",
+  "members.removeConfirm": "تأكيد الحذف",
+  "members.removed": "حُذف العضو. انتهى وصوله السحابي الآن؛ ويتوقف جهازه عن عرض المشروع بعد مزامنته التالية.",
+  "members.roleChanged": "حُدِّث الدور.",
+  "members.lastAdminNote": "آخر مشرف — لا يمكن حذفه أو تخفيض دوره. رقِّ مشرفًا آخر أولًا.",
+  "members.actionError": "فشل الإجراء: {error}",
+  "members.auditWarning": "طُبِّق التغيير، لكن كتابة سجل التدقيق فشلت. التغيير قائم؛ أبلغ مشرف المشروع.",
+  "invites.bannerTitle": "دعوات مشاريع موجهة إليك",
+  "invites.bannerLine": "دُعيت إلى «{project}» بدور {role}.",
+  "invites.accept": "قبول",
+  "invites.accepting": "جارٍ القبول…",
+  "invites.accepted": "انضممت إلى «{project}». شغّل المزامنة لسحب المشروع إلى هذا الجهاز.",
+  "invites.alreadyMember": "كنت عضوًا بالفعل في «{project}»؛ أُغلقت الدعوة ودورك لم يتغير.",
+  "invites.acceptError": "تعذّر قبول الدعوة: {error}",
+  "error.inviteNotPending": "الدعوة لم تعد معلّقة ولا يمكن تغييرها",
+  "error.inviteAcceptNoResult": "لم يُرجع القبول أي نتيجة",
+  "error.inviteAcceptNoRole": "لم يُرجع القبول أي دور",
+  "error.membershipChangeRefused": "رُفض تغيير العضوية (لست مشرفًا، أو حُذف العضو بالفعل)",
+};

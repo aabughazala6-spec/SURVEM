@@ -35,10 +35,20 @@ import type { TaskRecord, TaskStatus } from "./task-types";
 // ---------------------------------------------------------------------------
 
 /**
- * Export formats (D-65): tabular CSV/TXT/XYZ, DXF, KML. KMZ is
+ * Export formats (D-65): tabular CSV/TXT/XYZ, DXF, KML; batch5
+ * adds LandXML / GeoJSON / XLSX points interchange. KMZ is
  * deferred. Extension is by spec revision only (D-02 pattern).
  */
-export const EXPORT_FORMATS = ["csv", "txt", "xyz", "dxf", "kml"] as const;
+export const EXPORT_FORMATS = [
+  "csv",
+  "txt",
+  "xyz",
+  "dxf",
+  "kml",
+  "landxml",
+  "geojson",
+  "xlsx",
+] as const;
 export type ExportFormat = (typeof EXPORT_FORMATS)[number];
 
 /**
@@ -262,6 +272,7 @@ export const EXPORT_WARNING_CODES = [
   "dxf-missing-elevation",
   "dxf-description-omitted",
   "kml-height-kind",
+  "geojson-height-kind",
   "qa-issues-capped",
   "tabular-formula-sanitized",
   "conversion-identity",
@@ -301,7 +312,14 @@ export interface ExportAssessment {
  * the export record is built from (§4.2).
  */
 export interface ExportContent {
+  /**
+   * Text content; empty for the binary XLSX writer, whose exact
+   * bytes ride in `bytes` (batch5) — hashing/download use the
+   * bytes verbatim, never a UTF-8 re-encode of a lossy string.
+   */
   content: string;
+  /** Binary content (XLSX zip); absent for text formats. */
+  bytes?: Uint8Array;
   warnings: ExportWarning[];
   recordCount: number;
   archivedCount: number;

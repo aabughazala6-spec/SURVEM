@@ -295,8 +295,8 @@ export function parseAiQuery(
     has(q, "approve", "delete", "edit", "create", "اعتمد", "احذف", "عدّل", "عدل ", "أنشئ", "انشئ", "احسب", "calculate", "compute")
   ) {
     return refuse("read-only-assistant", {
-      ar: "المساعد قراءة وشرح فقط: لا اعتماد ولا تعديل ولا حساب هندسي (D-289/D-294).",
-      en: "The assistant is read/explain only: no approval, editing, or engineering computation (D-289/D-294).",
+      ar: "المساعد قراءة وشرح فقط: لا اعتماد ولا تعديل ولا حساب هندسي.",
+      en: "The assistant is read/explain only: no approval, editing, or engineering computation.",
     });
   }
   const list = has(q, "list", "show", "which", "اعرض", "قائمة", "إيه", "ايه", "ما هي", "مين");

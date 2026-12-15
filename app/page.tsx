@@ -3,11 +3,16 @@
 /**
  * Dashboard — root page. Counts, recent projects, quick actions and
  * cloud-sync summary from the local replica (Dexie) + auth state.
+ * Loading and failure are shown as themselves — never an eternal
+ * placeholder — and no sync state is claimed before the session
+ * and the local outbox have actually been read.
  */
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../components/AuthProvider";
+import DemoProjectPanel from "../components/DemoProjectPanel";
+import InviteBanner from "../components/InviteBanner";
 import { Bidi } from "../components/Iso";
 import {
   deriveDashboard,
@@ -20,44 +25,63 @@ import { useT } from "../lib/i18n/provider";
 
 export default function DashboardPage() {
   const { t, locale } = useT();
-  const { user, configured } = useAuth();
+  const { user, configured, loading: authLoading } = useAuth();
   const [summary, setSummary] = useState<DashboardSummary | null>(null);
   const [pending, setPending] = useState(0);
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
+
+  const load = useCallback(async () => {
+    setLoadState("loading");
+    try {
+      const [projects, datasets, points, pendingCount] = await Promise.all([
+        db.projects.toArray(),
+        db.datasets.toArray(),
+        db.points.toArray(),
+        db.syncOutbox.count(),
+      ]);
+      setSummary(deriveDashboard(projects, datasets, points));
+      setPending(pendingCount);
+      setLoadState("ready");
+    } catch {
+      setSummary(null);
+      setLoadState("error");
+    }
+  }, []);
 
   useEffect(() => {
-    let alive = true;
-    void (async () => {
-      const [projects, datasets, pointCount, pendingCount] =
-        await Promise.all([
-          db.projects.toArray(),
-          db.datasets.toArray(),
-          db.points.count(),
-          db.syncOutbox.count(),
-        ]);
-      if (!alive) return;
-      setSummary(deriveDashboard(projects, datasets, pointCount));
-      setPending(pendingCount);
-    })();
-    return () => {
-      alive = false;
-    };
-  }, [user]);
+    void load();
+  }, [load, user]);
 
-  const syncKind = deriveSyncSummary(configured, user !== null, pending);
+  const syncKind = deriveSyncSummary(
+    configured,
+    user !== null,
+    pending,
+    !authLoading && loadState === "ready",
+  );
   const syncText =
-    syncKind === "not-configured"
-      ? t("dashboard.syncNotConfigured")
-      : syncKind === "signed-out"
-        ? t("dashboard.syncSignedOut")
-        : syncKind === "pending"
-          ? t("dashboard.syncPending", { count: pending })
-          : t("dashboard.syncUpToDate");
+    syncKind === "checking"
+      ? t("dashboard.syncChecking")
+      : syncKind === "not-configured"
+        ? t("dashboard.syncNotConfigured")
+        : syncKind === "signed-out"
+          ? t("dashboard.syncSignedOut")
+          : syncKind === "pending"
+            ? t("dashboard.syncPending", { count: pending })
+            : t("dashboard.syncUpToDate");
 
   const cards = [
     { label: t("dashboard.projects"), value: summary?.projectCount },
     { label: t("dashboard.datasets"), value: summary?.datasetCount },
     { label: t("dashboard.points"), value: summary?.pointCount },
   ];
+  const archivedTotal =
+    summary === null
+      ? 0
+      : summary.archivedProjectCount +
+        summary.archivedDatasetCount +
+        summary.archivedPointCount;
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
@@ -66,24 +90,59 @@ export default function DashboardPage() {
       </h1>
       <p className="mt-2 text-neutral-300">{t("home.tagline")}</p>
 
-      <section className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
-        {cards.map((card) => (
-          <div key={card.label} className="panel p-6 shadow-card">
-            <p className="text-sm text-neutral-400">{card.label}</p>
-            <p className="mt-2 text-3xl font-bold text-neutral-50" dir="ltr">
-              {card.value ?? "—"}
+      <InviteBanner />
+
+      {loadState === "error" ? (
+        <section className="panel mt-8 p-6 shadow-card">
+          <p role="alert" className="text-red-300">
+            {t("dashboard.loadError")}
+          </p>
+          <button
+            type="button"
+            onClick={() => void load()}
+            className="btn-secondary mt-4 inline-block"
+          >
+            {t("dashboard.retry")}
+          </button>
+        </section>
+      ) : (
+        <>
+          <section className="mt-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
+            {cards.map((card) => (
+              <div key={card.label} className="panel p-6 shadow-card">
+                <p className="text-sm text-neutral-400">{card.label}</p>
+                <p
+                  className="mt-2 text-3xl font-bold text-neutral-50"
+                  dir="ltr"
+                >
+                  {loadState === "loading" ? "…" : card.value}
+                </p>
+              </div>
+            ))}
+          </section>
+          {loadState === "loading" && (
+            <p role="status" className="mt-3 text-sm text-neutral-400">
+              {t("dashboard.loading")}
             </p>
-          </div>
-        ))}
-      </section>
-      {summary !== null && summary.archivedProjectCount > 0 && (
-        <p className="mt-3 text-sm text-neutral-500">
-          {t("dashboard.archived", { count: summary.archivedProjectCount })}
-        </p>
+          )}
+          {summary !== null && archivedTotal > 0 && (
+            <p className="mt-3 text-sm text-neutral-500">
+              {t("dashboard.archivedCounts", {
+                projects: summary.archivedProjectCount,
+                datasets: summary.archivedDatasetCount,
+                points: summary.archivedPointCount,
+              })}
+            </p>
+          )}
+        </>
+      )}
+
+      {loadState === "ready" && summary?.projectCount === 0 && (
+        <DemoProjectPanel />
       )}
 
       <section className="mt-8 flex flex-wrap gap-3">
-        <Link href="/projects" className="btn-primary inline-block">
+        <Link href="/projects#new" className="btn-primary inline-block">
           {t("dashboard.newProject")}
         </Link>
         <Link href="/field" className="btn-secondary inline-block">
@@ -105,8 +164,12 @@ export default function DashboardPage() {
         <h2 className="text-lg font-semibold text-neutral-50">
           {t("dashboard.recent")}
         </h2>
-        {summary === null ? (
-          <p className="mt-3 text-neutral-400">—</p>
+        {loadState === "loading" ? (
+          <p role="status" className="mt-3 text-neutral-400">
+            {t("dashboard.loading")}
+          </p>
+        ) : loadState === "error" || summary === null ? (
+          <p className="mt-3 text-neutral-400">{t("dashboard.loadError")}</p>
         ) : summary.recentProjects.length === 0 ? (
           <p className="mt-3 text-neutral-400">{t("dashboard.noProjects")}</p>
         ) : (

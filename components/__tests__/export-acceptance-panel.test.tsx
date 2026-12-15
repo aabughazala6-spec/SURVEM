@@ -70,7 +70,13 @@ async function renderWorkspace(projectId: string, datasetId: string) {
       />
     </Suspense>,
   );
+  // A remount reopens on the hash-persisted tab; start from the
+  // overview so the points-table wait below is meaningful.
+  fireEvent.click(await screen.findByRole("tab", { name: "Overview" }));
   await screen.findByText("A1");
+  // Panels live behind workspace tabs now; Export is on
+  // Import & Export.
+  fireEvent.click(screen.getByRole("tab", { name: "Import & Export" }));
   await screen.findByText("No export records yet.");
 }
 

@@ -17,6 +17,10 @@
 
 import { detectMapping, suggestXyzMapping } from "./import-mapping";
 import {
+  isStructuredImportFormat,
+  parseStructuredImportFile,
+} from "./import-structured";
+import {
   MAX_IMPORT_FILE_BYTES,
   parseImportFile,
   type ImportDelimiter,
@@ -57,12 +61,15 @@ export interface PickedImportFile {
   sampleRows: readonly (readonly string[])[];
 }
 
-/** Format from a file extension (D-13: tabular formats only). */
+/** Format from a file extension (tabular + batch5 structured). */
 function formatFromFileName(fileName: string): ImportFormat | null {
   const lower = fileName.toLowerCase();
   if (lower.endsWith(".csv")) return "csv";
   if (lower.endsWith(".txt")) return "txt";
   if (lower.endsWith(".xyz")) return "xyz";
+  if (lower.endsWith(".landxml") || lower.endsWith(".xml")) return "landxml";
+  if (lower.endsWith(".geojson") || lower.endsWith(".json")) return "geojson";
+  if (lower.endsWith(".dxf")) return "dxf";
   return null;
 }
 
@@ -123,7 +130,7 @@ export async function readPickedFile(
   const format = formatFromFileName(file.name);
   if (format === null) {
     return failure([
-      `file "${file.name}" has an unknown extension — import .csv, .txt or .xyz files (D-13)`,
+      `file "${file.name}" has an unknown extension — import .csv, .txt, .xyz, .landxml, .geojson or .dxf files`,
     ]);
   }
   if (file.size > MAX_IMPORT_FILE_BYTES) {
@@ -141,11 +148,33 @@ export async function readPickedFile(
       }`,
     ]);
   }
-  const parsed = parseImportFile(
-    { fileName: file.name, fileSizeBytes: file.size, bytes },
-    format,
-    delimiter,
-  );
+  const fileInput = { fileName: file.name, fileSizeBytes: file.size, bytes };
+  if (isStructuredImportFormat(format)) {
+    const structured = parseStructuredImportFile(fileInput, format);
+    if (!structured.ok) return structured;
+    const { headers, rows, declaredCrs } = structured.value;
+    return success({
+      file: {
+        fileName: file.name,
+        fileSizeBytes: file.size,
+        bytes,
+        format,
+        // Auto-filled from the format/file declaration (batch5):
+        // GeoJSON is EPSG:4326 unless a legacy crs member says
+        // otherwise; LandXML/DXF carry theirs when present. The
+        // user can still change it — a disagreement with the
+        // file's own declaration refuses at preview.
+        fileCrs: declaredCrs ?? "",
+      },
+      headers,
+      fieldCount: headers.length,
+      rowCount: rows.length,
+      mapping: suggestMapping(format, headers, rows),
+      delimiter: null,
+      sampleRows: rows.slice(0, SAMPLE_ROW_COUNT),
+    });
+  }
+  const parsed = parseImportFile(fileInput, format, delimiter);
   if (!parsed.ok) {
     return parsed;
   }
@@ -180,6 +209,10 @@ export function reparseWithDelimiter(
   picked: PickedImportFile,
   delimiter: ImportDelimiter | null,
 ): ValidationResult<PickedImportFile> {
+  // Structured formats have no delimiter to override (batch5).
+  if (isStructuredImportFormat(picked.file.format)) {
+    return success(picked);
+  }
   const parsed = parseImportFile(
     {
       fileName: picked.file.fileName,

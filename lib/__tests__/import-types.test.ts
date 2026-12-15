@@ -15,8 +15,8 @@ import {
 } from "../import-types";
 
 describe("import enums and constants (§4.1)", () => {
-  it("has exactly the three tabular formats (D-13)", () => {
-    expect(IMPORT_FORMATS).toEqual(["csv", "txt", "xyz"]);
+  it("has the tabular formats plus batch5 interchange (D-13 widened)", () => {
+    expect(IMPORT_FORMATS).toEqual(["csv", "txt", "xyz", "landxml", "geojson", "dxf"]);
   });
 
   it("has exactly the four session statuses (§4.8)", () => {

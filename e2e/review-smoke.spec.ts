@@ -51,6 +51,8 @@ test("Submit, QA gate, sole-approver approval, history persists", async ({
     ).toBeVisible();
   }
 
+  // Panels live behind workspace tabs.
+  await page.getByRole("tab", { name: "Review & Reports" }).click();
   await expect(
     page.getByRole("heading", { name: "Review and approval" }),
   ).toBeVisible();

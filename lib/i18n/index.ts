@@ -145,6 +145,42 @@ export function translate(
   );
 }
 
+/**
+ * Remove internal decision codes (D-xxx) from a user-facing
+ * string at display time. Dictionary values no longer carry
+ * them; this covers verbatim fallbacks (unmatched data-layer
+ * messages, stored report warnings) without touching the
+ * stored text or the data layer's refusal semantics. Only
+ * decision-code contexts are removed (parentheticals and
+ * dash-trailing codes); a bare user code like a point named
+ * "D-123" is preserved. Codes stay in code comments and
+ * docs, where they belong.
+ */
+export function stripDecisionCodes(text: string): string {
+  if (!/D-\d/.test(text)) return text;
+  const code = String.raw`D-\d+[a-z]?`;
+  return text
+    .replace(
+      new RegExp(String.raw`\s*\(\s*${code}(?:\s*[/,،–—-]\s*${code})*\s*\)`, "g"),
+      "",
+    )
+    // "(D-272 cap)" — code plus one qualifier word.
+    .replace(new RegExp(String.raw`\s*\(\s*${code}\s+\w+\s*\)`, "g"), "")
+    // "(D-286 freeze; …)" — code leading a longer parenthetical.
+    .replace(new RegExp(String.raw`\(\s*${code}\s+`, "g"), "(")
+    .replace(new RegExp(String.raw`[,،]\s*${code}(?=\s*\))`, "g"), "")
+    .replace(new RegExp(String.raw`\(\s*${code}[,،]\s*`, "g"), "(")
+    .replace(
+      new RegExp(String.raw`\s*[—–]\s*${code}(?=[\s).,;:،؛]|$)`, "g"),
+      "",
+    )
+    .replace(/  +/g, " ")
+    .replace(/ ([.,:;،؛)])(?=[\s).,;:،؛]|$)/g, "$1")
+    .replace(/\( /g, "(")
+    .replace(/([,،])\)/g, ")")
+    .trim();
+}
+
 export type TranslateFn = (
   key: MessageKey,
   params?: TranslateParams,

@@ -141,6 +141,9 @@ function renderWorkspace(projectId: string, datasetId: string) {
 
 beforeEach(() => {
   stubCanvasContext();
+  // Panels live behind workspace tabs now; the workspace opens on
+  // the tab named by the URL hash.
+  window.location.hash = "#map";
 });
 
 afterEach(() => {
@@ -212,9 +215,12 @@ describe("Map panel on the workspace (P-04, §6.4)", () => {
     await screen.findByLabelText("Map point inspector", undefined, { timeout: 5000 });
     expect(screen.getByText("Point A2")).toBeTruthy();
     expect(useSurvemStore.getState().selectedPointId).toBe(points[1].id);
-    // The table row carries the shared selection highlight.
-    const row = screen.getByText("A2").closest("tr");
+    // The table row carries the shared selection highlight (the
+    // table is on the Overview tab; selection is shared state).
+    fireEvent.click(screen.getByRole("tab", { name: "Overview" }));
+    const row = (await screen.findByText("A2")).closest("tr");
     expect(row?.className).toContain("bg-neutral-800");
+    fireEvent.click(screen.getByRole("tab", { name: "Map" }));
 
     // Absent code: explicit answer, inspector untouched.
     fireEvent.change(

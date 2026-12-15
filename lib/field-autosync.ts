@@ -68,11 +68,18 @@ export function setAutoSyncPreference(
 
 let running = false;
 
+/** Structured preview facts; the UI localizes them. */
+export interface AutoSyncPreviewSummary {
+  pending: number;
+  conflicts: number;
+  cloudExists: boolean;
+}
+
 export interface AutoSyncOutcome {
   ok: boolean;
   errors: string[];
   /** Preview summary surfaced before execution (M12). */
-  previewSummary?: string;
+  previewSummary?: AutoSyncPreviewSummary;
 }
 
 /** One auto-sync pass; concurrent calls collapse to one. */
@@ -107,10 +114,11 @@ export async function runAutoSync(
     const conflicts = preview.value.plan.assessments.filter(
       (assessment) => assessment.decision === "conflict",
     ).length;
-    const previewSummary =
-      `auto-sync preview: ${pending} record(s) pending, ` +
-      `${conflicts} conflicted dataset(s) held by name, ` +
-      `cloud ${preview.value.cloudExists ? "exists" : "absent"}`;
+    const previewSummary: AutoSyncPreviewSummary = {
+      pending,
+      conflicts,
+      cloudExists: preview.value.cloudExists,
+    };
     const result = await executeSyncProject(
       dbInstance,
       client,

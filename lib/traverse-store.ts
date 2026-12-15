@@ -124,6 +124,14 @@ export function createTraverseState(
       set({ traverseInputs: next, ...staleResultPatch() });
     },
 
+    setTraverseAdjustmentMethod: (method) => {
+      const { traverseInputs } = get();
+      set({
+        traverseInputs: { ...traverseInputs, adjustmentMethod: method },
+        ...staleResultPatch(),
+      });
+    },
+
     setTraverseStartMode: (mode) => {
       const { traverseInputs } = get();
       set({

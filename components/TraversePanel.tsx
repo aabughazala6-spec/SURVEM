@@ -30,6 +30,7 @@ import { selectActiveDataset, useSurvemStore } from "../lib/store";
 import { TRAVERSE_TYPES, type TraverseType } from "../lib/traverse-types";
 import TraverseApplyForm from "./TraverseApplyForm";
 import TraverseLegForm from "./TraverseLegForm";
+import TraverseMethodForm from "./TraverseMethodForm";
 import TraverseResultView from "./TraverseResultView";
 import TraverseRunsList from "./TraverseRunsList";
 
@@ -68,6 +69,9 @@ export default function TraversePanel({
     (s) => s.traverseAppliedResult,
   );
   const setTraverseType = useSurvemStore((s) => s.setTraverseType);
+  const setTraverseAdjustmentMethod = useSurvemStore(
+    (s) => s.setTraverseAdjustmentMethod,
+  );
   const setTraverseInput = useSurvemStore((s) => s.setTraverseInput);
   const setTraverseStartMode = useSurvemStore((s) => s.setTraverseStartMode);
   const setTraverseLeg = useSurvemStore((s) => s.setTraverseLeg);
@@ -201,6 +205,13 @@ export default function TraversePanel({
           </option>
         ))}
       </select>
+
+      <TraverseMethodForm
+        inputs={traverseInputs}
+        disabled={traverseWorking}
+        onMethod={setTraverseAdjustmentMethod}
+        onSigma={setTraverseInput}
+      />
 
       <label
         htmlFor="traverse-start-point"

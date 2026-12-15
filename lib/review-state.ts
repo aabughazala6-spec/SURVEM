@@ -686,7 +686,7 @@ export function approvalHeaderLine(
     );
   }
   return (
-    `UNAPPROVED (PS-14 D-171): dataset version ${currentVersion} ` +
+    `UNAPPROVED: dataset version ${currentVersion} ` +
     `has no current approval` +
     (mark.previousVersionApproval
       ? ` (approval exists on previous version ${mark.previousVersion ?? ""})`
