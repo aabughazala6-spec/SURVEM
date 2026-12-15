@@ -134,11 +134,18 @@ CREATE TABLE IF NOT EXISTS public.surfaces (
   -- jsonb_typeof branching (review M4): an absent key yields
   -- SQL NULL from -> and previously PASSED the CHECK (NULL is
   -- not false), and ->> text matched a JSON string "5". Both
-  -- are refused now; CASE guards the cast.
+  -- are refused now; CASE guards the cast. Exactly-one-key is
+  -- (parameters - 'maxEdgeLengthM') = '{}': a count(*) subquery
+  -- over jsonb_object_keys is forbidden in CHECK (0A000, found
+  -- live 2026-12-15); CASE keeps non-objects from erroring.
   CHECK (
     jsonb_typeof(parameters) = 'object'
     AND parameters ? 'maxEdgeLengthM'
-    AND (SELECT count(*) FROM jsonb_object_keys(parameters)) = 1
+    AND CASE
+      WHEN jsonb_typeof(parameters) = 'object'
+      THEN (parameters - 'maxEdgeLengthM') = '{}'::jsonb
+      ELSE false
+    END
     AND CASE jsonb_typeof(parameters -> 'maxEdgeLengthM')
       WHEN 'null' THEN true
       WHEN 'number' THEN
