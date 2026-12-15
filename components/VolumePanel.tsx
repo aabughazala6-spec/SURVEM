@@ -31,7 +31,10 @@ import {
   selectActiveProject,
   useSurvemStore,
 } from "../lib/store";
-import { canSaveVolume } from "../lib/volume-store";
+import {
+  canSaveVolume,
+  parseVolumeDatumLevelText,
+} from "../lib/volume-store";
 import {
   VOLUME_METHODS,
   VOLUME_PURPOSES,
@@ -103,6 +106,11 @@ export default function VolumePanel() {
   }, [open, activeProjectId, activeDatasetId, actingUserId]);
 
   const canSave = canSaveVolume(role);
+  // M1: datum-plane needs an explicit finite decimal; an
+  // empty field is a required-state, never level 0.
+  const datumInvalid =
+    method === "datum-plane" &&
+    parseVolumeDatumLevelText(datumLevelText) === null;
   const activeDataset = useSurvemStore((s) => selectActiveDataset(s));
   const activeProject = useSurvemStore((s) => selectActiveProject(s));
   const archived =
@@ -232,10 +240,18 @@ export default function VolumePanel() {
                   disabled={working}
                   inputMode="decimal"
                   dir="ltr"
+                  required
+                  aria-required="true"
+                  aria-invalid={datumInvalid}
                   onChange={(event) =>
                     setDatumLevelText(event.target.value)
                   }
                 />
+                {datumInvalid && (
+                  <span className="mt-1 block text-amber-300">
+                    {t("volume.datumLevelRequired")}
+                  </span>
+                )}
               </label>
             )}
           </div>
@@ -254,7 +270,7 @@ export default function VolumePanel() {
               <button
                 type="button"
                 className={buttonClass}
-                disabled={working}
+                disabled={working || datumInvalid}
                 onClick={() => void compute()}
               >
                 {t("volume.compute")}
@@ -264,7 +280,7 @@ export default function VolumePanel() {
               <button
                 type="button"
                 className={buttonClass}
-                disabled={working}
+                disabled={working || datumInvalid}
                 onClick={() => void save()}
               >
                 {t("volume.save")}
@@ -287,6 +303,15 @@ export default function VolumePanel() {
                   })}
                 </Ltr>
               </p>
+              {preview.computation.datumLevelM !== null && (
+                <p>
+                  <Ltr>
+                    {t("volume.datumLine", {
+                      level: fixed(preview.computation.datumLevelM),
+                    })}
+                  </Ltr>
+                </p>
+              )}
               <p>
                 <Ltr>
                   {t("volume.areaLine", {
@@ -332,7 +357,17 @@ export default function VolumePanel() {
               </p>
             )}
             <ul className="mt-1 space-y-1">
-              {history.map((view) => (
+              {history.map((view) =>
+                view.problems.length > 0 ? (
+                  <li
+                    key={String(view.volume.id)}
+                    className="text-sm text-red-400"
+                  >
+                    {t("volume.invalidRecord", {
+                      problems: view.problems.join("; "),
+                    })}
+                  </li>
+                ) : (
                 <li key={view.volume.id} className="text-sm text-neutral-300">
                   <Ltr>
                     {formatDateTime(locale, view.volume.createdAt)}
@@ -344,6 +379,16 @@ export default function VolumePanel() {
                     fill: fixed(view.volume.results.fillM3),
                     net: fixed(view.volume.results.netM3),
                   })}
+                  {view.volume.datumLevelM !== null && (
+                    <span>
+                      {" "}
+                      <Ltr>
+                        {t("volume.datumLine", {
+                          level: fixed(view.volume.datumLevelM),
+                        })}
+                      </Ltr>
+                    </span>
+                  )}
                   {view.stale && (
                     <span className="text-amber-300">
                       {" "}
@@ -372,7 +417,8 @@ export default function VolumePanel() {
                     </span>
                   )}
                 </li>
-              ))}
+                ),
+              )}
             </ul>
             {historyHasMore && (
               <button

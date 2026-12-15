@@ -149,12 +149,18 @@ export async function readExportSnapshot(
           if (parameters.runId !== undefined) {
             const run = await dbInstance.stakeoutRuns.get(parameters.runId);
             snapshot.stakeoutRuns =
-              run !== undefined && run.datasetId === datasetId ? [run] : [];
+              run !== undefined &&
+              run.datasetId === datasetId &&
+              run.projectId === projectId
+                ? [run]
+                : [];
           } else {
-            snapshot.stakeoutRuns = await dbInstance.stakeoutRuns
-              .where("datasetId")
-              .equals(datasetId)
-              .toArray();
+            snapshot.stakeoutRuns = (
+              await dbInstance.stakeoutRuns
+                .where("datasetId")
+                .equals(datasetId)
+                .toArray()
+            ).filter((run) => run.projectId === projectId);
           }
           break;
         case "surface-triangles":
@@ -162,28 +168,36 @@ export async function readExportSnapshot(
           if (parameters.runId !== undefined) {
             const surface = await dbInstance.surfaces.get(parameters.runId);
             snapshot.surfaces =
-              surface !== undefined && surface.datasetId === datasetId
+              surface !== undefined &&
+              surface.datasetId === datasetId &&
+              surface.projectId === projectId
                 ? [surface]
                 : [];
           } else {
-            snapshot.surfaces = await dbInstance.surfaces
-              .where("datasetId")
-              .equals(datasetId)
-              .toArray();
+            snapshot.surfaces = (
+              await dbInstance.surfaces
+                .where("datasetId")
+                .equals(datasetId)
+                .toArray()
+            ).filter((surface) => surface.projectId === projectId);
           }
           break;
         case "volume-records":
           if (parameters.runId !== undefined) {
             const volume = await dbInstance.volumes.get(parameters.runId);
             snapshot.volumes =
-              volume !== undefined && volume.datasetId === datasetId
+              volume !== undefined &&
+              volume.datasetId === datasetId &&
+              volume.projectId === projectId
                 ? [volume]
                 : [];
           } else {
-            snapshot.volumes = await dbInstance.volumes
-              .where("datasetId")
-              .equals(datasetId)
-              .toArray();
+            snapshot.volumes = (
+              await dbInstance.volumes
+                .where("datasetId")
+                .equals(datasetId)
+                .toArray()
+            ).filter((volume) => volume.projectId === projectId);
           }
           break;
         case "qa-runs":

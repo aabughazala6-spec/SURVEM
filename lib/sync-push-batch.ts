@@ -32,6 +32,7 @@ import {
   auditRecordHeldReason,
 } from "./sync-push-audit-hold";
 import type { SyncReport, SyncRunOptions } from "./sync-report";
+import { volumePrerequisiteHoldReason } from "./sync-push-volume-hold";
 import {
   SYNC_CLOUD_TABLES,
   SyncError,
@@ -403,6 +404,8 @@ export async function pushGenericBatch(
         entity === "reports" ||
         entity === "reviewRecords" ||
         entity === "stakeoutRuns" ||
+        entity === "surfaces" ||
+        entity === "volumes" ||
         entity === "auditLog")
     ) {
       helpers.hold(
@@ -411,6 +414,26 @@ export async function pushGenericBatch(
         `cloud already holds a DIFFERENT ${entity} record under this id and the table is immutable (no update policy) — resolve the same-id collision explicitly`,
       );
       continue;
+    }
+    if (entity === "volumes" && existing === undefined) {
+      // Review M3: prerequisites (surfaces / approval
+      // review records landed, neither dataset archived
+      // cloud-side) hold by name, never failBatch.
+      const holdReason = volumePrerequisiteHoldReason(record, {
+        landed: (prereqEntity, id) =>
+          helpers.cloudByEntity.get(prereqEntity)?.has(id) === true ||
+          ctx.confirmed.has(`${prereqEntity}:${id}`),
+        cloudDatasetStatus: (datasetId) => {
+          const status = helpers.cloudByEntity
+            .get("datasets")
+            ?.get(datasetId)?.status;
+          return typeof status === "string" ? status : undefined;
+        },
+      });
+      if (holdReason !== null) {
+        helpers.hold(entity, item, holdReason);
+        continue;
+      }
     }
     if (entity === "datasets") {
       const dataset = record as { status: string };

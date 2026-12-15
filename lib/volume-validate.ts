@@ -45,9 +45,34 @@ function isVersion(value: unknown): value is number {
   );
 }
 
+/** Declared id bound (review M6): UUIDs and actor ids are
+ *  far below this; an unbounded id is poison, not identity. */
+export const VOLUME_ID_MAX_LENGTH = 256;
+
 function isId(value: unknown): value is string {
-  return typeof value === "string" && value.length > 0;
+  return (
+    typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= VOLUME_ID_MAX_LENGTH &&
+    !/[\s\u0000-\u001f\u007f]/.test(value)
+  );
 }
+
+const VOLUME_RECORD_KEYS = new Set([
+  "id", "projectId", "datasetId", "method", "purpose",
+  "baseSurfaceId", "baseDatasetId", "baseDatasetVersion",
+  "comparisonSurfaceId", "comparisonDatasetId",
+  "comparisonDatasetVersion", "datumLevelM", "crs",
+  "heightKind", "unknownHeightBasis", "baseApproval",
+  "comparisonApproval", "results", "createdBy", "createdAt",
+]);
+
+const VOLUME_RESULT_KEYS = new Set([
+  "cutM3", "fillM3", "netM3", "intersectionAreaM2",
+  "baseHullAreaM2", "comparisonHullAreaM2",
+  "outsideBaseAreaM2", "outsideComparisonAreaM2",
+  "fragmentCount",
+]);
 
 function close(actual: number, expected: number): boolean {
   return (
@@ -75,14 +100,19 @@ export function validateVolumeShape(
   ) {
     return ["volume record is not an object"];
   }
-  if (!isId(volume.id)) bad("id must be a non-empty string");
-  if (!isId(volume.projectId)) bad("projectId must be a non-empty string");
-  if (!isId(volume.datasetId)) bad("datasetId must be a non-empty string");
+  for (const key of Object.keys(volume)) {
+    if (!VOLUME_RECORD_KEYS.has(key)) {
+      bad(`volume record carries unknown key "${key}"`);
+    }
+  }
+  if (!isId(volume.id)) bad("id must be a bounded non-empty string");
+  if (!isId(volume.projectId)) bad("projectId must be a bounded non-empty string");
+  if (!isId(volume.datasetId)) bad("datasetId must be a bounded non-empty string");
   if (!isId(volume.baseSurfaceId)) {
-    bad("baseSurfaceId must be a non-empty string");
+    bad("baseSurfaceId must be a bounded non-empty string");
   }
   if (!isId(volume.baseDatasetId)) {
-    bad("baseDatasetId must be a non-empty string");
+    bad("baseDatasetId must be a bounded non-empty string");
   }
   if (volume.datasetId !== volume.baseDatasetId) {
     bad("datasetId must be the base surface dataset (primary scope)");
@@ -173,6 +203,11 @@ export function validateVolumeShape(
   ) {
     bad("results must be an object");
   } else {
+    for (const key of Object.keys(results)) {
+      if (!VOLUME_RESULT_KEYS.has(key)) {
+        bad(`results carries unknown key "${key}"`);
+      }
+    }
     for (const field of [
       "cutM3",
       "fillM3",
@@ -220,6 +255,38 @@ export function validateVolumeShape(
       bad("intersection area exceeds the base hull area (D-214)");
     }
     if (
+      isNonNegativeFinite(results.intersectionAreaM2) &&
+      isNonNegativeFinite(results.comparisonHullAreaM2) &&
+      results.intersectionAreaM2 >
+        results.comparisonHullAreaM2 +
+          1e-6 * Math.max(1, results.comparisonHullAreaM2)
+    ) {
+      bad("intersection area exceeds the comparison hull area (D-214)");
+    }
+    // Review M6: a real overlay covers positive area on
+    // positive hulls (no-overlap is a named engine refusal,
+    // D-214) — zero areas carrying a quantity, or any
+    // quantity over zero covered area, is fabricated.
+    if (
+      isNonNegativeFinite(results.intersectionAreaM2) &&
+      results.intersectionAreaM2 === 0
+    ) {
+      bad("intersection area must be positive (D-214)");
+    }
+    if (
+      isNonNegativeFinite(results.baseHullAreaM2) &&
+      results.baseHullAreaM2 === 0
+    ) {
+      bad("base hull area must be positive (D-214)");
+    }
+    if (
+      volume.method === "two-surface" &&
+      isNonNegativeFinite(results.comparisonHullAreaM2) &&
+      results.comparisonHullAreaM2 === 0
+    ) {
+      bad("comparison hull area must be positive (D-214)");
+    }
+    if (
       isNonNegativeFinite(results.outsideBaseAreaM2) &&
       isNonNegativeFinite(results.baseHullAreaM2) &&
       isNonNegativeFinite(results.intersectionAreaM2) &&
@@ -259,9 +326,12 @@ export function validateVolumeShape(
     }
   }
   if (!isId(volume.createdBy)) {
-    bad("createdBy must be a non-empty string");
+    bad("createdBy must be a bounded non-empty string");
   }
-  if (!isSaneVolumeTimestamp(volume.createdAt, nowMs)) {
+  if (
+    !Number.isInteger(volume.createdAt) ||
+    !isSaneVolumeTimestamp(volume.createdAt, nowMs)
+  ) {
     bad(
       "createdAt is outside the declared timestamp sanity bounds",
     );

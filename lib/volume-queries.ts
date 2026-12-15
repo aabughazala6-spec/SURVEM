@@ -42,13 +42,24 @@ async function listVolumeSurfaceOptionsImpl(
     .where("projectId")
     .equals(projectId)
     .toArray();
-  surfaces.sort(
+  // Poisoned local surfaces (m1 pattern) never crash the
+  // picker: rows without a finite summary/stamp are
+  // filtered from the options, declared by omission from
+  // a picker that could not label them honestly.
+  const usable = surfaces.filter(
+    (surface) =>
+      surface.summary !== null &&
+      typeof surface.summary === "object" &&
+      Number.isFinite(surface.summary.usedCount) &&
+      Number.isFinite(surface.createdAt),
+  );
+  usable.sort(
     (a, b) =>
       b.createdAt - a.createdAt ||
       (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
   );
-  const truncated = surfaces.length > VOLUME_SURFACE_OPTION_CAP;
-  const page = surfaces.slice(0, VOLUME_SURFACE_OPTION_CAP);
+  const truncated = usable.length > VOLUME_SURFACE_OPTION_CAP;
+  const page = usable.slice(0, VOLUME_SURFACE_OPTION_CAP);
   const datasetIds = [...new Set(page.map((s) => s.datasetId))];
   const datasets = await dbInstance.datasets.bulkGet(datasetIds);
   const byId = new Map(
@@ -96,6 +107,7 @@ export const listVolumeSurfaceOptions = withStorageErrors(
 export async function readLatestVolumeForDataset(
   dbInstance: SurvemDb,
   datasetId: string,
+  projectId?: string,
 ): Promise<VolumeRecord | null> {
   const nowMs = Date.now();
   const [baseSide, comparisonSide] = await Promise.all([
@@ -110,6 +122,11 @@ export async function readLatestVolumeForDataset(
   ]);
   let latest: VolumeRecord | null = null;
   for (const volume of [...baseSide, ...comparisonSide]) {
+    // Review m6: a poisoned row naming this dataset from
+    // another project is not this project's evidence.
+    if (projectId !== undefined && volume.projectId !== projectId) {
+      continue;
+    }
     if (!isSaneVolumeTimestamp(volume.createdAt, nowMs)) continue;
     if (
       latest === null ||

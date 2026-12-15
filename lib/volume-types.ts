@@ -37,6 +37,32 @@ import type { HeightKind } from "./types";
  */
 export const VOLUME_MAX_FRAGMENTS = 2_000_000;
 
+/**
+ * Overlay candidate-work caps (PS-17 review M2): the
+ * fragment cap alone does not bound the work to FIND the
+ * fragments — two fan triangulations (10k long triangles
+ * per side, every bounding box spanning the extent) make
+ * ~100M candidate pairs while producing few fragments, a
+ * multi-second freeze instead of a named refusal. The
+ * grid build and the candidate scan are therefore bounded
+ * by declared caps of their own: exceeding either is the
+ * named `volume-candidate-cap-exceeded` refusal, never a
+ * silent truncation. The uniform 50k x 50k bench surface
+ * pair uses roughly an order of magnitude less than both
+ * caps (uniform 50k x 50k measured: 664k grid entries,
+ * 16.3M work units; PS-17 review-fix run, spec §10.4).
+ */
+export const VOLUME_MAX_GRID_ENTRIES = 4_000_000;
+/**
+ * Candidate-scan work budget in declared units: examining
+ * one candidate pair costs 1 unit, a bounding-box overlap
+ * (which runs the Sutherland-Hodgman clip) costs 15 more.
+ * A plain pair count would let millions of clips through
+ * under the cap; the weighted budget bounds the actual
+ * overlay work the fragment cap cannot see.
+ */
+export const VOLUME_MAX_OVERLAY_WORK = 40_000_000;
+
 /** Declared dataset-version sanity bound (surface pattern). */
 export const VOLUME_MAX_DATASET_VERSION = 1_000_000;
 
@@ -175,6 +201,7 @@ export const VOLUME_ERROR_CODES = [
   "volume-purpose-invalid",
   "volume-no-overlap",
   "volume-fragment-cap-exceeded",
+  "volume-candidate-cap-exceeded",
   "volume-input-invalid",
   "volume-computation-failed",
 ] as const;

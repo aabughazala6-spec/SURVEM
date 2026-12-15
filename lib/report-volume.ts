@@ -65,10 +65,22 @@ export function buildVolumeReportModel(
       `volume record is internally inconsistent: ${problems.join("; ")}`,
     );
   }
+  // Review m2: the boundary warning must describe the
+  // method actually used — a datum-plane volume has no
+  // second hull — and a stale volume says so in the
+  // hashed model at generation time (regeneration after
+  // a version move then hashes differently and the
+  // mismatch is declared, never reprinted silently).
   const warnings: string[] = [
-    "volume-hull-intersection",
+    volume.method === "datum-plane"
+      ? "volume-datum-boundary"
+      : "volume-hull-intersection",
     "volume-in-situ",
   ];
+  const stale =
+    snapshot.volumeStale ??
+    snapshot.datasetVersion !== volume.baseDatasetVersion;
+  if (stale) warnings.push("volume-stale");
   if (volume.unknownHeightBasis) {
     warnings.push("volume-height-kind-unknown");
   }

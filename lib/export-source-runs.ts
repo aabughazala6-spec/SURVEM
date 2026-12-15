@@ -158,7 +158,9 @@ export function createExportSourceRunActions(
                   ok: true as const,
                   value: result.value
                     .filter(
-                      (view) => view.volume.datasetId === context.datasetId,
+                      (view) =>
+                        view.problems.length === 0 &&
+                        view.volume.datasetId === context.datasetId,
                     )
                     .map((view) => ({
                       id: view.volume.id,

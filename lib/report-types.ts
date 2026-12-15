@@ -228,6 +228,12 @@ export interface ReportSnapshot {
   surface?: SurfaceRecord | null;
   /** Saved volume (PS-17 D-224). Absent/null otherwise. */
   volume?: VolumeRecord | null;
+  /** Volume staleness at snapshot time (review m2): a
+   *  bound dataset version (either side) has moved.
+   *  Judged by the snapshot reader, which can see both
+   *  datasets; absent = not judged (pure layer falls back
+   *  to the base side against datasetVersion). */
+  volumeStale?: boolean;
   /** Approval mark at snapshot time (PS-14 D-171); the app
    *  layer always sets it. Absent = unapproved (pure layer). */
   approval?: ApprovalMark;

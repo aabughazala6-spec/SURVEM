@@ -296,9 +296,11 @@ async function assertGenerated(
   }
   const counts: Array<[string, number, number]> = [];
   if (formatCase.format === "csv" || formatCase.format === "txt") {
-    counts.push(["CRLF lines", countOccurrences(content, "\r\n"), total + 1]);
+    // Header + PS-14 approval line + one row per point.
+    counts.push(["CRLF lines", countOccurrences(content, "\r\n"), total + 2]);
   } else if (formatCase.format === "xyz") {
-    counts.push(["CRLF lines", countOccurrences(content, "\r\n"), total]);
+    // PS-14 approval line + one row per point.
+    counts.push(["CRLF lines", countOccurrences(content, "\r\n"), total + 1]);
   } else if (formatCase.format === "dxf") {
     counts.push([
       "POINT entities",

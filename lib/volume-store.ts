@@ -66,6 +66,31 @@ export type VolumeSliceState = VolumeStateData & VolumeStateActions;
 
 export const VOLUME_HISTORY_PAGE_SIZE = 100;
 
+/**
+ * Parse the datum-level text (PS-17 review M1): an explicit
+ * finite DECIMAL or nothing. `Number("")` is 0 and
+ * `Number("0x10")` is 16 — both silently invented a datum
+ * the user never typed, so empty/hex/exponent-junk text is
+ * the named `volume-datum-invalid` refusal, never a level.
+ * Accepted: optional sign, digits with an optional
+ * fractional part (or a leading-dot fraction), optional
+ * decimal exponent. Returns null when invalid.
+ */
+export function parseVolumeDatumLevelText(
+  text: string,
+): number | null {
+  const trimmed = text.trim();
+  if (
+    !/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(
+      trimmed,
+    )
+  ) {
+    return null;
+  }
+  const value = Number(trimmed);
+  return Number.isFinite(value) ? value : null;
+}
+
 export function initialVolumeData(): VolumeStateData {
   return {
     volumeMethod: "two-surface",
@@ -110,18 +135,28 @@ export function createVolumeState(
     );
   }
 
-  function request(): VolumeRequest {
+  function request(): VolumeRequest | null {
     const state = get();
+    const datumLevelM =
+      state.volumeMethod === "datum-plane"
+        ? parseVolumeDatumLevelText(state.volumeDatumLevelText)
+        : null;
+    if (state.volumeMethod === "datum-plane" && datumLevelM === null) {
+      // M1: named refusal before any compute/save — an
+      // empty field is a missing datum, never level 0.
+      set({
+        volumeError:
+          "volume-datum-invalid: datum level must be an explicit finite decimal number of metres (empty or non-decimal text is not a level) (D-213)",
+      });
+      return null;
+    }
     return {
       baseSurfaceId: state.volumeBaseSurfaceId,
       comparisonSurfaceId:
         state.volumeMethod === "two-surface"
           ? state.volumeComparisonSurfaceId || null
           : null,
-      datumLevelM:
-        state.volumeMethod === "datum-plane"
-          ? Number(state.volumeDatumLevelText.trim())
-          : null,
+      datumLevelM,
       purpose: state.volumePurpose,
     };
   }
@@ -161,14 +196,16 @@ export function createVolumeState(
       return false;
     }
     const actor = get().actingUserId;
+    const built = request();
+    if (built === null) return false;
     set({ volumeWorking: true, volumeError: null });
     try {
       const result = save
         ? await saveVolume(
-            projectId, datasetId, request(), dbInstance, actor,
+            projectId, datasetId, built, dbInstance, actor,
           )
         : await computeVolumePreview(
-            projectId, datasetId, request(), dbInstance, actor,
+            projectId, datasetId, built, dbInstance, actor,
           );
       if (!isCurrent(projectId, datasetId, actor)) return false;
       if (!result.ok) {

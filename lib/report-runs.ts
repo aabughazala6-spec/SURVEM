@@ -42,6 +42,7 @@ import {
   type ReportRecord,
 } from "./report-types";
 import { getReportRecord } from "./report-records";
+import { registerApprovalMark } from "./review-state";
 import { withStorageErrors } from "./storage-errors";
 import { writeSyncHook } from "./sync-hooks";
 import { now } from "./time";
@@ -273,8 +274,17 @@ async function generateReportImpl(
     datasetVersion: built.value.datasetVersion,
     crs: built.value.crs,
     archivedDataset: built.value.archivedDataset,
-    // PS-14 D-171: approval mark stored on the register record.
-    approval: built.value.model.header.approval,
+    // PS-14 D-171: approval mark stored on the register
+    // record. Review M7: a bound-version header mark
+    // (volume/stakeout) is downgraded for the register
+    // when it does not cover the register (current)
+    // version, so the record always satisfies
+    // validateApprovalMark + the 0007 CHECK and syncs;
+    // the bound proof stays in the hashed header.
+    approval: registerApprovalMark(
+      built.value.model.header.approval,
+      built.value.datasetVersion,
+    ),
     contentHash: built.value.contentHash,
     recordCount: built.value.model.recordCount,
     createdBy: actor,

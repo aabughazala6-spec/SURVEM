@@ -232,35 +232,45 @@ export async function saveConflictCopy(
       affected,
     };
   });
-  // Volumes (PS-17): the base surface copies with this
-  // dataset, so base references remap to the copied surface
-  // (drop the volume when its base surface is not in the
-  // copy set — drop-don't-dangle, M7); a comparison surface
-  // in the copy set remaps too, otherwise it stays an
-  // external reference to the original dataset (stakeout
-  // design pattern). Approval marks downgrade via remapMark
-  // when their decision record is not copied.
+  // Volumes (PS-17, review m3): the base surface copies
+  // with this dataset, so base references remap to the
+  // copied surface. A volume whose base OR comparison
+  // surface is not in the copy set is DROPPED from the
+  // copy (drop-don't-dangle, M7): keeping a cross-dataset
+  // comparison reference leaked the local-only copy's
+  // volume into the ORIGINAL comparison dataset's history
+  // (listVolumes reads both sides) and pointed the copy
+  // at another dataset's surface. The original volume is
+  // untouched; the copy is a declared local snapshot.
+  // Approval marks downgrade via remapMark when their
+  // decision record is not copied.
+  const droppedVolumeIds = new Set<string>();
   copied.volumes = (copied.volumes ?? []).flatMap((record) => {
     const volume = record as VolumeRecord;
     const baseSurfaceId = idMap.get(volume.baseSurfaceId);
-    if (baseSurfaceId === undefined) return [];
     const comparisonSurfaceId =
       volume.comparisonSurfaceId === null
         ? null
-        : (idMap.get(volume.comparisonSurfaceId) ??
-          volume.comparisonSurfaceId);
-    const comparisonCopied =
-      volume.comparisonSurfaceId !== null &&
-      idMap.has(volume.comparisonSurfaceId);
+        : idMap.get(volume.comparisonSurfaceId);
+    if (
+      baseSurfaceId === undefined ||
+      comparisonSurfaceId === undefined
+    ) {
+      // record.id here is the COPY id; the original id is
+      // the idMap key that produced it.
+      for (const [originalId, copiedId] of idMap) {
+        if (copiedId === record.id) droppedVolumeIds.add(originalId);
+      }
+      return [];
+    }
     return [
       {
         ...volume,
         baseSurfaceId,
         baseDatasetId: copyId,
         comparisonSurfaceId,
-        comparisonDatasetId: comparisonCopied
-          ? copyId
-          : volume.comparisonDatasetId,
+        comparisonDatasetId:
+          volume.comparisonDatasetId === null ? null : copyId,
         baseApproval: remapMark(volume.baseApproval) as ApprovalMark,
         comparisonApproval:
           volume.comparisonApproval === null
@@ -269,6 +279,47 @@ export async function saveConflictCopy(
       },
     ];
   });
+  if (droppedVolumeIds.size > 0) {
+    // References to a dropped volume must not dangle at
+    // the copy id of a record that does not exist in the
+    // copy: report sources null out, QA affected entries
+    // naming it are removed.
+    copied.reports = (copied.reports ?? []).map((record) => {
+      const report = record as ReportRecord;
+      const originalSource = [...idMap.entries()].find(
+        ([, copiedId]) => copiedId === report.sourceRecordId,
+      )?.[0];
+      if (
+        originalSource === undefined ||
+        !droppedVolumeIds.has(originalSource)
+      ) {
+        return report;
+      }
+      return {
+        ...report,
+        sourceRecordId: null,
+        parameters: { ...report.parameters, sourceRecordId: null },
+      };
+    });
+    copied.qaIssues = (copied.qaIssues ?? []).map((record) => {
+      const issue = record as QaIssue;
+      return {
+        ...issue,
+        affected: issue.affected.filter((entry) => {
+          if (entry.kind !== "volume" || entry.id === undefined) {
+            return true;
+          }
+          const originalId = [...idMap.entries()].find(
+            ([, copiedId]) => copiedId === entry.id,
+          )?.[0];
+          return (
+            originalId === undefined ||
+            !droppedVolumeIds.has(originalId)
+          );
+        }),
+      };
+    });
+  }
   await dbInstance.transaction(
     "rw",
     [

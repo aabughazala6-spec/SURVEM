@@ -39,12 +39,20 @@
  * not erode the area arithmetic; areas and volumes are
  * translation-invariant.
  *
- * Self-check (§8): the fragment areas must sum to the
- * hull-intersection area (unfiltered case) within a
- * declared relative tolerance, and cut/fill/net must be
- * sign-consistent; a failure is a named refusal, never a
- * corrupt number. Fragment cap (D-227): exceeding it is a
- * named refusal, never a silent truncation.
+ * Self-check (§8), stated exactly as implemented: datum
+ * fragment areas must sum to the covered surface area;
+ * two-surface covered intersection must not exceed either
+ * hull or either covered surface area; every result field
+ * (both hulls and both outside areas included) must be
+ * finite and cut/fill sign-consistent. There is no
+ * independent hull-intersection polygon to compare
+ * against — the covered intersection IS the fragment sum
+ * (max-edge holes included, D-214 declaration). A failure
+ * is a named refusal, never a corrupt number. Caps
+ * (D-227 + review M2): fragment count, grid entries and
+ * weighted candidate work are each declared caps;
+ * exceeding any is a named refusal, never a silent
+ * truncation or a frozen tab.
  */
 import type { SurfaceRecord } from "./surface-types";
 import {
@@ -59,6 +67,8 @@ import {
 import { HEIGHT_KINDS } from "./types";
 import {
   VOLUME_MAX_FRAGMENTS,
+  VOLUME_MAX_GRID_ENTRIES,
+  VOLUME_MAX_OVERLAY_WORK,
   VOLUME_PURPOSES,
   volumeRefusal,
   type VolumeEngineResult,
@@ -101,6 +111,21 @@ function validateSurfaceInput(
   }
   if (!(HEIGHT_KINDS as readonly string[]).includes(surface.heightKind)) {
     return `${role} surface height kind is not a declared kind`;
+  }
+  // Every stored point, not only triangulated ones: hull
+  // area reads them all, so one non-finite coordinate
+  // anywhere poisons the declared areas (review m4 — the
+  // comparison side gets exactly the base side's checks).
+  for (const point of surface.points) {
+    if (
+      point === null ||
+      typeof point !== "object" ||
+      !Number.isFinite(point.easting) ||
+      !Number.isFinite(point.northing) ||
+      !Number.isFinite(point.elevation)
+    ) {
+      return `${role} surface snapshot carries a non-finite point`;
+    }
   }
   return null;
 }
@@ -266,14 +291,28 @@ export function computeVolume(
       0,
       Math.min(cellsPerAxis - 1, Math.floor((value - min) / size)),
     );
-  comparisonTris.forEach((tri, index) => {
+  let gridEntries = 0;
+  for (let index = 0; index < comparisonTris.length; index += 1) {
+    const tri = comparisonTris[index] as PlaneTri;
     const x0 = cellIndex(tri.minX, minX, cellW);
     const x1 = cellIndex(tri.maxX, minX, cellW);
     const y0 = cellIndex(tri.minY, minY, cellH);
     const y1 = cellIndex(tri.maxY, minY, cellH);
-    if ((x1 - x0 + 1) * (y1 - y0 + 1) > 4096) {
+    const spanned = (x1 - x0 + 1) * (y1 - y0 + 1);
+    if (spanned > 4096) {
       big.push(index);
-      return;
+      continue;
+    }
+    // Review M2: bound the grid itself. Long-triangle
+    // (fan) surfaces otherwise materialise tens of
+    // millions of cell entries before any fragment cap
+    // can fire.
+    gridEntries += spanned;
+    if (gridEntries > VOLUME_MAX_GRID_ENTRIES) {
+      return volumeRefusal(
+        "volume-candidate-cap-exceeded",
+        `volume-candidate-cap-exceeded: overlay candidate work exceeds the declared cap (${VOLUME_MAX_GRID_ENTRIES} grid entries / ${VOLUME_MAX_OVERLAY_WORK} work units) — the computation is refused by name, nothing was truncated (D-227)`,
+      );
     }
     for (let cx = x0; cx <= x1; cx += 1) {
       for (let cy = y0; cy <= y1; cy += 1) {
@@ -283,9 +322,10 @@ export function computeVolume(
         else cell.push(index);
       }
     }
-  });
+  }
   const seen = new Int32Array(comparisonTris.length);
   let stamp = 0;
+  let overlayWork = 0;
   for (const baseTri of baseTris) {
     stamp += 1;
     const candidates: number[] = [];
@@ -293,9 +333,21 @@ export function computeVolume(
     const x1 = cellIndex(baseTri.maxX, minX, cellW);
     const y0 = cellIndex(baseTri.minY, minY, cellH);
     const y1 = cellIndex(baseTri.maxY, minY, cellH);
+    // Candidate COLLECTION is work too (M2): a fan base
+    // triangle spanning the whole grid would otherwise
+    // scan unbounded cell entries before the candidate
+    // loop's budget ever fires. Every entry examined
+    // costs a unit, checked as it is examined.
     for (let cx = x0; cx <= x1; cx += 1) {
       for (let cy = y0; cy <= y1; cy += 1) {
         for (const index of grid.get(cx * cellsPerAxis + cy) ?? []) {
+          overlayWork += 1;
+          if (overlayWork > VOLUME_MAX_OVERLAY_WORK) {
+            return volumeRefusal(
+              "volume-candidate-cap-exceeded",
+              `volume-candidate-cap-exceeded: overlay candidate work exceeds the declared cap (${VOLUME_MAX_GRID_ENTRIES} grid entries / ${VOLUME_MAX_OVERLAY_WORK} work units) — the computation is refused by name, nothing was truncated (D-227)`,
+            );
+          }
           if (seen[index] !== stamp) {
             seen[index] = stamp;
             candidates.push(index);
@@ -304,12 +356,31 @@ export function computeVolume(
       }
     }
     for (const index of big) {
+      overlayWork += 1;
+      if (overlayWork > VOLUME_MAX_OVERLAY_WORK) {
+        return volumeRefusal(
+          "volume-candidate-cap-exceeded",
+          `volume-candidate-cap-exceeded: overlay candidate work exceeds the declared cap (${VOLUME_MAX_GRID_ENTRIES} grid entries / ${VOLUME_MAX_OVERLAY_WORK} work units) — the computation is refused by name, nothing was truncated (D-227)`,
+        );
+      }
       if (seen[index] !== stamp) {
         seen[index] = stamp;
         candidates.push(index);
       }
     }
     for (const index of candidates) {
+      // Review M2: weighted candidate-work budget (see
+      // VOLUME_MAX_OVERLAY_WORK). Checked per candidate so
+      // a pathological pair refuses by name in bounded
+      // time instead of freezing on pair enumeration the
+      // fragment cap never sees.
+      overlayWork += 1;
+      if (overlayWork > VOLUME_MAX_OVERLAY_WORK) {
+        return volumeRefusal(
+          "volume-candidate-cap-exceeded",
+          `volume-candidate-cap-exceeded: overlay candidate work exceeds the declared cap (${VOLUME_MAX_GRID_ENTRIES} grid entries / ${VOLUME_MAX_OVERLAY_WORK} work units) — the computation is refused by name, nothing was truncated (D-227)`,
+        );
+      }
       const comparisonTri = comparisonTris[index] as PlaneTri;
       if (
         comparisonTri.maxX < baseTri.minX ||
@@ -319,6 +390,7 @@ export function computeVolume(
       ) {
         continue;
       }
+      overlayWork += 15;
       const fragment = overlayFragment(baseTri, comparisonTri);
       if (fragment.length < 3) continue;
       if (!(polygonArea(fragment) > 0)) continue;
@@ -331,6 +403,29 @@ export function computeVolume(
       integrateFragment(fragment, acc);
     }
   }
+  // Self-check (m4): the covered intersection cannot
+  // exceed either hull or either covered surface area.
+  const comparisonHullAreaM2 = hullArea(comparison);
+  const coveredBase = baseTris.reduce((sum, tri) => sum + tri.area, 0);
+  const coveredComparison = comparisonTris.reduce(
+    (sum, tri) => sum + tri.area,
+    0,
+  );
+  const areaBound = Math.min(
+    baseHullAreaM2,
+    comparisonHullAreaM2,
+    coveredBase,
+    coveredComparison,
+  );
+  if (
+    !Number.isFinite(areaBound) ||
+    acc.area > areaBound + 1e-6 * Math.max(1, areaBound)
+  ) {
+    return volumeRefusal(
+      "volume-computation-failed",
+      "volume-computation-failed: fragment areas exceed a hull or covered surface area — no volume was saved",
+    );
+  }
   if (!(acc.area > 0)) {
     return volumeRefusal(
       "volume-no-overlap",
@@ -339,7 +434,7 @@ export function computeVolume(
   }
   return finish(input, method, acc, {
     baseHullAreaM2,
-    comparisonHullAreaM2: hullArea(comparison),
+    comparisonHullAreaM2,
   });
 }
 
@@ -378,7 +473,17 @@ function finish(
       results.netM3,
       results.intersectionAreaM2,
       results.baseHullAreaM2,
-    ].every((value) => Number.isFinite(value))
+      results.outsideBaseAreaM2,
+      ...(results.comparisonHullAreaM2 === null
+        ? []
+        : [results.comparisonHullAreaM2]),
+      ...(results.outsideComparisonAreaM2 === null
+        ? []
+        : [results.outsideComparisonAreaM2]),
+    ].every(
+      (value, index) =>
+        Number.isFinite(value) && (index === 2 || value >= 0),
+    ) || results.netM3 !== results.fillM3 - results.cutM3
   ) {
     return volumeRefusal(
       "volume-computation-failed",

@@ -231,7 +231,7 @@ async function runQaQcImpl(
       // same snapshot, with both sides' current versions
       // for the stale judgement.
       const latestVolume = await readLatestVolumeForDataset(
-        dbInstance, datasetId,
+        dbInstance, datasetId, projectId,
       );
       const volumeBaseDataset =
         latestVolume === null

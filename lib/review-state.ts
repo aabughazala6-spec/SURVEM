@@ -593,6 +593,55 @@ export function validateApprovalMark(
   return { ok: true, mark };
 }
 
+/**
+ * The register-record mark for a report whose hashed
+ * header carries a BOUND-version approval (PS-17 review
+ * M7; volume base approval D-219, stakeout design
+ * approval D-184): the register record's datasetVersion
+ * is the CURRENT version at generation, and both
+ * validateApprovalMark and the 0007 CHECK require an
+ * approved register mark to cover exactly that version —
+ * copying a stale bound mark verbatim made the register
+ * record unsyncable forever. Declared handling: an
+ * approved bound mark covering the register version
+ * stands; an approved bound mark on an older version
+ * downgrades to unapproved WITH the previous-version
+ * declaration naming the bound version (the bound proof
+ * itself stays in the hashed header/summary, untouched);
+ * a bound mark on a NEWER version than the register
+ * (stakeout design version ahead of the as-built) cannot
+ * be declared as previous and downgrades plain. The
+ * register mark therefore always describes approval of
+ * the register version itself (D-171 semantics).
+ */
+export function registerApprovalMark(
+  headerMark: ApprovalMark,
+  registerDatasetVersion: number,
+): ApprovalMark {
+  if (headerMark.status !== "approved") {
+    // A previous-version declaration naming a version at
+    // or ahead of the register version (stakeout design
+    // side) is not declarable on the register either.
+    return headerMark.previousVersion !== null &&
+      headerMark.previousVersion >= registerDatasetVersion
+      ? { ...UNAPPROVED_APPROVAL_MARK }
+      : headerMark;
+  }
+  if (headerMark.datasetVersion === registerDatasetVersion) {
+    return headerMark;
+  }
+  const bound = headerMark.datasetVersion;
+  return {
+    ...UNAPPROVED_APPROVAL_MARK,
+    previousVersionApproval:
+      bound !== null && bound >= 1 && bound < registerDatasetVersion,
+    previousVersion:
+      bound !== null && bound >= 1 && bound < registerDatasetVersion
+        ? bound
+        : null,
+  };
+}
+
 /** The declared unapproved mark (downgrade target, P-07 M5). */
 export const UNAPPROVED_APPROVAL_MARK: ApprovalMark = {
   status: "unapproved",

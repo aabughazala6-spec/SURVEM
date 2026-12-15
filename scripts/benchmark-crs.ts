@@ -288,7 +288,8 @@ async function assertGenerated(
       ? countOccurrences(content, "<Placemark>")
       : countOccurrences(content, "\r\n");
   const expected =
-    exportCase.parameters.format === "kml" ? total : total + 2;
+    // Header + conversion context + PS-14 approval line + rows.
+    exportCase.parameters.format === "kml" ? total : total + 3;
   if (counted !== expected) {
     fail(`counted ${counted}, expected ${expected}`);
   }

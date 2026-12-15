@@ -71,6 +71,14 @@ export interface VolumePreview {
 /** A stored volume plus derived staleness (D-220). */
 export interface VolumeView {
   volume: VolumeRecord;
+  /**
+   * Internal-consistency problems (review m1): non-empty
+   * for a poisoned local row. Such a view is DECLARED in
+   * history as invalid and filtered from report/export
+   * source lists — it never crashes a list and never
+   * displays as a quantity.
+   */
+  problems: string[];
   stale: boolean;
   currentBaseDatasetVersion: number | null;
   currentComparisonDatasetVersion: number | null;
@@ -348,9 +356,9 @@ async function toViews(
   const datasetIds = [
     ...new Set(
       volumes.flatMap((volume) =>
-        volume.comparisonDatasetId === null
-          ? [volume.baseDatasetId]
-          : [volume.baseDatasetId, volume.comparisonDatasetId],
+        [volume.baseDatasetId, volume.comparisonDatasetId].filter(
+          (id): id is string => typeof id === "string" && id.length > 0,
+        ),
       ),
     ),
   ];
@@ -370,6 +378,7 @@ async function toViews(
     const currentComparison = comparisonDataset?.version ?? null;
     return {
       volume,
+      problems: validateVolumeShape(volume),
       stale: isVolumeStale(volume, currentBase, currentComparison),
       currentBaseDatasetVersion: currentBase,
       currentComparisonDatasetVersion: currentComparison,
@@ -382,9 +391,16 @@ async function toViews(
 }
 
 function byNewest(a: VolumeRecord, b: VolumeRecord): number {
+  // Poisoned rows (m1) may carry non-finite stamps/ids:
+  // sort them deterministically instead of NaN-poisoning
+  // the whole history order.
+  const stamp = (v: VolumeRecord) =>
+    Number.isFinite(v.createdAt) ? v.createdAt : 0;
+  const id = (v: VolumeRecord) =>
+    typeof v.id === "string" ? v.id : "";
   return (
-    b.createdAt - a.createdAt ||
-    (a.id < b.id ? 1 : a.id > b.id ? -1 : 0)
+    stamp(b) - stamp(a) ||
+    (id(a) < id(b) ? 1 : id(a) > id(b) ? -1 : 0)
   );
 }
 

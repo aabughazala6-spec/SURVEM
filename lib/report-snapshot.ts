@@ -151,7 +151,11 @@ export async function readReportSnapshotInTransaction(
         parameters.sourceRecordId === null
           ? undefined
           : await dbInstance.surfaces.get(parameters.sourceRecordId);
-      if (surface !== undefined && surface.datasetId === datasetId) {
+      if (
+        surface !== undefined &&
+        surface.datasetId === datasetId &&
+        surface.projectId === projectId
+      ) {
         snapshot.surface = surface;
       }
       break;
@@ -167,6 +171,21 @@ export async function readReportSnapshotInTransaction(
         volume.projectId === projectId
       ) {
         snapshot.volume = volume;
+        // Review m2: staleness judged here, where both
+        // datasets are readable in the snapshot.
+        const comparisonDataset =
+          volume.comparisonDatasetId === null
+            ? undefined
+            : await dbInstance.datasets.get(
+                volume.comparisonDatasetId,
+              );
+        snapshot.volumeStale =
+          dataset.version !== volume.baseDatasetVersion ||
+          (volume.comparisonDatasetVersion !== null &&
+            comparisonDataset !== undefined &&
+            comparisonDataset.projectId === projectId &&
+            comparisonDataset.version !==
+              volume.comparisonDatasetVersion);
         // D-219/D-224: the header approval mark is the BASE
         // approval stored on the volume, not the dataset's
         // current mark (stakeout D-184 pattern); the
@@ -180,7 +199,11 @@ export async function readReportSnapshotInTransaction(
         parameters.sourceRecordId === null
           ? undefined
           : await dbInstance.stakeoutRuns.get(parameters.sourceRecordId);
-      if (run !== undefined && run.datasetId === datasetId) {
+      if (
+        run !== undefined &&
+        run.datasetId === datasetId &&
+        run.projectId === projectId
+      ) {
         snapshot.stakeoutRun = run;
         // D-184/D-188: the header approval mark is the DESIGN
         // approval stored on the run, not the as-built

@@ -180,7 +180,11 @@ export function createReportState(
       : [];
     const volumeOptions: ReportSourceRunOption[] = volumes.ok
       ? volumes.value
-          .filter((view) => view.volume.datasetId === context.datasetId)
+          .filter(
+            (view) =>
+              view.problems.length === 0 &&
+              view.volume.datasetId === context.datasetId,
+          )
           .map((view) => ({
             id: view.volume.id,
             name: `${new Date(view.volume.createdAt).toISOString()} (${view.volume.method}, ${view.volume.purpose}, net ${view.volume.results.netM3})`,

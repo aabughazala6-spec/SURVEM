@@ -52,7 +52,15 @@
 --   cut/fill/net (net = fill - cut within the app
 --   tolerance, D-216), declared areas (D-214), comparison
 --   areas null exactly for datum-plane, fragment count
---   1..2000000 (D-227 cap).
+--   1..2000000 (D-227 cap). Review M5 hardening: every
+--   jsonb clause is jsonb_typeof-guarded and coalesced
+--   to false on NULL (a missing key must not pass a CHECK
+--   on NULL, '{}' is not an approval mark, string-typed
+--   numbers are not results), exact key sets via jsonb
+--   minus, selfApproval/previousVersionApproval typed
+--   and consistent, positive hull/intersection areas,
+--   intersection within both hulls, outside areas the
+--   declared differences (mirrors lib/volume-validate.ts).
 -- * RLS mirroring the local matrix (D-222) and the
 --   stakeout/surfaces precedents: SELECT any member of the
 --   base dataset, INSERT admin/engineer with
@@ -69,7 +77,10 @@
 --   match both surfaces exactly, no conversion (D-215);
 --   an approved base/comparison mark names a real approval
 --   of exactly the bound dataset version (D-219, verified
---   against review_records, 0008 pattern).
+--   against review_records, 0008 pattern) including its
+--   selfApproval flag against the decision record
+--   (review M5; trigger casts are guarded because BEFORE
+--   triggers run before CHECKs).
 -- * CHECK widening: `qa_issues.check_id` gains
 --   `volume-consistency` (D-223), `exports.kind` gains
 --   `volume-records` (D-224), `reports.report_type` gains
@@ -195,108 +206,180 @@ CREATE TABLE IF NOT EXISTS public.volumes (
 -- identical to inline CHECKs. Still no subquery in any
 -- CHECK (PS-16 lesson).
 
+-- Review M5: every jsonb clause is jsonb_typeof-guarded
+-- and the whole expression is coalesce(..., false) — a
+-- missing key makes ->> NULL, and a bare CHECK passes on
+-- NULL, so '{}' used to pass as an approval mark and
+-- string-typed numbers passed as results. Exact key sets
+-- are judged with jsonb minus (no subquery in CHECK).
 ALTER TABLE public.volumes
   DROP CONSTRAINT IF EXISTS volumes_base_approval_check;
 ALTER TABLE public.volumes
   ADD CONSTRAINT volumes_base_approval_check
   CHECK (
+  coalesce((
     jsonb_typeof(base_approval) = 'object'
+    AND (base_approval - 'status' - 'recordId' - 'approvedBy'
+      - 'approvedAt' - 'datasetVersion' - 'qaVerdict'
+      - 'selfApproval' - 'previousVersionApproval'
+      - 'previousVersion') = '{}'::jsonb
+    AND jsonb_typeof(base_approval -> 'status') = 'string'
     AND base_approval ->> 'status' IN ('approved', 'unapproved')
+    AND jsonb_typeof(base_approval -> 'selfApproval') = 'boolean'
+    AND jsonb_typeof(base_approval -> 'previousVersionApproval') = 'boolean'
     AND (base_approval ->> 'status' <> 'approved'
-      OR (base_approval ->> 'recordId' IS NOT NULL
-        AND base_approval ->> 'approvedBy' IS NOT NULL
+      OR (jsonb_typeof(base_approval -> 'recordId') = 'string'
+        AND base_approval ->> 'recordId' ~ '^\S{1,256}$'
+        AND jsonb_typeof(base_approval -> 'approvedBy') = 'string'
+        AND base_approval ->> 'approvedBy' ~ '^\S{1,256}$'
+        AND jsonb_typeof(base_approval -> 'qaVerdict') = 'string'
         AND base_approval ->> 'qaVerdict'
           IN ('pass', 'pass-with-warnings')
+        AND jsonb_typeof(base_approval -> 'datasetVersion') = 'number'
         AND CASE
           WHEN base_approval ->> 'datasetVersion' ~ '^[0-9]+$'
-          THEN (base_approval ->> 'datasetVersion')::integer
-            = base_dataset_version
+          THEN (base_approval ->> 'datasetVersion')::numeric = base_dataset_version
           ELSE false
         END
+        AND jsonb_typeof(base_approval -> 'approvedAt') = 'number'
         AND CASE
           WHEN base_approval ->> 'approvedAt' ~ '^[0-9]+$'
-          THEN (base_approval ->> 'approvedAt')::bigint
+          THEN (base_approval ->> 'approvedAt')::numeric
             >= 1577836800000
           ELSE false
-        END))
+        END
+        AND base_approval -> 'previousVersionApproval' = 'false'::jsonb
+        AND jsonb_typeof(base_approval -> 'previousVersion') = 'null'))
     AND (base_approval ->> 'status' <> 'unapproved'
-      OR (base_approval ->> 'recordId' IS NULL
-        AND base_approval ->> 'approvedBy' IS NULL
-        AND base_approval ->> 'approvedAt' IS NULL
-        AND base_approval ->> 'datasetVersion' IS NULL
-        AND base_approval ->> 'qaVerdict' IS NULL))
+      OR (jsonb_typeof(base_approval -> 'recordId') = 'null'
+        AND jsonb_typeof(base_approval -> 'approvedBy') = 'null'
+        AND jsonb_typeof(base_approval -> 'approvedAt') = 'null'
+        AND jsonb_typeof(base_approval -> 'datasetVersion') = 'null'
+        AND jsonb_typeof(base_approval -> 'qaVerdict') = 'null'
+        AND base_approval -> 'selfApproval' = 'false'::jsonb
+        AND ((base_approval -> 'previousVersionApproval' = 'false'::jsonb
+            AND jsonb_typeof(base_approval -> 'previousVersion') = 'null')
+          OR (base_approval -> 'previousVersionApproval' = 'true'::jsonb
+            AND jsonb_typeof(base_approval -> 'previousVersion') = 'number'
+            AND CASE
+              WHEN base_approval ->> 'previousVersion' ~ '^[0-9]+$'
+              THEN (base_approval ->> 'previousVersion')::numeric >= 1
+                AND (base_approval ->> 'previousVersion')::numeric
+                  < base_dataset_version
+              ELSE false
+            END))))
+  ), false)
   );
 
 ALTER TABLE public.volumes
   DROP CONSTRAINT IF EXISTS volumes_comparison_approval_check;
 ALTER TABLE public.volumes
   ADD CONSTRAINT volumes_comparison_approval_check
-  CHECK (comparison_approval IS NULL OR (
+  CHECK (
+  comparison_approval IS NULL OR coalesce((
     jsonb_typeof(comparison_approval) = 'object'
+    AND (comparison_approval - 'status' - 'recordId' - 'approvedBy'
+      - 'approvedAt' - 'datasetVersion' - 'qaVerdict'
+      - 'selfApproval' - 'previousVersionApproval'
+      - 'previousVersion') = '{}'::jsonb
+    AND jsonb_typeof(comparison_approval -> 'status') = 'string'
     AND comparison_approval ->> 'status' IN ('approved', 'unapproved')
+    AND jsonb_typeof(comparison_approval -> 'selfApproval') = 'boolean'
+    AND jsonb_typeof(comparison_approval -> 'previousVersionApproval') = 'boolean'
     AND (comparison_approval ->> 'status' <> 'approved'
-      OR (comparison_approval ->> 'recordId' IS NOT NULL
-        AND comparison_approval ->> 'approvedBy' IS NOT NULL
+      OR (jsonb_typeof(comparison_approval -> 'recordId') = 'string'
+        AND comparison_approval ->> 'recordId' ~ '^\S{1,256}$'
+        AND jsonb_typeof(comparison_approval -> 'approvedBy') = 'string'
+        AND comparison_approval ->> 'approvedBy' ~ '^\S{1,256}$'
+        AND jsonb_typeof(comparison_approval -> 'qaVerdict') = 'string'
         AND comparison_approval ->> 'qaVerdict'
           IN ('pass', 'pass-with-warnings')
+        AND jsonb_typeof(comparison_approval -> 'datasetVersion') = 'number'
         AND CASE
           WHEN comparison_approval ->> 'datasetVersion' ~ '^[0-9]+$'
-          THEN (comparison_approval ->> 'datasetVersion')::integer
-            = comparison_dataset_version
+          THEN (comparison_approval ->> 'datasetVersion')::numeric = comparison_dataset_version
           ELSE false
         END
+        AND jsonb_typeof(comparison_approval -> 'approvedAt') = 'number'
         AND CASE
           WHEN comparison_approval ->> 'approvedAt' ~ '^[0-9]+$'
-          THEN (comparison_approval ->> 'approvedAt')::bigint
+          THEN (comparison_approval ->> 'approvedAt')::numeric
             >= 1577836800000
           ELSE false
-        END))
+        END
+        AND comparison_approval -> 'previousVersionApproval' = 'false'::jsonb
+        AND jsonb_typeof(comparison_approval -> 'previousVersion') = 'null'))
     AND (comparison_approval ->> 'status' <> 'unapproved'
-      OR (comparison_approval ->> 'recordId' IS NULL
-        AND comparison_approval ->> 'approvedBy' IS NULL
-        AND comparison_approval ->> 'approvedAt' IS NULL
-        AND comparison_approval ->> 'datasetVersion' IS NULL
-        AND comparison_approval ->> 'qaVerdict' IS NULL))
-  ));
+      OR (jsonb_typeof(comparison_approval -> 'recordId') = 'null'
+        AND jsonb_typeof(comparison_approval -> 'approvedBy') = 'null'
+        AND jsonb_typeof(comparison_approval -> 'approvedAt') = 'null'
+        AND jsonb_typeof(comparison_approval -> 'datasetVersion') = 'null'
+        AND jsonb_typeof(comparison_approval -> 'qaVerdict') = 'null'
+        AND comparison_approval -> 'selfApproval' = 'false'::jsonb
+        AND ((comparison_approval -> 'previousVersionApproval' = 'false'::jsonb
+            AND jsonb_typeof(comparison_approval -> 'previousVersion') = 'null')
+          OR (comparison_approval -> 'previousVersionApproval' = 'true'::jsonb
+            AND jsonb_typeof(comparison_approval -> 'previousVersion') = 'number'
+            AND CASE
+              WHEN comparison_approval ->> 'previousVersion' ~ '^[0-9]+$'
+              THEN (comparison_approval ->> 'previousVersion')::numeric >= 1
+                AND (comparison_approval ->> 'previousVersion')::numeric
+                  < comparison_dataset_version
+              ELSE false
+            END))))
+  ), false)
+  );
 
 ALTER TABLE public.volumes
   DROP CONSTRAINT IF EXISTS volumes_results_check;
 ALTER TABLE public.volumes
   ADD CONSTRAINT volumes_results_check
-  CHECK (
+  CHECK (coalesce((
     jsonb_typeof(results) = 'object'
+    AND (results - 'cutM3' - 'fillM3' - 'netM3'
+      - 'intersectionAreaM2' - 'baseHullAreaM2'
+      - 'comparisonHullAreaM2' - 'outsideBaseAreaM2'
+      - 'outsideComparisonAreaM2' - 'fragmentCount')
+      = '{}'::jsonb
+    AND jsonb_typeof(results -> 'cutM3') = 'number'
     AND CASE
       WHEN results ->> 'cutM3' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
       THEN (results ->> 'cutM3')::numeric >= 0
       ELSE false
     END
+    AND jsonb_typeof(results -> 'fillM3') = 'number'
     AND CASE
       WHEN results ->> 'fillM3' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
       THEN (results ->> 'fillM3')::numeric >= 0
       ELSE false
     END
+    AND jsonb_typeof(results -> 'netM3') = 'number'
     AND CASE
       WHEN results ->> 'netM3' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
       THEN (results ->> 'netM3')::numeric IS NOT NULL
       ELSE false
     END
+    AND jsonb_typeof(results -> 'intersectionAreaM2') = 'number'
     AND CASE
       WHEN results ->> 'intersectionAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
-      THEN (results ->> 'intersectionAreaM2')::numeric >= 0
+      THEN (results ->> 'intersectionAreaM2')::numeric > 0
       ELSE false
     END
+    AND jsonb_typeof(results -> 'baseHullAreaM2') = 'number'
     AND CASE
       WHEN results ->> 'baseHullAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
-      THEN (results ->> 'baseHullAreaM2')::numeric >= 0
+      THEN (results ->> 'baseHullAreaM2')::numeric > 0
       ELSE false
     END
     AND CASE
       WHEN method = 'datum-plane'
       THEN jsonb_typeof(results -> 'comparisonHullAreaM2') = 'null'
-      WHEN results ->> 'comparisonHullAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
-      THEN (results ->> 'comparisonHullAreaM2')::numeric >= 0
+      WHEN jsonb_typeof(results -> 'comparisonHullAreaM2') = 'number'
+        AND results ->> 'comparisonHullAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+      THEN (results ->> 'comparisonHullAreaM2')::numeric > 0
       ELSE false
     END
+    AND jsonb_typeof(results -> 'outsideBaseAreaM2') = 'number'
     AND CASE
       WHEN results ->> 'outsideBaseAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
       THEN (results ->> 'outsideBaseAreaM2')::numeric >= 0
@@ -305,14 +388,16 @@ ALTER TABLE public.volumes
     AND CASE
       WHEN method = 'datum-plane'
       THEN jsonb_typeof(results -> 'outsideComparisonAreaM2') = 'null'
-      WHEN results ->> 'outsideComparisonAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+      WHEN jsonb_typeof(results -> 'outsideComparisonAreaM2') = 'number'
+        AND results ->> 'outsideComparisonAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
       THEN (results ->> 'outsideComparisonAreaM2')::numeric >= 0
       ELSE false
     END
+    AND jsonb_typeof(results -> 'fragmentCount') = 'number'
     AND CASE
       WHEN results ->> 'fragmentCount' ~ '^[0-9]+$'
-      THEN (results ->> 'fragmentCount')::bigint >= 1
-        AND (results ->> 'fragmentCount')::bigint <= 2000000
+      THEN (results ->> 'fragmentCount')::numeric >= 1
+        AND (results ->> 'fragmentCount')::numeric <= 2000000
       ELSE false
     END
     AND CASE
@@ -327,7 +412,55 @@ ALTER TABLE public.volumes
             - (results ->> 'cutM3')::numeric))
       ELSE false
     END
-  );
+    AND CASE
+      WHEN results ->> 'intersectionAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+        AND results ->> 'baseHullAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+      THEN (results ->> 'intersectionAreaM2')::numeric
+        <= (results ->> 'baseHullAreaM2')::numeric
+          + 0.000001 * greatest(1,
+            (results ->> 'baseHullAreaM2')::numeric)
+      ELSE false
+    END
+    AND CASE
+      WHEN method = 'datum-plane' THEN true
+      WHEN results ->> 'intersectionAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+        AND results ->> 'comparisonHullAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+      THEN (results ->> 'intersectionAreaM2')::numeric
+        <= (results ->> 'comparisonHullAreaM2')::numeric
+          + 0.000001 * greatest(1,
+            (results ->> 'comparisonHullAreaM2')::numeric)
+      ELSE false
+    END
+    AND CASE
+      WHEN results ->> 'outsideBaseAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+        AND results ->> 'baseHullAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+        AND results ->> 'intersectionAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+      THEN abs((results ->> 'outsideBaseAreaM2')::numeric
+        - greatest(0,
+          (results ->> 'baseHullAreaM2')::numeric
+            - (results ->> 'intersectionAreaM2')::numeric))
+        <= 0.000001 * greatest(1,
+          abs(greatest(0,
+            (results ->> 'baseHullAreaM2')::numeric
+              - (results ->> 'intersectionAreaM2')::numeric)))
+      ELSE false
+    END
+    AND CASE
+      WHEN method = 'datum-plane' THEN true
+      WHEN results ->> 'outsideComparisonAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+        AND results ->> 'comparisonHullAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+        AND results ->> 'intersectionAreaM2' ~ '^-?[0-9]+(\.[0-9]+)?([eE][+-]?[0-9]+)?$'
+      THEN abs((results ->> 'outsideComparisonAreaM2')::numeric
+        - greatest(0,
+          (results ->> 'comparisonHullAreaM2')::numeric
+            - (results ->> 'intersectionAreaM2')::numeric))
+        <= 0.000001 * greatest(1,
+          abs(greatest(0,
+            (results ->> 'comparisonHullAreaM2')::numeric
+              - (results ->> 'intersectionAreaM2')::numeric)))
+      ELSE false
+    END
+  ), false));
 
 -- ---------------------------------------------------------------------------
 -- Indexes — the local Dexie v15 index list
@@ -442,6 +575,18 @@ BEGIN
   -- D-219: an approved base mark names a real approval of
   -- exactly the bound base dataset version.
   IF NEW.base_approval ->> 'status' = 'approved' THEN
+    -- Review M5: the BEFORE trigger runs before CHECKs,
+    -- so casts are guarded here and selfApproval is
+    -- verified against the decision record itself.
+    IF jsonb_typeof(NEW.base_approval -> 'recordId') <> 'string'
+        OR NEW.base_approval ->> 'recordId' !~
+          '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        OR jsonb_typeof(NEW.base_approval -> 'selfApproval') <> 'boolean'
+        OR jsonb_typeof(NEW.base_approval -> 'approvedAt') <> 'number'
+        OR NEW.base_approval ->> 'approvedAt' !~ '^[0-9]+$' THEN
+      RAISE EXCEPTION
+        'volumes base approval mark is malformed';
+    END IF;
     SELECT * INTO v_review
     FROM public.review_records r
     WHERE r.id = (NEW.base_approval ->> 'recordId')::uuid;
@@ -453,6 +598,8 @@ BEGIN
           <> NEW.base_approval ->> 'approvedBy'
         OR v_review.qa_verdict
           <> NEW.base_approval ->> 'qaVerdict'
+        OR v_review.self_approval
+          <> (NEW.base_approval ->> 'selfApproval')::boolean
         OR (extract(epoch FROM v_review.created_at) * 1000)::bigint
           <> (NEW.base_approval ->> 'approvedAt')::bigint THEN
       RAISE EXCEPTION
@@ -462,6 +609,18 @@ BEGIN
   -- D-219: same proof for the comparison mark when present.
   IF NEW.comparison_approval IS NOT NULL
       AND NEW.comparison_approval ->> 'status' = 'approved' THEN
+    -- Review M5: the BEFORE trigger runs before CHECKs,
+    -- so casts are guarded here and selfApproval is
+    -- verified against the decision record itself.
+    IF jsonb_typeof(NEW.comparison_approval -> 'recordId') <> 'string'
+        OR NEW.comparison_approval ->> 'recordId' !~
+          '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+        OR jsonb_typeof(NEW.comparison_approval -> 'selfApproval') <> 'boolean'
+        OR jsonb_typeof(NEW.comparison_approval -> 'approvedAt') <> 'number'
+        OR NEW.comparison_approval ->> 'approvedAt' !~ '^[0-9]+$' THEN
+      RAISE EXCEPTION
+        'volumes comparison approval mark is malformed';
+    END IF;
     SELECT * INTO v_review
     FROM public.review_records r
     WHERE r.id = (NEW.comparison_approval ->> 'recordId')::uuid;
@@ -474,6 +633,8 @@ BEGIN
           <> NEW.comparison_approval ->> 'approvedBy'
         OR v_review.qa_verdict
           <> NEW.comparison_approval ->> 'qaVerdict'
+        OR v_review.self_approval
+          <> (NEW.comparison_approval ->> 'selfApproval')::boolean
         OR (extract(epoch FROM v_review.created_at) * 1000)::bigint
           <> (NEW.comparison_approval ->> 'approvedAt')::bigint THEN
       RAISE EXCEPTION
