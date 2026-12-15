@@ -109,6 +109,19 @@ interface DeferredArchive {
   item: PushPlanItem;
 }
 
+/**
+ * Review M4: a Field version-only dataset bump is deferred
+ * until after the captures that caused it have landed (push
+ * order puts datasets before points for FK reasons; a bump
+ * landing before a capture that then fails would version
+ * content that never arrived). Flushed by lib/sync-push.ts
+ * before the audit batch.
+ */
+export interface DeferredFieldBump {
+  item: PushPlanItem;
+  expectedVersion: number;
+}
+
 
 export interface GenericHelpers {
   localByEntity: Record<SyncEntity, Map<string, LocalSyncRecord>>;
@@ -116,6 +129,7 @@ export interface GenericHelpers {
   projectFreezeActive: boolean;
   freezeChildren: Map<string, number>;
   deferred: DeferredArchive[];
+  deferredFieldBumps: DeferredFieldBump[];
   datasetFreezeHeld: Set<string>;
   hold: (entity: SyncEntity, item: PushPlanItem, reason: string) => void;
   failBatch: (
@@ -146,6 +160,8 @@ export async function pushGenericBatch(
   }
   const updates: UpdateEntry[] = [];
   const confirm = helpers.confirm;
+  // Review M4: point codes claimed in this batch, per dataset.
+  const claimedCodes = new Set<string>();
 
   for (const item of batch.items) {
     const record = helpers.localByEntity[entity]?.get(item.recordId);
@@ -477,6 +493,43 @@ export async function pushGenericBatch(
         }
         continue;
       }
+    }
+    if (
+      entity === "datasets" &&
+      ctx.role === "field" &&
+      existing !== undefined &&
+      typeof existing.version === "number" &&
+      (record as { version: number }).version > existing.version
+    ) {
+      helpers.deferredFieldBumps.push({
+        item,
+        expectedVersion: existing.version,
+      });
+      continue;
+    }
+    if (entity === "points") {
+      // Review M4: duplicate-code clash is a per-row named
+      // hold, never a whole-batch unique-index failure.
+      const point = record as { datasetId: string; code: string };
+      const normalized = point.code.trim().toLowerCase();
+      const cloudClash = [
+        ...(helpers.cloudByEntity.get("points")?.values() ?? []),
+      ].some(
+        (cloudRow) =>
+          String(cloudRow.id) !== item.recordId &&
+          String(cloudRow.dataset_id) === point.datasetId &&
+          String(cloudRow.code ?? "").trim().toLowerCase() === normalized,
+      );
+      const batchKey = `${point.datasetId}:${normalized}`;
+      if (cloudClash || claimedCodes.has(batchKey)) {
+        helpers.hold(
+          entity,
+          item,
+          `point code "${point.code}" already exists in dataset ${point.datasetId} in the cloud or earlier in this batch — held by name, the rest of the batch proceeds; rename the local point or resolve with the office (D-07)`,
+        );
+        continue;
+      }
+      claimedCodes.add(batchKey);
     }
     if (existing === undefined) {
       inserts.push({ item, row });

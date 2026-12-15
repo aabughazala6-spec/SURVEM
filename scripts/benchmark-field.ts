@@ -101,6 +101,8 @@ const shellBytes = [
   "public/sw.js",
   "public/manifest.webmanifest",
   "public/icons/icon.svg",
+  "public/icons/icon-192.png",
+  "public/icons/icon-512.png",
 ].reduce(
   (sum, path) => sum + statSync(join(process.cwd(), path)).size,
   0,

@@ -23,7 +23,10 @@ import type { ReportRecord } from "./report-types";
 import type { StakeoutRun } from "./stakeout-types";
 import type { VolumeRecord } from "./volume-types";
 import { crossValidateVolumeMarks } from "./sync-pull-volume";
-import { applyPulledProjectScopedUnion } from "./sync-pull-field";
+import {
+  applyPulledProjectScopedUnion,
+  convertFieldChecksQuarantined,
+} from "./sync-pull-field";
 import { UNAPPROVED_APPROVAL_MARK } from "./review-state";
 import type { ApprovalMark, ReviewRecord } from "./review-types";
 import { fromCloudRecord } from "./sync-convert";
@@ -296,8 +299,19 @@ export async function applyPull(
       const rows = cloud.scoped[entity].filter(
         (row) => String(row.dataset_id) === dataset.id,
       );
-      records[entity] = rows.map((row) => fromCloudRecord(entity, row));
-      report.pulled[entity] += rows.length;
+      if (entity === "fieldChecks") {
+        // Review B4/M10: per-record quarantine + snapshot
+        // cross-validation; a poisoned check never fails
+        // the whole sync.
+        const converted = convertFieldChecksQuarantined(
+          rows, report, cloud, local,
+        );
+        records[entity] = converted;
+        report.pulled[entity] += converted.length;
+      } else {
+        records[entity] = rows.map((row) => fromCloudRecord(entity, row));
+        report.pulled[entity] += rows.length;
+      }
       const cloudIds = new Set(rows.map((row) => String(row.id)));
       const extras = local.scoped[entity].filter(
         (record) =>

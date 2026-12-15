@@ -10,12 +10,11 @@ import { useCallback, useEffect, useState } from "react";
 import { db } from "../lib/db";
 import { captureFieldPoint } from "../lib/field-capture";
 import {
-  addFieldNote,
   captureFieldCheck,
   listFieldNotes,
 } from "../lib/field-capture-check";
 import { phoneGpsProposal, readPhoneGps } from "../lib/field-gps";
-import { addFieldPhoto, listFieldPhotos } from "../lib/field-photos";
+import { listFieldPhotos } from "../lib/field-photos";
 import type {
   FieldCheckRecord,
   FieldNoteRecord,
@@ -23,9 +22,18 @@ import type {
 } from "../lib/field-types";
 import { localizeMessage } from "../lib/i18n/errors";
 import { useT } from "../lib/i18n/provider";
+import { HEIGHT_KIND_KEYS } from "../lib/i18n/enum-keys";
 import type { TaskView } from "../lib/task-types";
-import type { Dataset, PointGpsMark, SurveyPoint } from "../lib/types";
-import { Bidi, Ltr } from "./Iso";
+import {
+  HEIGHT_KINDS,
+  type Dataset,
+  type HeightKind,
+  type PointGpsMark,
+  type SurveyPoint,
+} from "../lib/types";
+import FieldNotePhotoForm from "./FieldNotePhotoForm";
+import FieldObservationForm from "./FieldObservationForm";
+import { Ltr } from "./Iso";
 
 const inputClass =
   "min-h-12 w-full rounded border border-neutral-700 bg-neutral-900 px-3 py-2 text-base";
@@ -75,13 +83,19 @@ export default function FieldCaptureForm({
   const [toleranceV, setToleranceV] = useState("0.05");
   const [checkComment, setCheckComment] = useState("");
   const [lastCheck, setLastCheck] = useState<FieldCheckRecord | null>(null);
-  const [noteText, setNoteText] = useState("");
   const [notes, setNotes] = useState<FieldNoteRecord[]>([]);
   const [checks, setChecks] = useState<FieldCheckRecord[]>([]);
   const [photos, setPhotos] = useState<FieldPhotoMeta[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [heightKind, setHeightKind] = useState<HeightKind>("unknown");
+  const terminal =
+    view.status === "done" || view.status === "cancelled";
+  const captureDataset = datasets.find((d) => d.id === datasetId);
+  const designDataset = datasets.find((d) => d.id === designDatasetId);
+  const disabled =
+    busy || terminal || captureDataset?.status === "archived";
 
   const reload = useCallback(async () => {
     const [noteResult, checkRows, photoResult] = await Promise.all([
@@ -162,6 +176,7 @@ export default function FieldCaptureForm({
     setNorthing(String(proposal.value.northing));
     if (proposal.value.elevation !== null) {
       setElevation(String(proposal.value.elevation));
+      setHeightKind("ellipsoidal");
     }
     setGps(proposal.value.gps);
   }
@@ -171,14 +186,17 @@ export default function FieldCaptureForm({
     easting: Number(easting),
     northing: Number(northing),
     elevation: elevation === "" ? null : Number(elevation),
-    heightKind: (gps !== undefined && elevation !== ""
-      ? "ellipsoidal"
-      : "unknown") as "ellipsoidal" | "unknown",
+    heightKind,
     ...(gps !== undefined ? { gps } : {}),
   });
 
   return (
     <div className="mt-3 grid gap-4">
+      {(terminal || captureDataset?.status === "archived") && (
+        <p role="status" className="text-sm text-amber-300">
+          {t("field.captureDisabled")}
+        </p>
+      )}
       {error !== null && (
         <p role="alert" className="text-sm text-red-400">
           {localizeMessage(t, error)}
@@ -193,7 +211,17 @@ export default function FieldCaptureForm({
           <select
             className={inputClass}
             value={datasetId}
-            onChange={(e) => setDatasetId(e.target.value)}
+            disabled={disabled}
+            onChange={(e) => {
+              // M6: a GPS mark/coords belong to the dataset
+              // they were read for — never carry across.
+              setDatasetId(e.target.value);
+              setGps(undefined);
+              setEasting("");
+              setNorthing("");
+              setElevation("");
+              setHeightKind("unknown");
+            }}
           >
             {captureDatasets.map((dataset) => (
               <option key={dataset.id} value={dataset.id}>
@@ -218,8 +246,34 @@ export default function FieldCaptureForm({
               inputMode="decimal"
               dir="ltr"
               value={elevation}
-              onChange={(e) => setElevation(e.target.value)}
+              disabled={disabled}
+              onChange={(e) => {
+                setElevation(e.target.value);
+                // M6: hand-editing elevation voids the GPS
+                // ellipsoidal claim.
+                if (gps !== undefined) {
+                  setGps(undefined);
+                  setHeightKind("unknown");
+                }
+              }}
             />
+          </label>
+          <label className="grid gap-1 text-sm">
+            {t("field.heightKind")}
+            <select
+              className={inputClass}
+              value={heightKind}
+              disabled={disabled}
+              onChange={(e) =>
+                setHeightKind(e.target.value as HeightKind)
+              }
+            >
+              {HEIGHT_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {t(HEIGHT_KIND_KEYS[kind])}
+                </option>
+              ))}
+            </select>
           </label>
           <label className="grid gap-1 text-sm">
             {t("field.easting")}
@@ -251,7 +305,7 @@ export default function FieldCaptureForm({
         <button
           type="button"
           className={ghostClass}
-          disabled={busy || datasetId === ""}
+          disabled={disabled || datasetId === ""}
           onClick={() => void onGps()}
         >
           {t("field.myLocation")}
@@ -260,13 +314,13 @@ export default function FieldCaptureForm({
         {gps !== undefined && (
           <p className="text-sm text-amber-300">
             {t("field.gpsMark")} · {t("field.gpsAccuracy")}:{" "}
-            <Ltr>{`gps.accuracyM.toFixed(1) m`}</Ltr>
+            <Ltr>{`${gps.accuracyM.toFixed(1)} m`}</Ltr>
           </p>
         )}
         <button
           type="button"
           className={buttonClass}
-          disabled={busy || datasetId === "" || code.trim() === ""}
+          disabled={disabled || datasetId === "" || code.trim() === ""}
           onClick={() =>
             void run(() =>
               captureFieldPoint(
@@ -343,7 +397,8 @@ export default function FieldCaptureForm({
             type="button"
             className={buttonClass}
             disabled={
-              busy || datasetId === "" || designPointId === "" ||
+              disabled || designDataset?.status === "archived" ||
+              datasetId === "" || designPointId === "" ||
               code.trim() === ""
             }
             onClick={() =>
@@ -386,7 +441,7 @@ export default function FieldCaptureForm({
                 ? t("field.checkWithin")
                 : t("field.checkOutside")}{" "}
               · {t("field.checkDeviation")}:{" "}
-              <Ltr>{`lastCheck.horizontalM.toFixed(3) m`}</Ltr>
+              <Ltr>{`${lastCheck.horizontalM.toFixed(3)} m`}</Ltr>
               {lastCheck.horizontalOnly &&
                 ` · ${t("field.checkHorizontalOnly")}`}
             </p>
@@ -396,7 +451,7 @@ export default function FieldCaptureForm({
               <li key={check.id}>
                 <Ltr>{check.design.code}</Ltr> →{" "}
                 <Ltr>{check.asBuilt.code}</Ltr>:{" "}
-                <Ltr>{`check.horizontalM.toFixed(3) m`}</Ltr> (
+                <Ltr>{`${check.horizontalM.toFixed(3)} m`}</Ltr> (
                 {check.verdict === "within"
                   ? t("field.checkWithin")
                   : t("field.checkOutside")}
@@ -407,91 +462,20 @@ export default function FieldCaptureForm({
         </fieldset>
       )}
 
-      <fieldset className="grid gap-2">
-        <legend className="font-semibold">{t("field.noteTitle")}</legend>
-        <textarea
-          className={inputClass}
-          maxLength={2000}
-          value={noteText}
-          onChange={(e) => setNoteText(e.target.value)}
-        />
-        <button
-          type="button"
-          className={ghostClass}
-          disabled={busy || noteText.trim() === ""}
-          onClick={() =>
-            void run(
-              () =>
-                addFieldNote(
-                  projectId,
-                  {
-                    taskId: view.task.id,
-                    ...(datasetId !== "" ? { datasetId } : {}),
-                    text: noteText,
-                  },
-                  db,
-                  actingUserId,
-                ),
-              () => setNoteText(""),
-            )
-          }
-        >
-          {t("field.noteAdd")}
-        </button>
-        <ul className="grid gap-1 text-sm text-neutral-300">
-          {notes.map((note) => (
-            <li key={note.id}>
-              <Bidi>{note.text}</Bidi>
-            </li>
-          ))}
-        </ul>
-      </fieldset>
+      <FieldObservationForm
+        projectId={projectId}
+        taskId={view.task.id}
+        datasetId={datasetId}
+        actingUserId={actingUserId}
+        disabled={disabled}
+        run={run}
+      />
 
-      <fieldset className="grid gap-2">
-        <legend className="font-semibold">{t("field.photoTitle")}</legend>
-        <p className="text-sm text-amber-300">{t("field.photoLocalOnly")}</p>
-        <label className="grid gap-1 text-sm">
-          {t("field.photoAdd")}
-          <input
-            type="file"
-            accept="image/*"
-            className={inputClass}
-            onChange={(e) => {
-              const file = e.target.files?.[0];
-              if (file === undefined) return;
-              void (async () => {
-                const estimate =
-                  typeof navigator !== "undefined" &&
-                  navigator.storage?.estimate !== undefined
-                    ? await navigator.storage
-                        .estimate()
-                        .catch(() => undefined)
-                    : undefined;
-                await run(() =>
-                  addFieldPhoto(
-                    projectId,
-                    {
-                      taskId: view.task.id,
-                      fileName: file.name,
-                      mimeType: file.type,
-                      blob: file,
-                      ...(estimate !== undefined
-                        ? { storageEstimate: estimate }
-                        : {}),
-                    },
-                    db,
-                    actingUserId,
-                  ),
-                );
-              })();
-            }}
-          />
-        </label>
-        <p className="text-sm text-neutral-300">
-          {t("field.photoCount")}: <Ltr>{photos.length}</Ltr> (
-          {t("field.photoLocalOnly")})
-        </p>
-      </fieldset>
+      <FieldNotePhotoForm
+        projectId={projectId} taskId={view.task.id}
+        datasetId={datasetId} actingUserId={actingUserId}
+        disabled={disabled} notes={notes} photos={photos} run={run}
+      />
     </div>
   );
 }

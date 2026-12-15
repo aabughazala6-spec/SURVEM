@@ -75,7 +75,16 @@ export async function readFieldHandoffSnapshot(
     }
     if (note.pointId !== undefined && !pointIds.has(note.pointId)) {
       const point = await dbInstance.points.get(note.pointId);
-      if (point === undefined) resolves = false;
+      if (point === undefined) {
+        resolves = false;
+      } else {
+        // Review minor: orphan = not in THIS project, not
+        // merely existing somewhere.
+        const dataset = await dbInstance.datasets.get(point.datasetId);
+        if (dataset === undefined || dataset.projectId !== projectId) {
+          resolves = false;
+        }
+      }
     }
     noteEntries.push({ note, resolves });
   }

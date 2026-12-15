@@ -350,4 +350,15 @@ export const MORE_PATTERNS: Pattern[] = [
   pat(/^(dataset \S+ is not in the local project — held, nothing sent)$/, "error.fieldPushRefused", ["message"]),
   pat(/^(\S+ record \S+ exists locally with different content — local copy kept, cloud copy not merged \(immutable same-id collision, D-240\))$/, "error.fieldPushRefused", ["message"]),
   pat(/^(\S+ record \S+ held: its task \S+ has not landed in the cloud yet — the task creator must sync first; the record stays pending, nothing else is blocked)$/, "error.fieldPushRefused", ["message"]),
+  // PS-18 review-fix literals (B4/M1/M4/M10/M12).
+  pat(/^(auto-sync preview: .+)$/, "error.fieldPushRefused", ["message"]),
+  pat(/^(.+ has unknown key ".+")$/, "error.fieldShapeInvalid", ["message"]),
+  pat(/^(field note|field check)$/, "error.fieldShapeInvalid", ["message"]),
+  pat(/^(enum:deltaHUnavailable:.+)$/, "error.fieldShapeInvalid", ["message"]),
+  pat(/^(createdAt is outside the declared task-event timestamp sanity bounds .+)$/, "error.fieldShapeInvalid", ["message"]),
+  pat(/^(\S+ record \S+ quarantined on pull: .+)$/, "error.fieldPushRefused", ["message"]),
+  pat(/^(invalid cloud record)$/, "error.fieldShapeInvalid", ["message"]),
+  pat(/^(audit row held: .+)$/, "error.fieldPushRefused", ["message"]),
+  pat(/^(point code ".+" already exists in dataset .+)$/, "error.fieldPushRefused", ["message"]),
+  pat(/^(field version bump for dataset .+)$/, "error.fieldPushRefused", ["message"]),
 ];

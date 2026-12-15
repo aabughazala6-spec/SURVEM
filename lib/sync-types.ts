@@ -131,14 +131,10 @@ export const SYNC_PUSH_ORDER: readonly SyncEntity[] = [
   // PS-17: after surfaces (a volume names two surfaces the
   // 0010 trigger verifies); audit rows still last.
   "volumes",
-  // PS-18: tasks before the points captured under them would
-  // be ideal FK-wise, but the planner batches by this order
-  // only — task rows reference no dataset row (links are
-  // jsonb, trigger-verified), while field points reference
-  // the task only through the RLS assigned-task check, which
-  // needs the task cloud-side first. So tasks go right after
-  // datasets in practice via planner order below.
-  "tasks",
+  // PS-18 (review M4): "tasks" appears ONCE, right after
+  // datasets above — a duplicate entry here made the planner
+  // emit every task batch twice. Field checks/notes/events
+  // land after the points they may reference; audit last.
   "fieldChecks",
   "fieldNotes",
   "taskEvents",

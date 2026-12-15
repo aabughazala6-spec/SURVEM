@@ -149,6 +149,22 @@ export const enField = {
   "error.pointNotFoundProject": "point {id} not found in project {projectId}",
   "error.datasetNotFoundProjectShort": "dataset not found in project {projectId}",
   "error.pullOnlyPending": "pull-only run — pending local changes were not pushed",
+  "report.col.toleranceH": "Tolerance H (m)",
+  "report.col.toleranceV": "Tolerance V (m)",
+  "report.col.deltaHReason": "ΔH unavailable reason",
+  "report.col.taskId": "Task id",
+  "field.obsTargetCode": "Target code",
+  "field.obsInstrument": "Instrument",
+  "field.obsMethod": "Method",
+  "field.obsValues": "Values (one name=value per line)",
+  "field.obsNotes": "Observation notes",
+  "field.obsSave": "Save observation",
+  "field.teamQueue": "Team queue (unassigned) — read-only until the office assigns it to you",
+  "field.returnedNotice": "Returned by the office",
+  "field.previewSummary": "Last sync preview",
+  "field.captureDisabled": "Capture disabled — task is terminal or its dataset is archived",
+  "task.event.checklist": "Checklist update",
+  "task.unassign": "Unassign (team queue)",
 } as const;
 
 export type EnField = typeof enField;

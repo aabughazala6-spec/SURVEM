@@ -48,13 +48,19 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
   const [links, setLinks] = useState<Record<string, TaskLinkRole | "">>({});
   const [comment, setComment] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [projectArchived, setProjectArchived] = useState(false);
+  const myRole = members.find((m) => m.userId === actingUserId)?.role;
+  const office = myRole === "admin" || myRole === "engineer";
 
   const reload = useCallback(async () => {
-    const [taskResult, datasetResult, memberRows] = await Promise.all([
-      listTasks(projectId, db, actingUserId),
-      listDatasets(projectId, { includeArchived: true }, db, actingUserId),
-      db.memberships.where("projectId").equals(projectId).toArray(),
-    ]);
+    const [taskResult, datasetResult, memberRows, project] =
+      await Promise.all([
+        listTasks(projectId, db, actingUserId),
+        listDatasets(projectId, { includeArchived: true }, db, actingUserId),
+        db.memberships.where("projectId").equals(projectId).toArray(),
+        db.projects.get(projectId),
+      ]);
+    setProjectArchived(project?.status === "archived");
     if (taskResult.ok) setTasks(taskResult.value);
     else setError(taskResult.errors.join("; "));
     if (datasetResult.ok) setDatasets(datasetResult.value);
@@ -119,7 +125,12 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
         </p>
       )}
 
-      <div className="mt-4 grid gap-3">
+      {(!office || projectArchived) && (
+        <p className="mt-2 text-sm text-amber-300">
+          {projectArchived ? t("task.archivedMark") : t("task.fieldNote")}
+        </p>
+      )}
+      <div className="mt-4 grid gap-3" hidden={!office || projectArchived}>
         <label className="grid gap-1 text-sm">
           {t("task.newTitle")}
           <input
@@ -153,7 +164,9 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
         </label>
         <fieldset className="grid gap-2 text-sm">
           <legend>{t("task.linkedDatasets")}</legend>
-          {datasets.map((dataset) => (
+          {datasets
+            .filter((dataset) => dataset.status !== "archived")
+            .map((dataset) => (
             <label key={dataset.id} className="flex items-center gap-3">
               <span className="min-w-40">
                 <Bidi>{dataset.name}</Bidi>{" "}
@@ -170,8 +183,16 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
                 }
               >
                 <option value="">—</option>
-                <option value="design">{t("task.linkRole.design")}</option>
-                <option value="as-built">
+                <option value="design" disabled={dataset.type !== "design"}>
+                  {t("task.linkRole.design")}
+                </option>
+                <option
+                  value="as-built"
+                  disabled={
+                    dataset.type !== "field" &&
+                    dataset.type !== "as-built"
+                  }
+                >
                   {t("task.linkRole.as-built")}
                 </option>
                 <option value="other">{t("task.linkRole.other")}</option>
@@ -210,7 +231,11 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
         {tasks.length === 0 && (
           <p className="text-sm text-neutral-400">{t("task.empty")}</p>
         )}
-        {tasks.map((view) => (
+        {tasks.map((view) => {
+          const terminal =
+            view.status === "done" || view.status === "cancelled";
+          const controlsDisabled = busy || !office || terminal || projectArchived;
+          return (
           <article
             key={view.task.id}
             className="rounded border border-neutral-800 p-3"
@@ -243,6 +268,7 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
               </p>
             )}
             <input
+              disabled={controlsDisabled}
               className={`${inputClass} mt-3`}
               placeholder={t("task.comment")}
               value={comment[view.task.id] ?? ""}
@@ -254,15 +280,17 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
               <select
                 className="min-h-11 rounded border border-neutral-700 bg-neutral-900 px-2"
                 defaultValue=""
+                disabled={controlsDisabled}
                 onChange={(e) => {
                   const value = e.target.value;
+                  if (value === "") return;
                   void run(() =>
                     transitionTask(
                       projectId,
                       view.task.id,
                       {
                         kind: "assigned",
-                        assigneeId: value === "" ? null : value,
+                        assigneeId: value === "__unassign__" ? null : value,
                       },
                       db,
                       actingUserId,
@@ -271,6 +299,7 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
                 }}
               >
                 <option value="">{t("task.assign")}</option>
+                <option value="__unassign__">{t("task.unassign")}</option>
                 {members.map((member) => (
                   <option key={member.id} value={member.userId}>
                     {member.userId} ({member.role})
@@ -280,7 +309,10 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
               <button
                 type="button"
                 className={ghostClass}
-                disabled={busy}
+                disabled={
+                  controlsDisabled ||
+                  (view.status !== "ready" && view.status !== "started")
+                }
                 onClick={() =>
                   void run(() =>
                     transitionTask(
@@ -301,7 +333,7 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
               <button
                 type="button"
                 className={buttonClass}
-                disabled={busy}
+                disabled={controlsDisabled || view.status !== "ready"}
                 onClick={() =>
                   void run(() =>
                     transitionTask(
@@ -319,7 +351,7 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
               <button
                 type="button"
                 className={ghostClass}
-                disabled={busy}
+                disabled={controlsDisabled}
                 onClick={() =>
                   void run(() =>
                     transitionTask(
@@ -346,7 +378,10 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
                     <Ltr>
                       {new Date(event.createdAt).toISOString()}
                     </Ltr>{" "}
-                    {event.kind} — <Ltr>{event.createdBy}</Ltr>
+                    {event.kind === "checklist"
+                      ? t("task.event.checklist")
+                      : t(TASK_STATUS_KEYS[event.kind])}{" "}
+                    — <Ltr>{event.createdBy}</Ltr>
                     {event.comment !== undefined && (
                       <>
                         {": "}
@@ -358,7 +393,8 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
               </ul>
             </details>
           </article>
-        ))}
+          );
+        })}
       </div>
     </section>
   );

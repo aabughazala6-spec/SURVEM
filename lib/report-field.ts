@@ -2,9 +2,13 @@
  * Field day / handoff report builder — SURVEM-PS-18 D-243:
  * the eighth report type. Dataset-scoped snapshot (no source
  * record): tasks linked to the dataset with derived status,
- * field checks, field notes, the local-only photo count on
- * the generating device (declared device-dependent), and
- * the phone-GPS point count with its warning. Deterministic
+ * field checks (with tolerances + horizontal-only marking,
+ * review B4), field notes, and the phone-GPS point count
+ * with its warning. The local-only photo count is
+ * device-dependent and therefore EXCLUDED from the hashed
+ * model (review minor): the standing local-only warning is
+ * always present instead, so the same synced content hashes
+ * identically on every device. Deterministic
  * and hashable like every report (D-152/D-162); stored
  * records render as stored (D-153).
  */
@@ -53,7 +57,9 @@ export function buildFieldDayReportModel(
   field: ReportFieldSnapshot,
 ): ReportModel {
   const warnings: string[] = [];
-  if (field.localPhotoCount > 0) warnings.push("field-photos-local");
+  // Always: photos are local-only in v1 whether or not this
+  // device holds any (device count excluded from hash).
+  warnings.push("field-photos-local");
   if (field.phoneGpsPointCount > 0) warnings.push("field-phone-gps");
   const approval = snapshot.approval ?? UNAPPROVED_APPROVAL_MARK;
   if (approval.status === "unapproved") {
@@ -77,10 +83,6 @@ export function buildFieldDayReportModel(
     },
     { label: "fieldNoteCount", value: String(field.notes.length) },
     {
-      label: "localPhotoCount",
-      value: String(field.localPhotoCount),
-    },
-    {
       label: "phoneGpsPointCount",
       value: String(field.phoneGpsPointCount),
     },
@@ -100,6 +102,12 @@ export function buildFieldDayReportModel(
     exact(check.deltaN),
     exact(check.horizontalM),
     check.deltaH === null ? "" : exact(check.deltaH),
+    check.deltaHUnavailableReason === null
+      ? ""
+      : `enum:deltaHUnavailable:${check.deltaHUnavailableReason}`,
+    exact(check.tolerances.horizontalM),
+    exact(check.tolerances.verticalM),
+    `enum:yesNo:${check.horizontalOnly ? "yes" : "no"}`,
     `enum:fieldVerdict:${check.verdict}`,
     check.comment === undefined ? "" : freeText(check.comment),
     formatTimestampUtc(check.createdAt),
@@ -147,13 +155,17 @@ export function buildFieldDayReportModel(
           "deltaN",
           "horizontal",
           "deltaH",
+          "deltaHReason",
+          "toleranceH",
+          "toleranceV",
+          "horizontalOnly",
           "verdict",
           "comment",
           "createdAt",
         ],
         checkRows,
       ),
-      section("fieldNotes", ["noteText", "taskTitle", "actor"], noteRows),
+      section("fieldNotes", ["noteText", "taskId", "actor"], noteRows),
     ],
     warnings,
     recordCount:

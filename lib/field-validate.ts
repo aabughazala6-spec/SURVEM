@@ -16,7 +16,7 @@ import {
 } from "./field-types";
 import { computeFieldDeviation } from "./field-check";
 import { isSaneTaskTimestamp } from "./task-types";
-import { HEIGHT_KINDS } from "./types";
+import { HEIGHT_KINDS, type SurveyPoint } from "./types";
 import {
   STAKEOUT_DELTA_H_UNAVAILABLE_REASONS,
   STAKEOUT_TOLERANCE_MAX_M,
@@ -38,8 +38,24 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
+function extraKeyProblems(
+  label: string,
+  value: unknown,
+  allowed: readonly string[],
+): string[] {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return [`${label} must be an object`];
+  }
+  return Object.keys(value as Record<string, unknown>)
+    .filter((key) => !allowed.includes(key))
+    .map((key) => `${label} has unknown key "${key}"`);
+}
+
 export function validateFieldNoteShape(note: FieldNoteRecord): string[] {
-  const problems: string[] = [];
+  const problems: string[] = extraKeyProblems("field note", note, [
+    "id", "projectId", "taskId", "datasetId", "pointId", "text",
+    "createdBy", "createdAt",
+  ]);
   if (!isBoundedId(note.id)) problems.push("field note id is invalid");
   if (!isBoundedId(note.projectId)) {
     problems.push("field note projectId is invalid");
@@ -84,6 +100,12 @@ function snapshotProblems(
   if (snap === null || typeof snap !== "object") {
     return [`field check ${label} snapshot is missing`];
   }
+  problems.push(
+    ...extraKeyProblems(`field check ${label} snapshot`, snap, [
+      "pointId", "code", "easting", "northing", "elevation",
+      "heightKind",
+    ]),
+  );
   if (!isBoundedId(snap.pointId)) {
     problems.push(`field check ${label} pointId is invalid`);
   }
@@ -99,6 +121,13 @@ function snapshotProblems(
   }
   if (snap.elevation !== null && !isFiniteNumber(snap.elevation)) {
     problems.push(`field check ${label} elevation must be finite or null`);
+  } else if (
+    snap.elevation !== null &&
+    (snap.elevation < -500 || snap.elevation > 9000)
+  ) {
+    problems.push(
+      `field check ${label} elevation is outside -500..9000 m`,
+    );
   }
   if (!HEIGHT_KINDS.includes(snap.heightKind)) {
     problems.push(`field check ${label} heightKind is invalid`);
@@ -113,7 +142,12 @@ function close(a: number, b: number): boolean {
 }
 
 export function validateFieldCheckShape(check: FieldCheckRecord): string[] {
-  const problems: string[] = [];
+  const problems: string[] = extraKeyProblems("field check", check, [
+    "id", "projectId", "taskId", "datasetId", "designDatasetId",
+    "crs", "design", "asBuilt", "deltaE", "deltaN", "horizontalM",
+    "deltaH", "deltaHUnavailableReason", "heightKind", "tolerances",
+    "verdict", "horizontalOnly", "comment", "createdBy", "createdAt",
+  ]);
   if (!isBoundedId(check.id)) problems.push("field check id is invalid");
   if (!isBoundedId(check.projectId)) {
     problems.push("field check projectId is invalid");
@@ -128,13 +162,22 @@ export function validateFieldCheckShape(check: FieldCheckRecord): string[] {
   if (check.datasetId === check.designDatasetId) {
     problems.push("field check design and as-built datasets must differ");
   }
-  if (typeof check.crs !== "string" || check.crs.length === 0) {
+  if (
+    typeof check.crs !== "string" ||
+    check.crs.length === 0 ||
+    check.crs.length > 128
+  ) {
     problems.push("field check crs is invalid");
   }
   problems.push(...snapshotProblems("design", check.design));
   problems.push(...snapshotProblems("asBuilt", check.asBuilt));
   if (problems.length > 0) return problems;
   const tol = check.tolerances;
+  problems.push(
+    ...extraKeyProblems("field check tolerances", tol, [
+      "horizontalM", "verticalM",
+    ]),
+  );
   if (
     tol === null ||
     typeof tol !== "object" ||
@@ -211,7 +254,10 @@ export function isSaneFieldTimestamp(
 }
 
 /** Phone-GPS mark shape (D-238); empty = valid. */
-export function validateGpsMarkShape(gps: unknown): string[] {
+export function validateGpsMarkShape(
+  gps: unknown,
+  nowMs: number = Date.now(),
+): string[] {
   if (gps === undefined || gps === null) return [];
   if (typeof gps !== "object" || Array.isArray(gps)) {
     return ["gps mark must be an object when present"];
@@ -226,8 +272,14 @@ export function validateGpsMarkShape(gps: unknown): string[] {
   ) {
     problems.push("gps.accuracyM must be finite, > 0 and <= 10000 m");
   }
-  if (!isFiniteNumber(mark.capturedAt) || mark.capturedAt < 0) {
-    problems.push("gps.capturedAt must be epoch ms");
+  if (
+    !isFiniteNumber(mark.capturedAt) ||
+    mark.capturedAt < Date.UTC(2020, 0, 1) ||
+    mark.capturedAt > nowMs + 48 * 60 * 60 * 1000
+  ) {
+    problems.push(
+      "gps.capturedAt must be epoch ms within 2020..now+48h sanity bounds",
+    );
   }
   if (
     !isFiniteNumber(mark.latitude) ||
@@ -248,5 +300,85 @@ export function validateGpsMarkShape(gps: unknown): string[] {
       !["source", "accuracyM", "capturedAt", "latitude", "longitude"].includes(key),
   );
   if (extra.length > 0) problems.push(`gps mark has unknown keys: ${extra.join(", ")}`);
+  return problems;
+}
+
+/**
+ * Review B4 (app half): a field check's snapshots must match
+ * the ACTUAL point rows they name — coords, code, elevation,
+ * height kind, active status, dataset, and CRS against both
+ * points and (when known) both datasets. Shape validation
+ * alone proves internal arithmetic; this proves the evidence
+ * is the points it claims. Used on pull (quarantine) and
+ * available to any surface displaying a verdict.
+ */
+export function validateFieldCheckAgainstPoints(
+  check: FieldCheckRecord,
+  designPoint: SurveyPoint | undefined,
+  asBuiltPoint: SurveyPoint | undefined,
+  designDatasetCrs?: string,
+  asBuiltDatasetCrs?: string,
+): string[] {
+  const problems: string[] = [];
+  const judge = (
+    label: string,
+    snap: FieldCheckRecord["design"],
+    point: SurveyPoint | undefined,
+    datasetId: string,
+  ) => {
+    if (point === undefined) {
+      problems.push(
+        `field check ${label} point ${snap.pointId} does not resolve`,
+      );
+      return;
+    }
+    if (point.id !== snap.pointId) {
+      problems.push(`field check ${label} snapshot pointId mismatch`);
+    }
+    if (point.datasetId !== datasetId) {
+      problems.push(
+        `field check ${label} point is not in dataset ${datasetId}`,
+      );
+    }
+    if (point.status !== "active") {
+      problems.push(`field check ${label} point is not active`);
+    }
+    if (point.code !== snap.code) {
+      problems.push(`field check ${label} snapshot code does not match the point`);
+    }
+    if (!close(point.easting, snap.easting) || !close(point.northing, snap.northing)) {
+      problems.push(
+        `field check ${label} snapshot coordinates do not match the point`,
+      );
+    }
+    if (
+      (point.elevation === null) !== (snap.elevation === null) ||
+      (point.elevation !== null &&
+        snap.elevation !== null &&
+        !close(point.elevation, snap.elevation))
+    ) {
+      problems.push(
+        `field check ${label} snapshot elevation does not match the point`,
+      );
+    }
+    if (point.heightKind !== snap.heightKind) {
+      problems.push(
+        `field check ${label} snapshot heightKind does not match the point`,
+      );
+    }
+    if (point.crs !== check.crs) {
+      problems.push(
+        `field check crs ${check.crs} does not match ${label} point crs ${point.crs}`,
+      );
+    }
+  };
+  judge("design", check.design, designPoint, check.designDatasetId);
+  judge("asBuilt", check.asBuilt, asBuiltPoint, check.datasetId);
+  if (designDatasetCrs !== undefined && designDatasetCrs !== check.crs) {
+    problems.push("field check crs does not match the design dataset crs");
+  }
+  if (asBuiltDatasetCrs !== undefined && asBuiltDatasetCrs !== check.crs) {
+    problems.push("field check crs does not match the as-built dataset crs");
+  }
   return problems;
 }

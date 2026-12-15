@@ -28,7 +28,13 @@ export const TASK_COLUMNS = [
 ] as const;
 
 export function taskRows(tasks: ExportTaskRow[]): string[][] {
-  return tasks.map((row) => [
+  // Explicit deterministic sort (review minor): createdAt, id.
+  const sorted = [...tasks].sort(
+    (a, b) =>
+      a.task.createdAt - b.task.createdAt ||
+      (a.task.id < b.task.id ? -1 : a.task.id > b.task.id ? 1 : 0),
+  );
+  return sorted.map((row) => [
     txt(row.task.id),
     txt(row.task.title),
     txt(row.status),

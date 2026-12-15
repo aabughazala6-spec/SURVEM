@@ -21,7 +21,15 @@ export default function ServiceWorkerRegister() {
       return;
     }
     let reloaded = false;
+    // Review M8: the FIRST controllerchange (initial install
+    // claiming the page) must not reload — only an update
+    // the operator accepted via the banner may.
+    let hadController = navigator.serviceWorker.controller !== null;
     const onControllerChange = () => {
+      if (!hadController) {
+        hadController = true;
+        return;
+      }
       if (reloaded) return;
       reloaded = true;
       window.location.reload();

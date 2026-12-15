@@ -165,7 +165,7 @@ export default function PointsTable({
                       {point.gps !== undefined && (
                         <span className="ms-1 rounded bg-amber-900 px-1 text-xs text-amber-200">
                           {t("field.gpsMark")} ±
-                          <Ltr>{`point.gps.accuracyM.toFixed(1) m`}</Ltr>
+                          <Ltr>{`${point.gps.accuracyM.toFixed(1)} m`}</Ltr>
                         </span>
                       )}
                     </td>

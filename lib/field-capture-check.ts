@@ -87,9 +87,11 @@ async function addFieldNoteImpl(
       }
       const memberRole = await getMembershipRole(projectId, actor, dbInstance);
       if (memberRole === null) return fail([projectNotFoundError(projectId)]);
+      let taskView;
       if (input.taskId !== undefined) {
         const ctx = await recheckCapture(dbInstance, projectId, input.taskId, actor);
         if (!ctx.ok) return ctx;
+        taskView = ctx.value.view;
       } else if (memberRole === "field") {
         return fail([
           "field-not-assigned: Field notes must link an assigned task (D-230)",
@@ -105,6 +107,12 @@ async function addFieldNoteImpl(
             "field-capture-archived: dataset is archived — no field note is allowed (D-247)",
           ]);
         }
+        // Review M11: a Field note's dataset must be in the
+        // capture scope of its task (linked, field/as-built).
+        if (memberRole === "field" && taskView !== undefined) {
+          const scope = checkCaptureDataset(taskView, dataset);
+          if (!scope.ok) return scope;
+        }
       }
       if (input.pointId !== undefined) {
         const point = await dbInstance.points.get(input.pointId);
@@ -114,6 +122,25 @@ async function addFieldNoteImpl(
         const dataset = await dbInstance.datasets.get(point.datasetId);
         if (dataset === undefined || dataset.projectId !== projectId) {
           return fail([`point ${input.pointId} not found in project ${projectId}`]);
+        }
+        // Review M11: point must sit in the note's dataset
+        // (when named) and, for Field, in capture scope.
+        if (
+          input.datasetId !== undefined &&
+          point.datasetId !== input.datasetId
+        ) {
+          return fail([
+            `field-note-point-scope: point ${input.pointId} is not in dataset ${input.datasetId} (D-230)`,
+          ]);
+        }
+        if (dataset.status === "archived") {
+          return fail([
+            "field-capture-archived: point dataset is archived — no field note is allowed (D-247)",
+          ]);
+        }
+        if (memberRole === "field" && taskView !== undefined) {
+          const scope = checkCaptureDataset(taskView, dataset);
+          if (!scope.ok) return scope;
         }
       }
       await dbInstance.fieldNotes.add(note);
@@ -213,6 +240,14 @@ async function captureFieldCheckImpl(
         asBuiltDataset === undefined || asBuiltDataset.projectId !== projectId
       ) {
         return fail([`dataset not found in project ${projectId}`]);
+      }
+      if (
+        designDataset.status === "archived" ||
+        asBuiltDataset.status === "archived"
+      ) {
+        return fail([
+          `field-capture-archived: ${designDataset.status === "archived" ? "design" : "as-built"} dataset is archived — no field check is allowed (D-247)`,
+        ]);
       }
       if (designDataset.type !== "design") {
         return fail([

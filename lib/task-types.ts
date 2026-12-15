@@ -47,12 +47,34 @@ export const TASK_COMMENT_MAX = 2000;
 /** Timestamp sanity (PS-14 B1 pattern, same bounds). */
 export const TASK_TIMESTAMP_FLOOR_MS = Date.UTC(2020, 0, 1);
 export const TASK_TIMESTAMP_SKEW_MS = 48 * 60 * 60 * 1000;
+/**
+ * PS-18 review B2: task EVENTS get a much tighter future
+ * allowance (5 minutes of clock skew). A state/checklist
+ * event dated hours ahead could otherwise sit in the log
+ * and resurrect a terminal task / unfreeze its checklist
+ * when derivation reached it; with 5 minutes the window is
+ * declared and derivation additionally replays the state
+ * machine (lib/task-state.ts), so an event after a terminal
+ * event never applies whatever its date.
+ */
+export const TASK_EVENT_FUTURE_SKEW_MS = 5 * 60 * 1000;
 
 export function isSaneTaskTimestamp(epochMs: number, nowMs: number): boolean {
   return (
     Number.isFinite(epochMs) &&
     epochMs >= TASK_TIMESTAMP_FLOOR_MS &&
     epochMs <= nowMs + TASK_TIMESTAMP_SKEW_MS
+  );
+}
+
+export function isSaneTaskEventTimestamp(
+  epochMs: number,
+  nowMs: number,
+): boolean {
+  return (
+    Number.isFinite(epochMs) &&
+    epochMs >= TASK_TIMESTAMP_FLOOR_MS &&
+    epochMs <= nowMs + TASK_EVENT_FUTURE_SKEW_MS
   );
 }
 

@@ -62,6 +62,8 @@ export function auditRecordEntity(
   if (entry.action === "task.create") return "tasks";
   if (entry.action === "task.transition") return "taskEvents";
   if (entry.action === "field.note") return "fieldNotes";
+  if (entry.action === "point.create") return "points";
+  if (entry.action === "observation.create") return "observations";
   if (entry.action === "field.capture") {
     // The capture audit names its record entity directly.
     return entry.entity === "points" ||
@@ -90,6 +92,9 @@ export function auditRecordHeldReason(
   if (entity === "tasks" || entity === "taskEvents" ||
       entity === "fieldNotes" || entity === "fieldChecks") {
     return `task/field audit row held: ${entity} record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
+  }
+  if (entity === "points" || entity === "observations") {
+    return `audit row held: ${entity} record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
   }
   return `review audit row held: decision record ${recordId} has not landed in the cloud yet; the audit row stays pending with it`;
 }

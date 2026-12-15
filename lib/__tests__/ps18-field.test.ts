@@ -239,7 +239,7 @@ describe("PS-18 capture (D-230/D-235/D-237)", () => {
       {
         taskId: task.task.id, fileName: "b.jpg",
         mimeType: "image/jpeg",
-        blob: new Blob([new Uint8Array(5 * 1024 * 1024 + 1)]),
+        blob: new Blob([new Uint8Array(5 * 1024 * 1024 + 1)], { type: "image/jpeg" }),
       },
       db, FIELD,
     );

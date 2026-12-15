@@ -314,7 +314,9 @@ export function planPush(
   }
 
   const batches: PushBatch[] = [];
-  for (const entity of SYNC_PUSH_ORDER) {
+  // Review M4 belt-and-braces: even if SYNC_PUSH_ORDER ever
+  // repeats an entity, each entity plans exactly once.
+  for (const entity of [...new Set(SYNC_PUSH_ORDER)]) {
     const tagged = itemsByEntity.get(entity) ?? [];
     for (const operation of ["upsert", "membership-delete"] as const) {
       const items = tagged

@@ -24,6 +24,7 @@ import {
   TASK_STATE_KINDS,
   TASK_TERMINAL_STATUSES,
   TASK_TITLE_MAX,
+  isSaneTaskEventTimestamp,
   isSaneTaskTimestamp,
   type TaskEventKind,
   type TaskEventRecord,
@@ -57,9 +58,34 @@ function isBoundedText(
   );
 }
 
+/** Unknown keys are poison, never silently carried (review m). */
+function extraKeyProblems(
+  label: string,
+  value: unknown,
+  allowed: readonly string[],
+): string[] {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return [`${label} must be an object`];
+  }
+  return Object.keys(value as Record<string, unknown>)
+    .filter((key) => !allowed.includes(key))
+    .map((key) => `${label} has unknown key "${key}"`);
+}
+
+const TASK_KEYS = [
+  "id", "projectId", "title", "description", "assigneeId",
+  "linkedDatasets", "checklist", "dueAt", "createdBy", "createdAt",
+] as const;
+const TASK_EVENT_KEYS = [
+  "id", "projectId", "taskId", "kind", "assigneeId",
+  "checkedItemIds", "comment", "createdBy", "createdAt",
+] as const;
+/** Checklist item ids are minted UUIDs; 128 is a generous cap. */
+export const TASK_CHECKLIST_ITEM_ID_MAX = 128;
+
 /** Shape problems of a task record; empty = valid. */
 export function validateTaskShape(task: TaskRecord): string[] {
-  const problems: string[] = [];
+  const problems: string[] = extraKeyProblems("task", task, TASK_KEYS);
   if (!isBoundedId(task.id)) problems.push("task id is invalid");
   if (!isBoundedId(task.projectId)) problems.push("task projectId is invalid");
   if (!isBoundedText(task.title, TASK_TITLE_MAX, true)) {
@@ -79,6 +105,9 @@ export function validateTaskShape(task: TaskRecord): string[] {
     }
     const seen = new Set<string>();
     for (const link of task.linkedDatasets) {
+      problems.push(
+        ...extraKeyProblems("task link", link, ["datasetId", "role"]),
+      );
       if (!isBoundedId(link?.datasetId)) {
         problems.push("task link datasetId is invalid");
       } else if (seen.has(link.datasetId)) {
@@ -100,7 +129,15 @@ export function validateTaskShape(task: TaskRecord): string[] {
     }
     const seen = new Set<string>();
     for (const item of task.checklist) {
-      if (!isBoundedId(item?.id)) problems.push("checklist item id is invalid");
+      problems.push(
+        ...extraKeyProblems("checklist item", item, ["id", "label"]),
+      );
+      if (
+        !isBoundedId(item?.id) ||
+        item.id.length > TASK_CHECKLIST_ITEM_ID_MAX
+      ) {
+        problems.push("checklist item id is invalid");
+      }
       else if (seen.has(item.id)) problems.push("checklist item id repeats");
       seen.add(item?.id);
       if (!isBoundedText(item?.label, TASK_CHECKLIST_LABEL_MAX, true)) {
@@ -110,7 +147,9 @@ export function validateTaskShape(task: TaskRecord): string[] {
   }
   if (
     task.dueAt !== undefined &&
-    (!Number.isFinite(task.dueAt) || task.dueAt < 0)
+    (!Number.isFinite(task.dueAt) ||
+      task.dueAt < 0 ||
+      task.dueAt > Date.UTC(2100, 0, 1))
   ) {
     problems.push("task dueAt is invalid");
   }
@@ -123,7 +162,11 @@ export function validateTaskShape(task: TaskRecord): string[] {
 
 /** Shape problems of a task event; empty = valid. */
 export function validateTaskEventShape(event: TaskEventRecord): string[] {
-  const problems: string[] = [];
+  const problems: string[] = extraKeyProblems(
+    "task event",
+    event,
+    TASK_EVENT_KEYS,
+  );
   if (!isBoundedId(event.id)) problems.push("task event id is invalid");
   if (!isBoundedId(event.projectId)) {
     problems.push("task event projectId is invalid");
@@ -151,7 +194,9 @@ export function validateTaskEventShape(event: TaskEventRecord): string[] {
       }
       const seen = new Set<string>();
       for (const id of event.checkedItemIds) {
-        if (!isBoundedId(id)) problems.push("checked item id is invalid");
+        if (!isBoundedId(id) || id.length > TASK_CHECKLIST_ITEM_ID_MAX) {
+          problems.push("checked item id is invalid");
+        }
         else if (seen.has(id)) problems.push("checked item id repeats");
         seen.add(id);
       }
@@ -186,6 +231,14 @@ export function isSaneTaskRecordTimestamp(
   return isSaneTaskTimestamp(createdAt, nowMs);
 }
 
+/** Events: tight 5-minute future allowance (review B2). */
+export function isSaneTaskEventRecordTimestamp(
+  createdAt: number,
+  nowMs: number,
+): boolean {
+  return isSaneTaskEventTimestamp(createdAt, nowMs);
+}
+
 /** Deterministic event order: (createdAt, id). */
 export function sortTaskEvents(
   events: readonly TaskEventRecord[],
@@ -196,7 +249,57 @@ export function sortTaskEvents(
   );
 }
 
-/** Derive the current view of one task from its events. */
+/**
+ * THE task transition table (review M15) — one definition,
+ * mirrored verbatim in migration 0011's
+ * enforce_task_event_rules. Declared semantics:
+ * - `ready` only from `started` (work must be started first);
+ * - `returned` from `ready` or `started` (office can bounce
+ *   in-progress work, with the mandatory comment);
+ * - `done` only from `ready`; `cancelled` from any
+ *   non-terminal state (comment mandatory);
+ * - `assigned` (reassignment, incl. unassign to the team
+ *   queue) and `checklist` are allowed in every non-terminal
+ *   state and do NOT change the status: reassigning a started
+ *   task keeps it started under the new assignee;
+ * - checklist completeness is NOT required for `ready`
+ *   (declared: the checklist is progress evidence, QA
+ *   field-handoff judges ready-without-evidence; gating ready
+ *   on it would strand tasks whose checklist is advisory);
+ * - terminal states accept nothing, ever.
+ */
+export const TASK_TRANSITION_TABLE: Record<
+  TaskStatus,
+  readonly TaskEventKind[]
+> = {
+  assigned: ["assigned", "checklist", "started", "cancelled"],
+  started: ["assigned", "checklist", "ready", "returned", "cancelled"],
+  ready: ["assigned", "checklist", "returned", "done", "cancelled"],
+  returned: ["assigned", "checklist", "started", "cancelled"],
+  done: [],
+  cancelled: [],
+};
+
+/** Allowed next event kinds from a status (D-234, table above). */
+export function allowedTaskTransitions(
+  status: TaskStatus,
+): readonly TaskEventKind[] {
+  return TASK_TRANSITION_TABLE[status];
+}
+
+/**
+ * Derive the current view of one task from its events.
+ *
+ * Review B2: derivation REPLAYS the transition table in
+ * (createdAt, id) order instead of trusting the latest event.
+ * An event that is not an allowed transition from the status
+ * derived so far — including any event after a terminal
+ * event, however future-dated, and a checklist event after
+ * done/cancelled (checklist freeze) — stays in history but
+ * never moves status/assignee/checklist. A future-dated
+ * `ready` therefore cannot resurrect a `done` task, and a
+ * forged/out-of-order log derives to the last LEGAL state.
+ */
 export function deriveTaskView(
   task: TaskRecord,
   events: readonly TaskEventRecord[],
@@ -207,19 +310,28 @@ export function deriveTaskView(
   let checkedItemIds: string[] = [];
   const validItemIds = new Set(task.checklist.map((item) => item.id));
   for (const event of own) {
+    if (!TASK_TRANSITION_TABLE[status].includes(event.kind)) {
+      continue; // illegal from here (incl. post-terminal): history only
+    }
     if (event.kind === "checklist") {
       // Unknown item ids (poisoned/foreign) never display as
-      // progress; the event itself stays in history.
-      checkedItemIds = (event.checkedItemIds ?? []).filter((id) =>
-        validItemIds.has(id),
-      );
+      // progress; duplicates collapse.
+      checkedItemIds = [
+        ...new Set(
+          (event.checkedItemIds ?? []).filter((id) =>
+            validItemIds.has(id),
+          ),
+        ),
+      ];
+      continue;
+    }
+    if (event.kind === "assigned") {
+      // Reassignment changes the assignee only; status stands.
+      assigneeId = event.assigneeId ?? null;
       continue;
     }
     if ((TASK_STATE_KINDS as readonly string[]).includes(event.kind)) {
       status = event.kind as TaskStatus;
-    }
-    if (event.kind === "assigned") {
-      assigneeId = event.assigneeId ?? null;
     }
   }
   return {
@@ -230,30 +342,6 @@ export function deriveTaskView(
     events: own,
     lastEventAt: own.length > 0 ? own[own.length - 1].createdAt : task.createdAt,
   };
-}
-
-/**
- * Allowed next state kinds from a status (D-234). `assigned`
- * (reassignment) and `checklist` are allowed in every
- * non-terminal state; terminal states accept nothing.
- */
-export function allowedTaskTransitions(
-  status: TaskStatus,
-): readonly TaskEventKind[] {
-  if (TASK_TERMINAL_STATUSES.includes(status)) return [];
-  const base: TaskEventKind[] = ["assigned", "checklist", "cancelled"];
-  switch (status) {
-    case "assigned":
-      return [...base, "started"];
-    case "started":
-      return [...base, "ready", "returned"];
-    case "ready":
-      return [...base, "returned", "done"];
-    case "returned":
-      return [...base, "started"];
-    default:
-      return [];
-  }
 }
 
 /** Office-only event kinds (D-234 separation of duties). */

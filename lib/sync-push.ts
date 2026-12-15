@@ -8,11 +8,8 @@
  * make this more than an upsert loop, each declared in the
  * report rather than silently absorbed:
  *
- * - Outbox intents clear ONLY after cloud confirmation; a
- *   failed batch marks its intents with the named refusal and
- *   stops the project push (§5.8), leaving the rest pending
- *   for a resumable retry. Re-pushing a record the cloud
- * (Full contract: lib/sync-push.ts header / spec §5.2.)
+ * Outbox intents clear ONLY after cloud confirmation; a
+ * failed batch stops the push (§5.8), rest stays pending.
  */
 
 import type { SurvemDb } from "./db";
@@ -39,21 +36,6 @@ import {
 } from "./sync-types";
 import type { ProjectRole } from "./types";
 
-const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
-  "points",
-  "observations",
-  "imports",
-  "traverses",
-  "levelingRuns",
-  "qaRuns",
-  "exports",
-  "reports",
-  "reviewRecords",
-  "stakeoutRuns",
-  "surfaces",
-  "volumes",
-]);
-
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
   "exports",
   "reports",
@@ -66,8 +48,10 @@ interface DeferredArchive {
 
 import {
   pushGenericBatch,
+  type DeferredFieldBump,
   type PushContext,
 } from "./sync-push-batch";
+import { flushDeferredFieldBumps } from "./sync-push-field-bump";
 import { applyMissingTableHolds } from "./sync-push-missing-hold";
 export { flushOwnAuditRows, type PushContext } from "./sync-push-batch";
 export async function executePush(
@@ -150,6 +134,7 @@ export async function executePush(
     cloudProjectArchived &&
     (localProjectArchived || ctx.role !== "admin");
   const deferred: DeferredArchive[] = [];
+  const deferredFieldBumps: DeferredFieldBump[] = [];
   const datasetFreezeHeld = new Set<string>();
 
   // Freeze-relevant child writes still pending per dataset.
@@ -199,6 +184,23 @@ export async function executePush(
     done += 1;
   };
 
+  const flushBumps = () =>
+    flushDeferredFieldBumps({
+      bumps: deferredFieldBumps,
+      plan,
+      confirmed: ctx.confirmed,
+      localDatasets: localByEntity.datasets,
+      client: ctx.client,
+      dbInstance: ctx.dbInstance,
+      report,
+      hold: (item, reason) => hold("datasets", item, reason),
+      confirm: (recordId) => confirm("datasets", recordId),
+      advance: () => {
+        done += 1;
+      },
+      failBatch: (items, message) => failBatch("datasets", items, message),
+    });
+
   const failBatch = async (
     entity: SyncEntity,
     items: PushPlanItem[],
@@ -216,6 +218,10 @@ export async function executePush(
   for (const plannedBatch of plan.push.batches) {
     let batch = plannedBatch;
     if (cancelled()) return { stopped: true };
+    if (batch.entity === "auditLog" && deferredFieldBumps.length > 0) {
+      const flushed = await flushBumps();
+      if (flushed.stopped) return flushed;
+    }
     progress(`pushing ${batch.entity}`);
 
     // Missing-migration holds (PS-13 M1 pattern, PS-16
@@ -412,6 +418,7 @@ export async function executePush(
       projectFreezeActive,
       freezeChildren,
       deferred,
+      deferredFieldBumps,
       datasetFreezeHeld,
       hold,
       failBatch,
@@ -423,6 +430,11 @@ export async function executePush(
     });
     if (outcome.stopped) return outcome;
     progress(`pushed ${batch.entity}`);
+  }
+
+  if (deferredFieldBumps.length > 0) {
+    const flushed = await flushBumps();
+    if (flushed.stopped) return flushed;
   }
 
   // --- archived state lands last (FR-11 sequencing) ----------------

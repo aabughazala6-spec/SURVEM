@@ -29,6 +29,7 @@ import {
 } from "./sync-convert-shared";
 import { SyncError, type SyncEntity } from "./sync-types";
 import {
+  isSaneTaskEventRecordTimestamp,
   isSaneTaskRecordTimestamp,
   validateTaskEventShape,
   validateTaskShape,
@@ -55,12 +56,20 @@ function validated<T extends { id: string; createdAt: number }>(
   problems: string[],
 ): T {
   if (problems.length > 0) fail(entity, direction, record.id, problems.join("; "));
-  if (!isSaneTaskRecordTimestamp(record.createdAt, Date.now())) {
+  // Review B2: task events get the tight 5-minute future
+  // allowance; other records keep 48h.
+  const sane =
+    entity === "taskEvents"
+      ? isSaneTaskEventRecordTimestamp(record.createdAt, Date.now())
+      : isSaneTaskRecordTimestamp(record.createdAt, Date.now());
+  if (!sane) {
     fail(
       entity,
       direction,
       record.id,
-      "createdAt is outside the declared timestamp sanity bounds (before 2020, or future beyond the 48h clock-skew allowance) — refused by name, never derived from",
+      entity === "taskEvents"
+        ? "createdAt is outside the declared task-event timestamp sanity bounds (before 2020, or future beyond the 5-minute clock-skew allowance) — refused by name, never derived from"
+        : "createdAt is outside the declared timestamp sanity bounds (before 2020, or future beyond the 48h clock-skew allowance) — refused by name, never derived from",
     );
   }
   return record;

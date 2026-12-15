@@ -72,9 +72,27 @@ async function addFieldPhotoImpl(
   const actor = resolveActingUserId(actingUserId);
   const gated = await gateCapture(dbInstance, projectId, input.taskId, actor);
   if (!gated.ok) return gated;
-  if (!input.mimeType.startsWith("image/")) {
+  // Review minor: mime type comes from the blob itself, not
+  // a caller claim; a mismatch is refused by name.
+  const mimeType = input.blob.type;
+  if (!mimeType.startsWith("image/")) {
     return fail([
-      `field-photo-type-invalid: "${input.mimeType}" is not an image type (D-245)`,
+      `field-photo-type-invalid: "${mimeType}" is not an image type (D-245)`,
+    ]);
+  }
+  if (input.mimeType !== mimeType) {
+    return fail([
+      `field-photo-type-invalid: declared mimeType "${input.mimeType}" does not match the blob type "${mimeType}" (D-245)`,
+    ]);
+  }
+  // Review minor: over-long file names refuse by name,
+  // never silent truncation.
+  if (
+    input.fileName.trim().length === 0 ||
+    input.fileName.length > FIELD_PHOTO_NAME_MAX
+  ) {
+    return fail([
+      `field-photo-name-invalid: file name must be 1..${FIELD_PHOTO_NAME_MAX} chars — refused by name, never truncated (D-245)`,
     ]);
   }
   const sizeBytes = input.blob.size;
@@ -91,8 +109,8 @@ async function addFieldPhotoImpl(
     projectId,
     taskId: input.taskId,
     ...(input.pointId !== undefined ? { pointId: input.pointId } : {}),
-    fileName: input.fileName.slice(0, FIELD_PHOTO_NAME_MAX),
-    mimeType: input.mimeType,
+    fileName: input.fileName,
+    mimeType,
     sizeBytes,
     blob: input.blob,
     syncState: "local-only",
@@ -101,7 +119,7 @@ async function addFieldPhotoImpl(
   };
   return dbInstance.transaction(
     "rw",
-    [dbInstance.fieldPhotos, dbInstance.points],
+    [dbInstance.fieldPhotos, dbInstance.points, dbInstance.datasets],
     async () => {
       const count = await dbInstance.fieldPhotos
         .where("taskId")
@@ -116,6 +134,23 @@ async function addFieldPhotoImpl(
         const point = await dbInstance.points.get(input.pointId);
         if (point === undefined) {
           return fail([`point ${input.pointId} not found`]);
+        }
+        // Review minor: photo point must be in this project
+        // and in a dataset linked to the task for capture.
+        const dataset = await dbInstance.datasets.get(point.datasetId);
+        if (dataset === undefined || dataset.projectId !== projectId) {
+          return fail([
+            `point ${input.pointId} not found in project ${projectId}`,
+          ]);
+        }
+        const linked = gated.value.view.task.linkedDatasets.some(
+          (link) =>
+            link.datasetId === point.datasetId && link.role !== "design",
+        );
+        if (!linked) {
+          return fail([
+            `field-photo-point-scope: point ${input.pointId} dataset ${point.datasetId} is not linked to task ${input.taskId} for capture (D-239)`,
+          ]);
         }
       }
       await dbInstance.fieldPhotos.add(photo);
@@ -170,4 +205,49 @@ export async function countLocalPhotosForTasks(
       .count();
   }
   return total;
+}
+
+/**
+ * Declared local compression (review M13, D-239): when a
+ * photo exceeds the 5 MB cap, downscale via canvas (zero
+ * dependencies) before the cap judges it. Returns the
+ * original blob when already within cap or when the
+ * platform cannot decode/resize — the cap then refuses by
+ * name, never silent truncation. The stored mime becomes
+ * image/jpeg after a resize; callers must pass blob.type.
+ */
+export async function compressFieldPhoto(
+  blob: Blob,
+  maxBytes: number = FIELD_PHOTO_MAX_BYTES,
+): Promise<Blob> {
+  if (blob.size <= maxBytes) return blob;
+  if (
+    typeof createImageBitmap === "undefined" ||
+    typeof document === "undefined"
+  ) {
+    return blob;
+  }
+  try {
+    const bitmap = await createImageBitmap(blob);
+    let scale = Math.min(1, Math.sqrt(maxBytes / blob.size));
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (context === null) return blob;
+      context.drawImage(bitmap, 0, 0, width, height);
+      const resized = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.85),
+      );
+      if (resized === null) return blob;
+      if (resized.size <= maxBytes) return resized;
+      scale *= Math.sqrt(maxBytes / resized.size) * 0.95;
+    }
+    return blob;
+  } catch {
+    return blob;
+  }
 }

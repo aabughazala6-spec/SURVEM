@@ -21,6 +21,10 @@
  * - own field checks (task assigned, dataset field/as-built);
  * - own audit rows for field/task/point/observation/sync
  *   actions naming own records.
+ * Review M1/M5: this predicate mirrors the cloud rules
+ * exactly (origin, note task link, terminal/archived,
+ * design link, version-bump cap + capture tie) so a refusal
+ * is a NAMED local hold, never a whole-batch cloud failure.
  * Everything else — design data, approvals, calculation runs,
  * other people's records, memberships, project rows, force —
  * is held by name. Updates to existing cloud points/
@@ -83,6 +87,38 @@ function datasetOf(
 
 const FIELD_DATASET_TYPES = ["field", "as-built"] as const;
 
+/** Review M1: max version increase per Field bump push. */
+export const FIELD_VERSION_BUMP_MAX = 500;
+
+/**
+ * Own captures in a dataset that are not yet cloud-side —
+ * the legitimate reason a version bump exists (M1 tie).
+ * Points/observations created by the actor, absent from the
+ * cloud record keys. A bump larger than this count + 1 (the
+ * bump itself may aggregate several captures; +1 slack for a
+ * capture already confirmed this run) is not capture-caused.
+ */
+function pendingOwnCaptures(
+  ctx: FieldPushContext,
+  datasetId: string,
+): number {
+  let count = 0;
+  const scoped = ctx.local.scoped;
+  for (const entity of ["points", "observations"] as const) {
+    for (const record of scoped?.[entity] ?? []) {
+      const rec = record as SurveyPoint | Observation;
+      if (
+        rec.datasetId === datasetId &&
+        rec.createdBy === ctx.actorId &&
+        !ctx.cloudRecordKeys.has(`${entity}:${rec.id}`)
+      ) {
+        count += 1;
+      }
+    }
+  }
+  return count;
+}
+
 function captureDatasetProblem(
   ctx: FieldPushContext,
   views: Map<string, TaskView>,
@@ -125,8 +161,30 @@ export function fieldPushHoldReason(
       if (rec.createdBy !== actor) {
         return `field push refused: ${entity} record ${rec.id} was created by ${rec.createdBy} — Field pushes only its own work (D-230)`;
       }
+      if (entity === "points" && (rec as SurveyPoint).origin !== "field") {
+        return `field push refused: point ${rec.id} origin is "${(rec as SurveyPoint).origin}" — Field pushes only origin "field" captures (D-230)`;
+      }
       const problem = captureDatasetProblem(ctx, views, rec.datasetId);
       if (problem !== null) return problem;
+      // Capture lineage: sourceRecordId names the task the
+      // capture was made under; it must be a task currently
+      // assigned to the actor linking this dataset (cloud
+      // trigger mirror, review M5/M14).
+      const taskId = rec.sourceRecordId;
+      const taskView =
+        taskId !== undefined ? views.get(taskId) : undefined;
+      if (
+        taskView === undefined ||
+        taskView.assigneeId !== actor ||
+        taskView.status === "done" ||
+        taskView.status === "cancelled" ||
+        !taskView.task.linkedDatasets.some(
+          (link) =>
+            link.datasetId === rec.datasetId && link.role !== "design",
+        )
+      ) {
+        return `field push refused: ${entity} record ${rec.id} does not name a task assigned to ${actor} linking dataset ${rec.datasetId} for capture (sourceRecordId) — held by name (D-230)`;
+      }
       if (ctx.cloudRecordKeys.has(`${entity}:${rec.id}`)) {
         // Existing cloud row: identical re-push confirms in
         // the generic path without a rewrite; a DIFFERING row
@@ -160,6 +218,29 @@ export function fieldPushHoldReason(
       ) {
         return `field push refused: dataset ${dataset.id} change is not version-only — Field may push only the version bump its own captures caused, never metadata (D-230)`;
       }
+      // Review M1: small per-bump cap, tied to pending own
+      // captures, updated_at bounded (cloud trigger mirror).
+      const increase = dataset.version - (cloud.version as number);
+      if (increase > FIELD_VERSION_BUMP_MAX) {
+        return `field push refused: dataset ${dataset.id} version bump of ${increase} exceeds the Field cap of ${FIELD_VERSION_BUMP_MAX} per push — held by name (D-230)`;
+      }
+      if (increase > 0 && pendingOwnCaptures(ctx, dataset.id) === 0) {
+        return `field push refused: dataset ${dataset.id} version bump has no pending own captures to account for it — held by name (D-230)`;
+      }
+      if (
+        increase > pendingOwnCaptures(ctx, dataset.id) + 1 &&
+        pendingOwnCaptures(ctx, dataset.id) > 0
+      ) {
+        return `field push refused: dataset ${dataset.id} version bump of ${increase} exceeds its pending own captures — held by name (D-230)`;
+      }
+      const cloudUpdated = Date.parse(String(cloud.updated_at ?? ""));
+      if (
+        Number.isFinite(cloudUpdated) &&
+        (dataset.updatedAt < cloudUpdated ||
+          dataset.updatedAt > Date.now() + 48 * 60 * 60 * 1000)
+      ) {
+        return `field push refused: dataset ${dataset.id} updatedAt is outside sanity bounds for a version bump — held by name (D-230)`;
+      }
       return null;
     }
     case "tasks": {
@@ -177,6 +258,17 @@ export function fieldPushHoldReason(
       if (view === undefined || view.assigneeId !== actor) {
         return `field push refused: task ${event.taskId} is not assigned to ${actor} — assigned tasks only (D-230)`;
       }
+      // Terminal freeze mirror — except the event that IS
+      // already reflected in the derived view (its own push
+      // after local derivation moved past it is judged by the
+      // cloud sequence trigger; a NEW event on a terminal
+      // task holds here by name).
+      if (
+        (view.status === "done" || view.status === "cancelled") &&
+        !view.events.some((e) => e.id === event.id)
+      ) {
+        return `field push refused: task ${event.taskId} is ${view.status} — terminal tasks accept no events (D-247)`;
+      }
       return null;
     }
     case "fieldNotes": {
@@ -184,14 +276,44 @@ export function fieldPushHoldReason(
       if (note.createdBy !== actor) {
         return `field push refused: field note ${note.id} was created by ${note.createdBy} — own work only (D-230)`;
       }
-      if (note.taskId !== undefined) {
-        const view = views.get(note.taskId);
-        if (view === undefined || view.assigneeId !== actor) {
-          return `field push refused: note task ${note.taskId} is not assigned to ${actor} (D-230)`;
-        }
+      // Cloud policy requires a task link for Field notes
+      // (review M5): a dataset/point-only note holds by name
+      // here instead of failing the batch cloud-side.
+      if (note.taskId === undefined) {
+        return `field push refused: field note ${note.id} has no task link — Field notes must link an assigned task (D-230)`;
+      }
+      const view = views.get(note.taskId);
+      if (view === undefined || view.assigneeId !== actor) {
+        return `field push refused: note task ${note.taskId} is not assigned to ${actor} (D-230)`;
+      }
+      if (view.status === "done" || view.status === "cancelled") {
+        return `field push refused: note task ${note.taskId} is ${view.status} — terminal tasks accept no notes (D-247)`;
       }
       if (note.datasetId !== undefined) {
         const problem = captureDatasetProblem(ctx, views, note.datasetId);
+        if (problem !== null) return problem;
+        if (
+          !view.task.linkedDatasets.some(
+            (link) => link.datasetId === note.datasetId,
+          )
+        ) {
+          return `field push refused: note dataset ${note.datasetId} is not linked to task ${note.taskId} — held by name (D-230)`;
+        }
+      }
+      if (note.pointId !== undefined) {
+        const point = (ctx.local.scoped?.points ?? []).find(
+          (candidate) => candidate.id === note.pointId,
+        ) as SurveyPoint | undefined;
+        if (point === undefined) {
+          return `field push refused: note point ${note.pointId} is not in the local project — held by name (D-230)`;
+        }
+        if (
+          note.datasetId !== undefined &&
+          point.datasetId !== note.datasetId
+        ) {
+          return `field push refused: note point ${note.pointId} is not in note dataset ${note.datasetId} — held by name (D-230)`;
+        }
+        const problem = captureDatasetProblem(ctx, views, point.datasetId);
         if (problem !== null) return problem;
       }
       return null;
@@ -205,7 +327,32 @@ export function fieldPushHoldReason(
       if (view === undefined || view.assigneeId !== actor) {
         return `field push refused: check task ${check.taskId} is not assigned to ${actor} (D-230)`;
       }
-      return captureDatasetProblem(ctx, views, check.datasetId);
+      if (view.status === "done" || view.status === "cancelled") {
+        return `field push refused: check task ${check.taskId} is ${view.status} — terminal tasks accept no checks (D-247)`;
+      }
+      const problem = captureDatasetProblem(ctx, views, check.datasetId);
+      if (problem !== null) return problem;
+      const design = datasetOf(ctx.local, check.designDatasetId);
+      if (design === undefined || design.type !== "design") {
+        return `field push refused: check design dataset ${check.designDatasetId} is not a design dataset in the local project — held by name (D-230)`;
+      }
+      if (design.status === "archived") {
+        return `field push refused: check design dataset ${check.designDatasetId} is archived — child writes are frozen (D-247)`;
+      }
+      if (
+        !view.task.linkedDatasets.some(
+          (link) =>
+            link.datasetId === check.designDatasetId &&
+            link.role === "design",
+        ) ||
+        !view.task.linkedDatasets.some(
+          (link) =>
+            link.datasetId === check.datasetId && link.role !== "design",
+        )
+      ) {
+        return `field push refused: check datasets are not linked to task ${check.taskId} with design/as-built roles — held by name (D-230)`;
+      }
+      return null;
     }
     case "auditLog": {
       const entry = record as AuditEntry;

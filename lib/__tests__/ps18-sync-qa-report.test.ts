@@ -68,7 +68,7 @@ function point(overrides: Partial<SurveyPoint>): SurveyPoint {
     id: "point-1", datasetId: "asbuilt-1", code: "A1",
     easting: 1, northing: 2, elevation: null,
     heightKind: "unknown", crs: "EPSG:32636",
-    origin: "field", status: "active",
+    origin: "field", status: "active", sourceRecordId: "task-1",
     createdBy: FIELD, createdAt: 1700000000000,
     updatedAt: 1700000000000, ...overrides,
   } as SurveyPoint;

@@ -51,6 +51,9 @@ export default function FieldPanel() {
   const [syncing, setSyncing] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const seenTaskIds = useRef<Set<string> | null>(null);
+  const seenReturnedIds = useRef<Set<string>>(new Set());
+  const [held, setHeld] = useState(0);
+  const [previewSummary, setPreviewSummary] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     const projectRows = await listProjects(db, actingUserId);
@@ -59,7 +62,7 @@ export default function FieldPanel() {
       setProjectId(projectRows[0].id);
     }
     if (projectId === "") return;
-    const [taskResult, datasetResult, member, outboxCount] =
+    const [taskResult, datasetResult, member, outboxRows] =
       await Promise.all([
         listTasks(projectId, db, actingUserId),
         listDatasets(projectId, { includeArchived: true }, db, actingUserId),
@@ -67,7 +70,7 @@ export default function FieldPanel() {
           .where("[projectId+userId]")
           .equals([projectId, actingUserId])
           .first(),
-        db.syncOutbox.where("projectId").equals(projectId).count(),
+        db.syncOutbox.where("projectId").equals(projectId).toArray(),
       ]);
     if (taskResult.ok) {
       const mine = taskResult.value.filter(
@@ -80,14 +83,37 @@ export default function FieldPanel() {
       const ids = new Set(mine.map((view) => view.task.id));
       if (seenTaskIds.current !== null) {
         const fresh = mine.filter(
-          (view) =>
-            !seenTaskIds.current?.has(view.task.id) ||
-            view.status === "returned",
+          (view) => !seenTaskIds.current?.has(view.task.id),
         );
-        if (fresh.length > 0) {
-          setNotice(
-            fresh.map((view) => view.task.title).join(" · "),
-          );
+        // Returned notice fires once per returned event.
+        const returned = mine.filter((view) =>
+          view.events.some(
+            (event) =>
+              event.kind === "returned" &&
+              !seenReturnedIds.current.has(event.id),
+          ),
+        );
+        for (const view of mine) {
+          for (const event of view.events) {
+            if (event.kind === "returned") {
+              seenReturnedIds.current.add(event.id);
+            }
+          }
+        }
+        const titles = [
+          ...fresh.map((view) => view.task.title),
+          ...returned.map(
+            (view) => `${t("field.returnedNotice")}: ${view.task.title}`,
+          ),
+        ];
+        if (titles.length > 0) setNotice(titles.join(" · "));
+      } else {
+        for (const view of mine) {
+          for (const event of view.events) {
+            if (event.kind === "returned") {
+              seenReturnedIds.current.add(event.id);
+            }
+          }
         }
       }
       seenTaskIds.current = ids;
@@ -97,8 +123,18 @@ export default function FieldPanel() {
     }
     if (datasetResult.ok) setDatasets(datasetResult.value);
     setRole(member?.role ?? null);
-    setPending(outboxCount);
-  }, [projectId, actingUserId]);
+    // Pending excludes permanent holds (named refusals that
+    // will not move without office action); held shown apart.
+    const permanent = outboxRows.filter(
+      (row) =>
+        row.lastError !== undefined &&
+        /field push refused|not field work|Admin\/Engineer only/.test(
+          row.lastError,
+        ),
+    ).length;
+    setHeld(permanent);
+    setPending(outboxRows.length - permanent);
+  }, [projectId, actingUserId, t]);
 
   useEffect(() => {
     void reload();
@@ -135,8 +171,8 @@ export default function FieldPanel() {
   }, []);
 
   useEffect(() => {
-    setAutoSync(autoSyncPreference(role));
-  }, [role]);
+    setAutoSync(autoSyncPreference(role, actingUserId, projectId));
+  }, [role, actingUserId, projectId]);
 
   const syncNow = useCallback(async () => {
     if (projectId === "") return;
@@ -144,6 +180,9 @@ export default function FieldPanel() {
     setError(null);
     const result = await runAutoSync(projectId, actingUserId);
     setSyncing(false);
+    if (result.previewSummary !== undefined) {
+      setPreviewSummary(result.previewSummary);
+    }
     if (!result.ok) setError(result.errors.join("; "));
     await reload();
   }, [projectId, actingUserId, reload]);
@@ -153,7 +192,7 @@ export default function FieldPanel() {
     if (!autoSync || !online || projectId === "") return;
     void syncNow();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSync, online, projectId]);
+  }, [autoSync, online, projectId, actingUserId, syncNow]);
 
   async function transition(
     view: TaskView,
@@ -231,13 +270,25 @@ export default function FieldPanel() {
             checked={autoSync}
             onChange={(e) => {
               setAutoSync(e.target.checked);
-              setAutoSyncPreference(e.target.checked);
+              setAutoSyncPreference(
+                e.target.checked, actingUserId, projectId,
+              );
             }}
           />
           {t("field.autoSync")}
         </label>
       </div>
       <p className="text-xs text-neutral-400">{t("field.autoSyncNote")}</p>
+      {previewSummary !== null && (
+        <p className="text-xs text-neutral-400">
+          {t("field.previewSummary")}: <Ltr>{previewSummary}</Ltr>
+        </p>
+      )}
+      {held > 0 && (
+        <p className="text-xs text-amber-300">
+          <Ltr>{held}</Ltr> held
+        </p>
+      )}
 
       <h2 className="mt-6 text-lg font-bold">{t("field.myTasks")}</h2>
       {tasks.length === 0 && (
@@ -264,6 +315,11 @@ export default function FieldPanel() {
                 <Bidi>{view.task.description}</Bidi>
               </p>
             )}
+            {view.assigneeId === null && (
+              <p className="mt-1 text-sm text-amber-300">
+                {t("field.teamQueue")}
+              </p>
+            )}
             {view.task.checklist.length > 0 && (
               <fieldset className="mt-3 grid gap-2">
                 <legend className="text-sm font-semibold">
@@ -277,6 +333,12 @@ export default function FieldPanel() {
                     <input
                       type="checkbox"
                       className="h-6 w-6"
+                      disabled={
+                        view.status === "done" ||
+                        view.status === "cancelled" ||
+                        (role === "field" &&
+                          view.assigneeId !== actingUserId)
+                      }
                       checked={view.checkedItemIds.includes(item.id)}
                       onChange={(e) => {
                         const next = e.target.checked
@@ -296,6 +358,12 @@ export default function FieldPanel() {
               <button
                 type="button"
                 className={ghostClass}
+                disabled={
+                  (view.status !== "assigned" &&
+                    view.status !== "returned") ||
+                  (role === "field" &&
+                    view.assigneeId !== actingUserId)
+                }
                 onClick={() => void transition(view, "started")}
               >
                 {t("field.start")}
@@ -303,6 +371,11 @@ export default function FieldPanel() {
               <button
                 type="button"
                 className={buttonClass}
+                disabled={
+                  view.status !== "started" ||
+                  (role === "field" &&
+                    view.assigneeId !== actingUserId)
+                }
                 onClick={() => void transition(view, "ready")}
               >
                 {t("field.ready")}

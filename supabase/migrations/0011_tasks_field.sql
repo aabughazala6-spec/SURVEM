@@ -34,13 +34,29 @@
 -- provenance, declared residual.
 --
 -- Declared residuals / sync-lag consequences:
--- * Task state/assignee are derived from the event log as
---   it exists IN THE CLOUD at insert time. A legitimate
---   offline transition whose predecessor event has not
---   landed yet can be refused here; the app holds it by
---   name and it lands on a later sync once the predecessor
---   arrives (own-work-first). Concurrent transitions both
---   survive; derivation order is (created_at, id).
+-- * Task state/assignee are derived by REPLAYING the
+--   transition table over the event log as it exists IN
+--   THE CLOUD (review B2/M15, mirrored in lib/task-state.ts):
+--   an event that is not a legal transition from the
+--   derived status — including anything after a terminal
+--   event, however future-dated — never moves state, and
+--   inserts are judged the same way (plus: a new event must
+--   be dated after the latest existing event, task row
+--   locked FOR UPDATE, event future allowance 5 minutes).
+--   A legitimate offline transition whose predecessor has
+--   not landed yet can be refused here; the app holds it by
+--   name and it lands on a later sync (own-work-first).
+--   Concurrent transitions both survive in history;
+--   derivation order is (created_at, id).
+-- * Field-check verdicts are re-derived against the actual
+--   point rows (review B4): snapshots must match coords/
+--   code/elevation/height-kind/active/dataset, tolerances
+--   are capped at 100 m (STAKEOUT_TOLERANCE_MAX_M), delta_h/
+--   reason/height-kind/verdict/horizontal-only recompute,
+--   and crs must match both datasets. Tolerance VALUES are
+--   still chosen by the capturer within the cap (declared:
+--   printed in the field-day report; locking them to a
+--   task-declared value is a future owner decision).
 -- * Audit omission remains possible (a writer can push a
 --   record without its audit row); audit FORGERY for
 --   task/field actions is refused by the consistency
@@ -173,7 +189,7 @@ ALTER TABLE public.tasks
   ADD CONSTRAINT tasks_linked_datasets_check
   CHECK (coalesce((
     jsonb_typeof(linked_datasets) = 'array'
-    AND jsonb_array_length(linked_datasets) <= 50
+    AND jsonb_array_length(linked_datasets) <= 20
   ), false));
 
 ALTER TABLE public.tasks
@@ -209,27 +225,43 @@ ALTER TABLE public.field_checks
     AND jsonb_typeof(design -> 'northing') = 'number'
     AND jsonb_typeof(as_built -> 'easting') = 'number'
     AND jsonb_typeof(as_built -> 'northing') = 'number'
+    AND design ? 'elevation' AND as_built ? 'elevation'
+    AND jsonb_typeof(design -> 'elevation') IN ('number', 'null')
+    AND jsonb_typeof(as_built -> 'elevation') IN ('number', 'null')
+    AND design ->> 'heightKind' IN
+      ('orthometric', 'ellipsoidal', 'unknown')
+    AND as_built ->> 'heightKind' IN
+      ('orthometric', 'ellipsoidal', 'unknown')
+    AND (design - 'pointId' - 'code' - 'easting' - 'northing'
+      - 'elevation' - 'heightKind') = '{}'::jsonb
+    AND (as_built - 'pointId' - 'code' - 'easting' - 'northing'
+      - 'elevation' - 'heightKind') = '{}'::jsonb
     AND jsonb_typeof(tolerances) = 'object'
+    AND (tolerances - 'horizontalM' - 'verticalM') = '{}'::jsonb
     AND jsonb_typeof(tolerances -> 'horizontalM') = 'number'
     AND jsonb_typeof(tolerances -> 'verticalM') = 'number'
     AND CASE
       WHEN tolerances ->> 'horizontalM' ~ '^[0-9]+(\.[0-9]+)?$'
         AND tolerances ->> 'verticalM' ~ '^[0-9]+(\.[0-9]+)?$'
       THEN (tolerances ->> 'horizontalM')::numeric > 0
+        AND (tolerances ->> 'horizontalM')::numeric <= 100
         AND (tolerances ->> 'verticalM')::numeric > 0
+        AND (tolerances ->> 'verticalM')::numeric <= 100
       ELSE false
     END
   ), false));
 
 -- ---------------------------------------------------------------------------
--- Points: 'field' origin + phone-GPS mark (D-235/D-238)
+-- Points: 'field' origin + phone-GPS mark (D-235/D-238).
+-- Review B1: 'adjusted' (0004, PS-05 D-45) is RESTORED —
+-- dropping it would refuse every traverse-adjusted point.
 -- ---------------------------------------------------------------------------
 
 ALTER TABLE public.points
   DROP CONSTRAINT IF EXISTS points_origin_check;
 ALTER TABLE public.points
   ADD CONSTRAINT points_origin_check
-  CHECK (origin IN ('manual', 'imported', 'derived', 'field'));
+  CHECK (origin IN ('manual', 'imported', 'derived', 'adjusted', 'field'));
 
 ALTER TABLE public.points
   ADD COLUMN IF NOT EXISTS gps jsonb;
@@ -250,9 +282,11 @@ ALTER TABLE public.points
     AND jsonb_typeof(gps -> 'longitude') = 'number'
     AND CASE
       WHEN gps ->> 'accuracyM' ~ '^[0-9]+(\.[0-9]+)?$'
+        AND gps ->> 'capturedAt' ~ '^[0-9]+$'
         AND gps ->> 'latitude' ~ '^-?[0-9]+(\.[0-9]+)?$'
         AND gps ->> 'longitude' ~ '^-?[0-9]+(\.[0-9]+)?$'
-      THEN (gps ->> 'accuracyM')::numeric > 0
+      THEN (gps ->> 'capturedAt')::numeric >= 1577836800000
+        AND (gps ->> 'accuracyM')::numeric > 0
         AND (gps ->> 'accuracyM')::numeric <= 10000
         AND (gps ->> 'latitude')::numeric BETWEEN -90 AND 90
         AND (gps ->> 'longitude')::numeric BETWEEN -180 AND 180
@@ -264,36 +298,128 @@ ALTER TABLE public.points
 -- Helpers: derived task state + field capture scope (D-230)
 -- ---------------------------------------------------------------------------
 
--- Current assignee: latest 'assigned' event (created_at, id)
--- else the task's initial assignee. Null = team queue.
+-- Current assignee (review B3): if any 'assigned' event
+-- exists, the latest one's assignee_id IS the assignee —
+-- including NULL (office unassign to the team queue revokes
+-- Field scope). Only with NO assigned event does the task's
+-- initial assignee apply. (The old COALESCE fell through a
+-- NULL unassign to the initial assignee — a scope leak.)
+-- Reassignment does not change status (M15 table).
 CREATE OR REPLACE FUNCTION public.task_current_assignee(p_task_id uuid)
 RETURNS uuid
-LANGUAGE sql
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-  SELECT COALESCE(
-    (SELECT e.assignee_id FROM public.task_events e
-     WHERE e.task_id = p_task_id AND e.kind = 'assigned'
-     ORDER BY e.created_at DESC, e.id DESC LIMIT 1),
-    (SELECT t.assignee_id FROM public.tasks t WHERE t.id = p_task_id));
+DECLARE
+  v_assignee uuid;
+  v_found boolean;
+BEGIN
+  SELECT e.assignee_id, true INTO v_assignee, v_found
+  FROM public.task_events e
+  WHERE e.task_id = p_task_id AND e.kind = 'assigned'
+    AND public.task_event_applies(p_task_id, e.id)
+  ORDER BY e.created_at DESC, e.id DESC LIMIT 1;
+  IF v_found THEN
+    RETURN v_assignee;
+  END IF;
+  SELECT t.assignee_id INTO v_assignee
+  FROM public.tasks t WHERE t.id = p_task_id;
+  RETURN v_assignee;
+END;
 $$;
 
--- Current status: latest state event else 'assigned'.
--- 'checklist' is not a state event.
-CREATE OR REPLACE FUNCTION public.task_current_status(p_task_id uuid)
-RETURNS text
-LANGUAGE sql
+-- Does this event APPLY under transition-table replay
+-- (review B2/M15)? Replays all events up to and including
+-- it in (created_at, id) order; an event illegal from the
+-- derived status (incl. post-terminal) does not apply.
+-- Table (mirrors lib/task-state.ts TASK_TRANSITION_TABLE):
+--   assigned:  assigned/checklist/started/cancelled
+--   started:   assigned/checklist/ready/returned/cancelled
+--   ready:     assigned/checklist/returned/done/cancelled
+--   returned:  assigned/checklist/started/cancelled
+--   done/cancelled: (nothing)
+-- 'assigned'/'checklist' never change status; checklist
+-- completeness is not required for 'ready' (declared).
+CREATE OR REPLACE FUNCTION public.task_event_applies(
+  p_task_id uuid, p_event_id uuid)
+RETURNS boolean
+LANGUAGE plpgsql
 STABLE
 SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
-  SELECT COALESCE(
-    (SELECT e.kind FROM public.task_events e
-     WHERE e.task_id = p_task_id AND e.kind <> 'checklist'
-     ORDER BY e.created_at DESC, e.id DESC LIMIT 1),
-    'assigned');
+DECLARE
+  v_status text := 'assigned';
+  e record;
+  v_allowed text[];
+BEGIN
+  FOR e IN
+    SELECT ev.id, ev.kind FROM public.task_events ev
+    WHERE ev.task_id = p_task_id
+    ORDER BY ev.created_at, ev.id
+  LOOP
+    v_allowed := CASE v_status
+      WHEN 'assigned' THEN
+        ARRAY['assigned','checklist','started','cancelled']
+      WHEN 'started' THEN
+        ARRAY['assigned','checklist','ready','returned','cancelled']
+      WHEN 'ready' THEN
+        ARRAY['assigned','checklist','returned','done','cancelled']
+      WHEN 'returned' THEN
+        ARRAY['assigned','checklist','started','cancelled']
+      ELSE ARRAY[]::text[]
+    END;
+    IF e.id = p_event_id THEN
+      RETURN e.kind = ANY (v_allowed);
+    END IF;
+    IF e.kind = ANY (v_allowed)
+       AND e.kind NOT IN ('assigned', 'checklist') THEN
+      v_status := e.kind;
+    END IF;
+  END LOOP;
+  RETURN false;
+END;
+$$;
+
+-- Current status: transition-table replay (B2/M15). A
+-- future-dated or post-terminal event never resurrects.
+CREATE OR REPLACE FUNCTION public.task_current_status(p_task_id uuid)
+RETURNS text
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_status text := 'assigned';
+  e record;
+  v_allowed text[];
+BEGIN
+  FOR e IN
+    SELECT ev.kind FROM public.task_events ev
+    WHERE ev.task_id = p_task_id
+    ORDER BY ev.created_at, ev.id
+  LOOP
+    v_allowed := CASE v_status
+      WHEN 'assigned' THEN
+        ARRAY['assigned','checklist','started','cancelled']
+      WHEN 'started' THEN
+        ARRAY['assigned','checklist','ready','returned','cancelled']
+      WHEN 'ready' THEN
+        ARRAY['assigned','checklist','returned','done','cancelled']
+      WHEN 'returned' THEN
+        ARRAY['assigned','checklist','started','cancelled']
+      ELSE ARRAY[]::text[]
+    END;
+    IF e.kind = ANY (v_allowed)
+       AND e.kind NOT IN ('assigned', 'checklist') THEN
+      v_status := e.kind;
+    END IF;
+  END LOOP;
+  RETURN v_status;
+END;
 $$;
 
 CREATE OR REPLACE FUNCTION public.task_links_dataset(
@@ -363,6 +489,30 @@ AS $$
       AND NOT public.project_is_archived(t.project_id));
 $$;
 
+-- Field note point scope (review M11): the point sits in a
+-- field/as-built, non-archived dataset linked to the task
+-- for capture, same project as the task.
+CREATE OR REPLACE FUNCTION public.field_note_point_ok(
+  p_point_id uuid, p_task_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.points pt
+    JOIN public.datasets d ON d.id = pt.dataset_id
+    JOIN public.tasks t ON t.id = p_task_id
+    WHERE pt.id = p_point_id
+      AND d.project_id = t.project_id
+      AND d.type IN ('field', 'as-built')
+      AND d.status <> 'archived'
+      AND public.task_links_dataset(
+        t.id, d.id, ARRAY['as-built', 'other']));
+$$;
+
 -- ---------------------------------------------------------------------------
 -- Row Level Security
 -- ---------------------------------------------------------------------------
@@ -427,6 +577,8 @@ CREATE POLICY field_notes_insert ON public.field_notes
         AND public.field_on_task(task_id)
         AND (dataset_id IS NULL
           OR public.field_can_capture(dataset_id))
+        AND (point_id IS NULL
+          OR public.field_note_point_ok(point_id, task_id))
       )
     )
   );
@@ -523,9 +675,16 @@ BEGIN
       AND m.user_id = NEW.assignee_id) THEN
     RAISE EXCEPTION 'tasks assignee is not a project member';
   END IF;
+  IF (SELECT count(*) FROM (
+        SELECT DISTINCT link2 ->> 'datasetId'
+        FROM jsonb_array_elements(NEW.linked_datasets) link2) d)
+     <> jsonb_array_length(NEW.linked_datasets) THEN
+    RAISE EXCEPTION 'tasks linked_datasets repeats a dataset';
+  END IF;
   FOR link IN SELECT * FROM jsonb_array_elements(NEW.linked_datasets)
   LOOP
     IF jsonb_typeof(link) <> 'object'
+       OR (link - 'datasetId' - 'role') <> '{}'::jsonb
        OR jsonb_typeof(link -> 'datasetId') <> 'string'
        OR link ->> 'role' NOT IN ('design', 'as-built', 'other') THEN
       RAISE EXCEPTION 'tasks linked_datasets entry is invalid';
@@ -543,11 +702,18 @@ BEGIN
         'tasks linked dataset does not exist in the project';
     END IF;
   END LOOP;
+  IF (SELECT count(*) FROM (
+        SELECT DISTINCT item2 ->> 'id'
+        FROM jsonb_array_elements(NEW.checklist) item2) d)
+     <> jsonb_array_length(NEW.checklist) THEN
+    RAISE EXCEPTION 'tasks checklist repeats an item id';
+  END IF;
   FOR item IN SELECT * FROM jsonb_array_elements(NEW.checklist)
   LOOP
     IF jsonb_typeof(item) <> 'object'
+       OR (item - 'id' - 'label') <> '{}'::jsonb
        OR jsonb_typeof(item -> 'id') <> 'string'
-       OR char_length(btrim(item ->> 'id')) = 0
+       OR char_length(btrim(item ->> 'id')) NOT BETWEEN 1 AND 128
        OR jsonb_typeof(item -> 'label') <> 'string'
        OR char_length(btrim(item ->> 'label')) NOT BETWEEN 1 AND 200 THEN
       RAISE EXCEPTION 'tasks checklist entry is invalid';
@@ -573,14 +739,32 @@ DECLARE
   v_status text;
   v_role text;
   v_item text;
+  v_latest timestamptz;
+  v_allowed text[];
 BEGIN
+  -- Review B2: events get a tight 5-minute future allowance
+  -- (other records keep 48h); a far-future event cannot be
+  -- planted to resurrect a terminal task later.
   IF NEW.created_at < timestamptz '2020-01-01 00:00:00+00'
-     OR NEW.created_at > now() + interval '48 hours' THEN
+     OR NEW.created_at > now() + interval '5 minutes' THEN
     RAISE EXCEPTION 'task_events created_at outside sanity bounds';
   END IF;
-  SELECT * INTO v_task FROM public.tasks t WHERE t.id = NEW.task_id;
+  -- Review M9: lock the task row so concurrent event /
+  -- capture inserts serialize on derived state.
+  SELECT * INTO v_task FROM public.tasks t
+  WHERE t.id = NEW.task_id FOR UPDATE;
   IF NOT FOUND OR v_task.project_id <> NEW.project_id THEN
     RAISE EXCEPTION 'task_events task does not exist in the project';
+  END IF;
+  -- Review B2: a new event must be dated after the latest
+  -- existing state/checklist event (equal timestamps are
+  -- ordered by id in derivation, so strictly-after is the
+  -- only insert that cannot rewrite derived history).
+  SELECT max(e.created_at) INTO v_latest
+  FROM public.task_events e WHERE e.task_id = NEW.task_id;
+  IF v_latest IS NOT NULL AND NEW.created_at <= v_latest THEN
+    RAISE EXCEPTION
+      'task_events created_at must be after the latest existing event';
   END IF;
   v_status := public.task_current_status(NEW.task_id);
   IF v_status IN ('done', 'cancelled') THEN
@@ -617,10 +801,17 @@ BEGIN
       RAISE EXCEPTION
         'task_events checklist must carry checked_item_ids';
     END IF;
+    -- Review M10: duplicate checked ids refuse (app mirror).
+    IF (SELECT count(*) FROM (
+          SELECT DISTINCT x
+          FROM jsonb_array_elements_text(NEW.checked_item_ids) x) d)
+       <> jsonb_array_length(NEW.checked_item_ids) THEN
+      RAISE EXCEPTION 'task_events checked_item_ids repeats an item';
+    END IF;
     FOR v_item IN
       SELECT jsonb_array_elements_text(NEW.checked_item_ids)
     LOOP
-      IF NOT EXISTS (
+      IF char_length(v_item) > 128 OR NOT EXISTS (
         SELECT 1 FROM jsonb_array_elements(v_task.checklist) c
         WHERE c ->> 'id' = v_item) THEN
         RAISE EXCEPTION
@@ -628,25 +819,26 @@ BEGIN
       END IF;
     END LOOP;
   END IF;
-  -- State sequence (sync-lag residual declared in header):
-  -- judged against the cloud log as it stands.
-  IF NEW.kind = 'started'
-     AND v_status NOT IN ('assigned', 'returned') THEN
+  -- State sequence: THE transition table (review M15,
+  -- mirrors lib/task-state.ts TASK_TRANSITION_TABLE).
+  -- ready only from started; returned from ready/started;
+  -- done only from ready; assigned/checklist any
+  -- non-terminal and status-preserving; checklist
+  -- completeness not required for ready (declared).
+  v_allowed := CASE v_status
+    WHEN 'assigned' THEN
+      ARRAY['assigned','checklist','started','cancelled']
+    WHEN 'started' THEN
+      ARRAY['assigned','checklist','ready','returned','cancelled']
+    WHEN 'ready' THEN
+      ARRAY['assigned','checklist','returned','done','cancelled']
+    WHEN 'returned' THEN
+      ARRAY['assigned','checklist','started','cancelled']
+    ELSE ARRAY[]::text[]
+  END;
+  IF NOT (NEW.kind = ANY (v_allowed)) THEN
     RAISE EXCEPTION
-      'task_events started is not allowed from %', v_status;
-  END IF;
-  IF NEW.kind = 'ready'
-     AND v_status NOT IN ('started', 'assigned', 'returned') THEN
-    RAISE EXCEPTION
-      'task_events ready is not allowed from %', v_status;
-  END IF;
-  IF NEW.kind = 'returned' AND v_status <> 'ready' THEN
-    RAISE EXCEPTION
-      'task_events returned is not allowed from %', v_status;
-  END IF;
-  IF NEW.kind = 'done' AND v_status <> 'ready' THEN
-    RAISE EXCEPTION
-      'task_events done is not allowed from %', v_status;
+      'task_events % is not allowed from %', NEW.kind, v_status;
   END IF;
   RETURN NEW;
 END;
@@ -665,16 +857,23 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_project uuid;
+  v_point_dataset uuid;
+  v_role text;
 BEGIN
   IF NEW.created_at < timestamptz '2020-01-01 00:00:00+00'
      OR NEW.created_at > now() + interval '48 hours' THEN
     RAISE EXCEPTION 'field_notes created_at outside sanity bounds';
   END IF;
   IF NEW.task_id IS NOT NULL THEN
+    -- M9: serialize against task transitions.
     SELECT t.project_id INTO v_project
-    FROM public.tasks t WHERE t.id = NEW.task_id;
+    FROM public.tasks t WHERE t.id = NEW.task_id FOR UPDATE;
     IF v_project IS NULL OR v_project <> NEW.project_id THEN
       RAISE EXCEPTION 'field_notes task is not in the project';
+    END IF;
+    IF public.task_current_status(NEW.task_id)
+         IN ('done', 'cancelled') THEN
+      RAISE EXCEPTION 'field_notes task is terminal';
     END IF;
   END IF;
   IF NEW.dataset_id IS NOT NULL THEN
@@ -688,12 +887,33 @@ BEGIN
     END IF;
   END IF;
   IF NEW.point_id IS NOT NULL THEN
-    SELECT d.project_id INTO v_project
+    SELECT d.project_id, p.dataset_id INTO v_project, v_point_dataset
     FROM public.points p
     JOIN public.datasets d ON d.id = p.dataset_id
     WHERE p.id = NEW.point_id;
     IF v_project IS NULL OR v_project <> NEW.project_id THEN
       RAISE EXCEPTION 'field_notes point is not in the project';
+    END IF;
+    -- Review M11: point binds to capture scope.
+    IF NEW.dataset_id IS NOT NULL
+       AND v_point_dataset <> NEW.dataset_id THEN
+      RAISE EXCEPTION 'field_notes point is not in the note dataset';
+    END IF;
+    IF public.dataset_is_archived(v_point_dataset) THEN
+      RAISE EXCEPTION 'field_notes point dataset is archived';
+    END IF;
+    v_role := public.project_role(NEW.project_id);
+    IF v_role = 'field' AND (
+         NEW.task_id IS NULL
+         OR NOT public.field_note_point_ok(NEW.point_id, NEW.task_id)
+         OR (NEW.dataset_id IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM public.datasets d
+              WHERE d.id = NEW.dataset_id
+                AND d.type IN ('field', 'as-built')
+                AND public.task_links_dataset(
+                  NEW.task_id, d.id, ARRAY['as-built', 'other'])))) THEN
+      RAISE EXCEPTION
+        'field_notes Field note is outside capture scope';
     END IF;
   END IF;
   RETURN NEW;
@@ -715,17 +935,28 @@ DECLARE
   v_task public.tasks%ROWTYPE;
   v_dataset public.datasets%ROWTYPE;
   v_design public.datasets%ROWTYPE;
+  v_design_point public.points%ROWTYPE;
+  v_asbuilt_point public.points%ROWTYPE;
   v_tol_h numeric;
   v_tol_v numeric;
   v_expected text;
+  v_delta_h numeric;
+  v_reason text;
+  v_height_kind text;
 BEGIN
   IF NEW.created_at < timestamptz '2020-01-01 00:00:00+00'
      OR NEW.created_at > now() + interval '48 hours' THEN
     RAISE EXCEPTION 'field_checks created_at outside sanity bounds';
   END IF;
-  SELECT * INTO v_task FROM public.tasks t WHERE t.id = NEW.task_id;
+  -- M9: serialize against task transitions.
+  SELECT * INTO v_task FROM public.tasks t
+  WHERE t.id = NEW.task_id FOR UPDATE;
   IF NOT FOUND OR v_task.project_id <> NEW.project_id THEN
     RAISE EXCEPTION 'field_checks task is not in the project';
+  END IF;
+  IF public.task_current_status(NEW.task_id)
+       IN ('done', 'cancelled') THEN
+    RAISE EXCEPTION 'field_checks task is terminal';
   END IF;
   SELECT * INTO v_dataset FROM public.datasets d
   WHERE d.id = NEW.dataset_id;
@@ -742,6 +973,10 @@ BEGIN
   IF v_design.type <> 'design' THEN
     RAISE EXCEPTION 'field_checks design dataset must be design';
   END IF;
+  IF v_dataset.status = 'archived'
+     OR v_design.status = 'archived' THEN
+    RAISE EXCEPTION 'field_checks dataset is archived';
+  END IF;
   IF NOT public.task_links_dataset(
        NEW.task_id, NEW.dataset_id, ARRAY['as-built', 'other'])
      OR NOT public.task_links_dataset(
@@ -749,18 +984,60 @@ BEGIN
     RAISE EXCEPTION
       'field_checks datasets are not linked to the task';
   END IF;
-  -- Snapshot points must exist in their datasets.
-  IF NOT EXISTS (
-    SELECT 1 FROM public.points p
-    WHERE p.id::text = NEW.design ->> 'pointId'
-      AND p.dataset_id = NEW.design_dataset_id) THEN
-    RAISE EXCEPTION 'field_checks design point does not resolve';
+  -- Review B4: crs must match BOTH datasets (and points).
+  IF NEW.crs IS DISTINCT FROM (v_dataset.crs ->> 'id')
+     OR NEW.crs IS DISTINCT FROM (v_design.crs ->> 'id') THEN
+    RAISE EXCEPTION
+      'field_checks crs does not match both datasets';
   END IF;
-  IF NOT EXISTS (
-    SELECT 1 FROM public.points p
-    WHERE p.id::text = NEW.as_built ->> 'pointId'
-      AND p.dataset_id = NEW.dataset_id) THEN
-    RAISE EXCEPTION 'field_checks as-built point does not resolve';
+  -- Review B4: snapshots must match the ACTUAL point rows:
+  -- coords, code, elevation, height kind, active, dataset.
+  BEGIN
+    SELECT * INTO v_design_point FROM public.points p
+    WHERE p.id = (NEW.design ->> 'pointId')::uuid;
+    SELECT * INTO v_asbuilt_point FROM public.points p
+    WHERE p.id = (NEW.as_built ->> 'pointId')::uuid;
+  EXCEPTION WHEN invalid_text_representation THEN
+    RAISE EXCEPTION 'field_checks snapshot pointId is not a uuid';
+  END;
+  IF v_design_point.id IS NULL
+     OR v_design_point.dataset_id <> NEW.design_dataset_id
+     OR v_design_point.status <> 'active'
+     OR v_design_point.code <> (NEW.design ->> 'code')
+     OR v_design_point.crs <> NEW.crs
+     OR abs(v_design_point.easting
+          - (NEW.design ->> 'easting')::numeric) > 0.000000001
+     OR abs(v_design_point.northing
+          - (NEW.design ->> 'northing')::numeric) > 0.000000001
+     OR v_design_point.height_kind <> (NEW.design ->> 'heightKind')
+     OR (v_design_point.elevation IS NULL)
+          <> (jsonb_typeof(NEW.design -> 'elevation') = 'null')
+     OR (v_design_point.elevation IS NOT NULL
+          AND abs(v_design_point.elevation
+            - (NEW.design ->> 'elevation')::numeric)
+            > 0.000000001) THEN
+    RAISE EXCEPTION
+      'field_checks design snapshot does not match its point';
+  END IF;
+  IF v_asbuilt_point.id IS NULL
+     OR v_asbuilt_point.dataset_id <> NEW.dataset_id
+     OR v_asbuilt_point.status <> 'active'
+     OR v_asbuilt_point.code <> (NEW.as_built ->> 'code')
+     OR v_asbuilt_point.crs <> NEW.crs
+     OR abs(v_asbuilt_point.easting
+          - (NEW.as_built ->> 'easting')::numeric) > 0.000000001
+     OR abs(v_asbuilt_point.northing
+          - (NEW.as_built ->> 'northing')::numeric) > 0.000000001
+     OR v_asbuilt_point.height_kind
+          <> (NEW.as_built ->> 'heightKind')
+     OR (v_asbuilt_point.elevation IS NULL)
+          <> (jsonb_typeof(NEW.as_built -> 'elevation') = 'null')
+     OR (v_asbuilt_point.elevation IS NOT NULL
+          AND abs(v_asbuilt_point.elevation
+            - (NEW.as_built ->> 'elevation')::numeric)
+            > 0.000000001) THEN
+    RAISE EXCEPTION
+      'field_checks as-built snapshot does not match its point';
   END IF;
   -- Arithmetic re-derivation (tolerance 1e-9, app pattern).
   IF abs(NEW.delta_e - ((NEW.as_built ->> 'easting')::numeric
@@ -773,8 +1050,39 @@ BEGIN
     RAISE EXCEPTION
       'field_checks deviation does not match its snapshots';
   END IF;
+  -- Review B4: re-derive delta_h / reason / height kind.
+  IF v_design_point.elevation IS NULL
+     AND v_asbuilt_point.elevation IS NULL THEN
+    v_reason := 'both-heights-missing';
+  ELSIF v_design_point.elevation IS NULL THEN
+    v_reason := 'design-height-missing';
+  ELSIF v_asbuilt_point.elevation IS NULL THEN
+    v_reason := 'asbuilt-height-missing';
+  ELSIF v_design_point.height_kind
+        <> v_asbuilt_point.height_kind THEN
+    v_reason := 'height-kind-mismatch';
+  ELSE
+    v_delta_h := v_asbuilt_point.elevation
+      - v_design_point.elevation;
+    v_height_kind := v_design_point.height_kind;
+  END IF;
+  IF NEW.delta_h_unavailable_reason IS DISTINCT FROM v_reason
+     OR NEW.height_kind IS DISTINCT FROM v_height_kind
+     OR (NEW.delta_h IS NULL) <> (v_delta_h IS NULL)
+     OR (NEW.delta_h IS NOT NULL AND v_delta_h IS NOT NULL
+          AND abs(NEW.delta_h - v_delta_h) > 0.000000001)
+     OR NEW.horizontal_only <> (v_delta_h IS NULL) THEN
+    RAISE EXCEPTION
+      'field_checks delta_h does not verify against its points';
+  END IF;
   v_tol_h := (NEW.tolerances ->> 'horizontalM')::numeric;
   v_tol_v := (NEW.tolerances ->> 'verticalM')::numeric;
+  -- Review B4/M10: tolerance cap 100 m
+  -- (STAKEOUT_TOLERANCE_MAX_M), CHECK also enforces.
+  IF v_tol_h <= 0 OR v_tol_h > 100
+     OR v_tol_v <= 0 OR v_tol_v > 100 THEN
+    RAISE EXCEPTION 'field_checks tolerances exceed the 100 m cap';
+  END IF;
   v_expected := CASE
     WHEN NEW.horizontal_m <= v_tol_h
       AND (NEW.delta_h IS NULL OR abs(NEW.delta_h) <= v_tol_v)
@@ -793,6 +1101,12 @@ CREATE TRIGGER trg_field_checks_rules
 
 -- Field-origin points live only in field/as-built datasets;
 -- a GPS mark only on a field point (CHECK above).
+-- Review M14: a Field actor's own-capture insert mirrors
+-- app validation column-by-column (accuracy jsonb shape,
+-- status, description bound, source_record_id task scope,
+-- timestamps, finite coords, elevation range) so a forged
+-- column cannot ride a legitimate capture scope. M9: the
+-- task row locks so unassign/terminal races serialize.
 CREATE OR REPLACE FUNCTION public.enforce_point_field_rules()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -800,14 +1114,82 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 AS $$
 DECLARE
-  v_type text;
+  v_dataset public.datasets%ROWTYPE;
+  v_role text;
+  v_task_id uuid;
 BEGIN
-  IF NEW.origin = 'field' THEN
-    SELECT d.type INTO v_type FROM public.datasets d
-    WHERE d.id = NEW.dataset_id;
-    IF v_type NOT IN ('field', 'as-built') THEN
+  SELECT * INTO v_dataset FROM public.datasets d
+  WHERE d.id = NEW.dataset_id;
+  IF NEW.origin = 'field'
+     AND v_dataset.type NOT IN ('field', 'as-built') THEN
+    RAISE EXCEPTION
+      'points origin field requires a field/as-built dataset';
+  END IF;
+  IF NEW.gps IS NOT NULL AND coalesce(
+       (NEW.gps ->> 'capturedAt')::numeric
+         > extract(epoch from now()) * 1000 + 172800000, true) THEN
+    RAISE EXCEPTION 'points gps capturedAt is in the future';
+  END IF;
+  v_role := public.project_role(v_dataset.project_id);
+  IF TG_OP = 'INSERT' AND v_role = 'field' THEN
+    IF NEW.origin <> 'field' OR NEW.status <> 'active'
+       OR NEW.derived_from IS NOT NULL
+       OR NEW.created_by <> auth.uid()
+       OR NEW.created_at < timestamptz '2020-01-01 00:00:00+00'
+       OR NEW.created_at > now() + interval '48 hours'
+       OR NEW.updated_at <> NEW.created_at
+       OR NEW.easting IN ('NaN'::double precision,
+            'Infinity'::double precision,
+            '-Infinity'::double precision)
+       OR NEW.northing IN ('NaN'::double precision,
+            'Infinity'::double precision,
+            '-Infinity'::double precision)
+       OR (NEW.elevation IS NOT NULL
+            AND (NEW.elevation < -500 OR NEW.elevation > 9000))
+       OR (NEW.description IS NOT NULL
+            AND char_length(NEW.description) > 2000) THEN
       RAISE EXCEPTION
-        'points origin field requires a field/as-built dataset';
+        'points Field capture columns do not verify (D-230)';
+    END IF;
+    IF NEW.accuracy IS NOT NULL AND NOT coalesce((
+      jsonb_typeof(NEW.accuracy) = 'object'
+      AND (NEW.accuracy - 'sigmaE' - 'sigmaN' - 'sigmaH'
+        - 'fix') = '{}'::jsonb
+      AND (NEW.accuracy -> 'sigmaE' IS NULL
+        OR (jsonb_typeof(NEW.accuracy -> 'sigmaE') = 'number'
+          AND (NEW.accuracy ->> 'sigmaE')::numeric
+            BETWEEN 0 AND 100))
+      AND (NEW.accuracy -> 'sigmaN' IS NULL
+        OR (jsonb_typeof(NEW.accuracy -> 'sigmaN') = 'number'
+          AND (NEW.accuracy ->> 'sigmaN')::numeric
+            BETWEEN 0 AND 100))
+      AND (NEW.accuracy -> 'sigmaH' IS NULL
+        OR (jsonb_typeof(NEW.accuracy -> 'sigmaH') = 'number'
+          AND (NEW.accuracy ->> 'sigmaH')::numeric
+            BETWEEN 0 AND 100))
+      AND (NEW.accuracy -> 'fix' IS NULL
+        OR (jsonb_typeof(NEW.accuracy -> 'fix') = 'string'
+          AND char_length(btrim(NEW.accuracy ->> 'fix'))
+            BETWEEN 1 AND 64))
+    ), false) THEN
+      RAISE EXCEPTION 'points Field accuracy shape is invalid';
+    END IF;
+    -- source_record_id must name the assigned task (M5/M14).
+    BEGIN
+      v_task_id := NEW.source_record_id::uuid;
+    EXCEPTION WHEN invalid_text_representation THEN
+      RAISE EXCEPTION
+        'points Field source_record_id must name its task';
+    END;
+    PERFORM 1 FROM public.tasks t WHERE t.id = v_task_id
+    FOR UPDATE;
+    IF NOT FOUND
+       OR NOT public.field_on_task(v_task_id)
+       OR NOT public.task_links_dataset(
+            v_task_id, NEW.dataset_id,
+            ARRAY['as-built', 'other']) THEN
+      RAISE EXCEPTION
+        'points Field capture task scope does not verify';
     END IF;
   END IF;
   RETURN NEW;
@@ -818,6 +1200,100 @@ DROP TRIGGER IF EXISTS trg_points_field_rules ON public.points;
 CREATE TRIGGER trg_points_field_rules
   BEFORE INSERT OR UPDATE ON public.points
   FOR EACH ROW EXECUTE FUNCTION public.enforce_point_field_rules();
+
+-- Review M14: Field observation insert column shape mirror
+-- (values/instrument/notes/measured_at/status/lineage).
+CREATE OR REPLACE FUNCTION public.enforce_observation_field_rules()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_dataset public.datasets%ROWTYPE;
+  v_role text;
+  v_task_id uuid;
+  v_key text;
+  v_allowed text[];
+BEGIN
+  SELECT * INTO v_dataset FROM public.datasets d
+  WHERE d.id = NEW.dataset_id;
+  v_role := public.project_role(v_dataset.project_id);
+  IF TG_OP = 'INSERT' AND v_role = 'field' THEN
+    IF NEW.status <> 'active'
+       OR NEW.created_by <> auth.uid()
+       OR char_length(btrim(NEW.instrument)) NOT BETWEEN 1 AND 200
+       OR (NEW.notes IS NOT NULL AND char_length(NEW.notes) > 2000)
+       OR NEW.measured_at < timestamptz '2020-01-01 00:00:00+00'
+       OR NEW.measured_at > now() + interval '48 hours'
+       OR NEW.created_at < timestamptz '2020-01-01 00:00:00+00'
+       OR NEW.created_at > now() + interval '48 hours'
+       OR NEW.updated_at <> NEW.created_at
+       OR jsonb_typeof(NEW."values") <> 'object'
+       OR (SELECT count(*) FROM jsonb_object_keys(NEW."values")) > 20
+    THEN
+      RAISE EXCEPTION
+        'observations Field capture columns do not verify';
+    END IF;
+    v_allowed := CASE NEW.method
+      WHEN 'total-station' THEN ARRAY['hzAngle','vAngle',
+        'slopeDist','instrumentHeight','targetHeight']
+      WHEN 'gnss' THEN ARRAY['satellites','hdop','vdop',
+        'pdop','rms']
+      WHEN 'level' THEN ARRAY['backsight','foresight',
+        'instrumentHeight']
+      ELSE NULL
+    END;
+    FOR v_key IN SELECT jsonb_object_keys(NEW."values") LOOP
+      IF jsonb_typeof(NEW."values" -> v_key) <> 'number' THEN
+        RAISE EXCEPTION
+          'observations Field values must be finite numbers';
+      END IF;
+      IF v_allowed IS NOT NULL AND NOT (v_key = ANY (v_allowed)) THEN
+        RAISE EXCEPTION
+          'observations Field values key % not allowed for %',
+          v_key, NEW.method;
+      END IF;
+      IF v_allowed IS NULL
+         AND v_key !~ '^[a-zA-Z][a-zA-Z0-9_]*$' THEN
+        RAISE EXCEPTION
+          'observations Field values key % is invalid', v_key;
+      END IF;
+    END LOOP;
+    IF NEW.point_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.points pt
+      WHERE pt.id = NEW.point_id
+        AND pt.dataset_id = NEW.dataset_id) THEN
+      RAISE EXCEPTION
+        'observations Field point is not in the dataset';
+    END IF;
+    BEGIN
+      v_task_id := NEW.source_record_id::uuid;
+    EXCEPTION WHEN invalid_text_representation THEN
+      RAISE EXCEPTION
+        'observations Field source_record_id must name its task';
+    END;
+    PERFORM 1 FROM public.tasks t WHERE t.id = v_task_id
+    FOR UPDATE;
+    IF NOT FOUND
+       OR NOT public.field_on_task(v_task_id)
+       OR NOT public.task_links_dataset(
+            v_task_id, NEW.dataset_id,
+            ARRAY['as-built', 'other']) THEN
+      RAISE EXCEPTION
+        'observations Field capture task scope does not verify';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_observations_field_rules
+  ON public.observations;
+CREATE TRIGGER trg_observations_field_rules
+  BEFORE INSERT ON public.observations
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_observation_field_rules();
 
 -- Field dataset update = version bump only (D-230). Any
 -- other column change by a Field actor is refused here,
@@ -841,10 +1317,30 @@ BEGIN
       RAISE EXCEPTION
         'datasets Field may push only the version bump (D-230)';
     END IF;
+    -- Review M1: small per-bump cap (500, app mirror
+    -- FIELD_VERSION_BUMP_MAX), tied to own captures that
+    -- exist cloud-side in this dataset, updated_at bounded
+    -- and never backwards.
     IF NEW.version <= OLD.version
-       OR NEW.version > OLD.version + 10000 THEN
+       OR NEW.version > OLD.version + 500 THEN
       RAISE EXCEPTION
-        'datasets Field version bump must increase by 1..10000';
+        'datasets Field version bump must increase by 1..500';
+    END IF;
+    IF NEW.updated_at < OLD.updated_at
+       OR NEW.updated_at > now() + interval '48 hours' THEN
+      RAISE EXCEPTION
+        'datasets Field bump updated_at outside sanity bounds';
+    END IF;
+    IF NOT EXISTS (
+      SELECT 1 FROM public.points p
+      WHERE p.dataset_id = OLD.id AND p.created_by = auth.uid()
+        AND p.origin = 'field'
+      UNION ALL
+      SELECT 1 FROM public.observations o
+      WHERE o.dataset_id = OLD.id AND o.created_by = auth.uid()
+    ) THEN
+      RAISE EXCEPTION
+        'datasets Field bump has no own captures to account for it';
     END IF;
     IF OLD.type NOT IN ('field', 'as-built') THEN
       RAISE EXCEPTION
@@ -896,9 +1392,11 @@ ALTER TABLE public.reports
 -- Audit consistency: know tasks/field (0010 function, extended)
 -- ---------------------------------------------------------------------------
 
+DROP FUNCTION IF EXISTS public.enforce_task_field_audit(
+  text, text, uuid, uuid, uuid);
 CREATE OR REPLACE FUNCTION public.enforce_task_field_audit(
   p_action text, p_table_name text, p_record_id uuid,
-  p_actor uuid, p_project_id uuid)
+  p_actor uuid, p_project_id uuid, p_details jsonb DEFAULT NULL)
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -977,6 +1475,69 @@ BEGIN
     ELSE
       RAISE EXCEPTION
         'audit_log field.capture names an invalid table';
+    END IF;
+  END IF;
+  -- Review M2: point.create / observation.create audit
+  -- rows must name a real record by the same actor in this
+  -- project (previously forgeable by any member).
+  IF p_action = 'point.create' THEN
+    IF p_table_name <> 'points' OR p_record_id IS NULL
+       OR NOT EXISTS (
+         SELECT 1 FROM public.points pt
+         JOIN public.datasets d ON d.id = pt.dataset_id
+         WHERE pt.id = p_record_id AND pt.created_by = p_actor
+           AND d.project_id = p_project_id) THEN
+      RAISE EXCEPTION
+        'audit_log point.create does not verify against the point';
+    END IF;
+  END IF;
+  IF p_action = 'observation.create' THEN
+    IF p_table_name <> 'observations' OR p_record_id IS NULL
+       OR NOT EXISTS (
+         SELECT 1 FROM public.observations o
+         JOIN public.datasets d ON d.id = o.dataset_id
+         WHERE o.id = p_record_id AND o.created_by = p_actor
+           AND d.project_id = p_project_id) THEN
+      RAISE EXCEPTION
+        'audit_log observation.create does not verify';
+    END IF;
+  END IF;
+  -- Review M2: sync.push / sync.pull rows are constrained
+  -- in shape: they name the project row, and details carry
+  -- only the declared counters (no arbitrary payload).
+  IF p_action IN ('sync.push', 'sync.pull') THEN
+    IF p_table_name <> 'projects'
+       OR p_record_id IS DISTINCT FROM p_project_id THEN
+      RAISE EXCEPTION
+        'audit_log sync action must name its project row';
+    END IF;
+    IF p_details IS NOT NULL AND NOT coalesce((
+      jsonb_typeof(p_details) = 'object'
+      AND (p_details - 'mode' - 'pushed' - 'pulled' - 'held'
+        - 'conflicts' - 'membershipConflicts' - 'errors'
+        - 'cancelled' - 'projectConflict' - 'localOnlyReason'
+        - 'firstPull' - 'datasetId') = '{}'::jsonb
+      AND (p_details -> 'mode' IS NULL
+        OR p_details ->> 'mode' =
+          CASE p_action WHEN 'sync.push' THEN 'sync'
+            ELSE 'pull' END)
+      AND (p_details -> 'pushed' IS NULL
+        OR jsonb_typeof(p_details -> 'pushed') = 'object')
+      AND (p_details -> 'pulled' IS NULL
+        OR jsonb_typeof(p_details -> 'pulled') = 'object')
+      AND (p_details -> 'held' IS NULL
+        OR jsonb_typeof(p_details -> 'held') = 'number')
+      AND (p_details -> 'errors' IS NULL
+        OR jsonb_typeof(p_details -> 'errors') = 'number')
+      AND (p_details -> 'conflicts' IS NULL
+        OR (jsonb_typeof(p_details -> 'conflicts') = 'array'
+          AND jsonb_array_length(p_details -> 'conflicts') <= 1000))
+      AND (p_details -> 'cancelled' IS NULL
+        OR jsonb_typeof(p_details -> 'cancelled') = 'boolean')
+      AND (p_details -> 'firstPull' IS NULL
+        OR jsonb_typeof(p_details -> 'firstPull') = 'boolean')
+    ), false) THEN
+      RAISE EXCEPTION 'audit_log sync details shape is invalid';
     END IF;
   END IF;
   -- A Field actor's audit vocabulary is closed (D-230):
@@ -1096,7 +1657,7 @@ BEGIN
 
   PERFORM public.enforce_task_field_audit(
     NEW.action, NEW.table_name, NEW.record_id,
-    NEW.actor, NEW.project_id);
+    NEW.actor, NEW.project_id, NEW.details);
   IF NEW.project_id IS NULL THEN
     RAISE EXCEPTION 'audit_log project_id is required';
   END IF;
@@ -1157,6 +1718,60 @@ GRANT SELECT, INSERT, UPDATE, DELETE
      public.field_notes, public.field_checks
   TO anon, authenticated;
 
+-- Review M3: SECURITY DEFINER helpers are NOT public API.
+-- Revoke EXECUTE from PUBLIC/anon (0004 pattern);
+-- authenticated keeps execute because RLS policies and
+-- triggers call them as the querying role. Trigger-only
+-- functions need no grant at all beyond authenticated
+-- (trigger execution does not check EXECUTE, but the
+-- 0004 pattern grants it; anon/PUBLIC are revoked).
+REVOKE EXECUTE ON FUNCTION public.task_current_assignee(uuid)
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.task_current_status(uuid)
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.task_event_applies(uuid, uuid)
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.task_links_dataset(uuid, uuid, text[])
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.field_can_capture(uuid)
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.field_on_task(uuid)
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.field_note_point_ok(uuid, uuid)
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_task_rules()
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_task_event_rules()
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_field_note_rules()
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_field_check_rules()
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_point_field_rules()
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_observation_field_rules()
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_dataset_field_update()
+  FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_task_field_audit(
+  text, text, uuid, uuid, uuid, jsonb) FROM PUBLIC, anon;
+REVOKE EXECUTE ON FUNCTION public.enforce_audit_consistency()
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.task_current_assignee(uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.task_current_status(uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.task_event_applies(uuid, uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.task_links_dataset(uuid, uuid, text[])
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.field_can_capture(uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.field_on_task(uuid)
+  TO authenticated;
+GRANT EXECUTE ON FUNCTION public.field_note_point_ok(uuid, uuid)
+  TO authenticated;
+
 -- Verification (run after applying, owner-present; expect
 -- rowsecurity = true on the four tables; Field policies on
 -- points/observations/datasets/audit_log; triggers present;
@@ -1173,10 +1788,36 @@ GRANT SELECT, INSERT, UPDATE, DELETE
 --     'public.field_checks'::regclass,
 --     'public.points'::regclass, 'public.datasets'::regclass)
 --     AND NOT tgisinternal;
+--   SELECT proname, proacl FROM pg_proc
+--   WHERE pronamespace = 'public'::regnamespace
+--     AND proname LIKE 'task_%' OR proname LIKE 'field_%';
 --   SELECT conname FROM pg_constraint
 --   WHERE conname IN ('qa_issues_check_id_check',
 --     'exports_kind_check', 'reports_report_type_check',
 --     'points_origin_check', 'points_gps_check');
+-- Live-matrix probes (owner-present, after applying;
+-- each must be REFUSED unless marked allowed):
+--   1. unassign-then-capture: office unassigns (assigned
+--      NULL), Field point insert -> refused (B3).
+--   2. future-dated ready vs done: done task + ready event
+--      dated +1h -> refused (5-min bound); ready dated now
+--      after done -> refused (terminal/table) (B2).
+--   3. forged-snapshot check: snapshot coords edited vs
+--      point row -> refused; verdict flipped -> refused (B4).
+--   4. tolerance cap: horizontalM 101 -> refused (B4/M10).
+--   5. duplicate-checklist event: checked_item_ids with a
+--      repeated id -> refused (M10).
+--   6. adjusted-origin push: office adjusted point insert
+--      -> ALLOWED (B1 regression).
+--   7. anon RPC helpers: anon execute task_current_status /
+--      field_can_capture -> permission denied (M3).
+--   8. version-bump abuse: Field bump +501, bump with no
+--      own captures, bump updated_at backwards -> refused (M1).
+--   9. audit forgery point.create: audit row naming
+--      another member's / nonexistent point -> refused (M2).
+--  10. Field capture with forged accuracy/status/
+--      source_record_id -> refused (M14); duplicate point
+--      code in batch holds per-row app-side (M4).
 -- ============================================================================
 -- End of migration 0011 (draft — not applied).
 -- ============================================================================
