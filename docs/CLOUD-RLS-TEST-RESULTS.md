@@ -1233,3 +1233,63 @@ Earlier proof attempts (projects `0715352a…`, `43680893…`,
 `bdbbfefc…`, `72ff3046…`, `c6a6f288…`) stopped on test-script
 assertions/imports after the same held-push behaviour; their
 data also remains live, documented here, never deleted.
+
+## Run 8 — PS-15 Stakeout/As-Built live P-08 (2026-12-15)
+
+Migration 0008 applied via dashboard (4 chunks, owner-approved);
+`stakeout_runs` RLS true, 2 policies. Email confirmation OFF for
+the test window with Ahmed's explicit approval (re-enable is the
+parent's closing step). Mini matrix + app-engine sync proof,
+one process each, throwaway passwords never recorded.
+
+### Mini RLS matrix: 55/55 PASS
+
+- Signups 4/4 (`*-ps15r8-test@example.invalid`); projects +
+  memberships + 5 datasets setup 10/10.
+- INSERT run: engineer/admin 201, field 403, outsider 403,
+  anon 401, forged created_by 403.
+- Timestamp sanity: +72h future 400, pre-2020 400 (trigger).
+- Pairing (D-179): wrong design type 400, swapped types 400,
+  wrong named project 400, design in another project 400,
+  design == as-built 400.
+- CRS (D-181): recorded CRS mismatch 400, as-built dataset CRS
+  mismatch 400. Versions ahead (either side) 400.
+- Design approval (D-184): fabricated approved mark 400
+  (trigger verifies against review_records), unapproved with
+  proof remnants 400 (CHECK). Tolerances 0 and >100 400.
+- Audit consistency: correct stakeout.save 201, actor mismatch
+  400, nonexistent run 400, wrong table_name 400.
+- Widened CHECKs: qa_issues `asbuilt-deviation` 201 (bogus
+  check_id 400), exports `stakeout-runs` 201, reports
+  `stakeout` 201.
+- SELECT: admin/engineer/field rows, outsider [], anon 401.
+- UPDATE/DELETE: admin 0 rows (no policy), run survives.
+- Archived freeze (D-191): archived as-built dataset 403,
+  archived project 403; unarchive restores 201.
+- Live data remains documented, never deleted: matrix project
+  `4a138831-cb9e-48df-b25c-24a81763ea20`, other project
+  `8e6d81f0-2f11-4d06-ad0d-7f9ad690b24e`, design
+  `e343f691-27fd-43a8-9b24-b1b7181c4a85`, as-built
+  `53644461-3ba5-4adb-8037-5732cf2aabf3`, run
+  `4d3e7229-f269-4d7c-8aee-e0af38e00d52`.
+
+### App-engine sync proof (live, temporary test deleted after)
+
+Two accounts, one local database: design A1/A2/A3 + as-built
+A1 (+0.01m, within), A2 (+0.09m, outside), B1 (as-built only),
+EPSG:32636. Engineer saved the run: matched 2, within 1,
+outside 1, unmatched design [A3], unmatched as-built [B1],
+verdict `outside`, design approval mark `unapproved` (D-184).
+Admin first sync partial with 8 named holds (engineer's points,
+run and audit rows first-push only as their creator — declared
+behaviour); engineer sync completed (stakeoutRuns pushed 1,
+pendingAfter 0); admin re-sync completed pendingAfter 0.
+Engineer pulled into a fresh empty database: completed,
+stakeoutRuns pulled 1, summary and results identical to the
+saved run. Proof project `01d7942b-76f9-4eeb-a159-712a5be4f0b1`,
+design `01fd97c1-8735-455e-a05b-34cb52d8525a`, as-built
+`2cc7acc5-d394-428e-969f-a86a40824f45`, run
+`07aff718-281b-4204-be6d-fa83f472f151` remain live documented.
+Two earlier proof attempts stopped on test-script assertions
+(summary field name; reused signup emails) before any sync;
+their local data never reached the cloud.
