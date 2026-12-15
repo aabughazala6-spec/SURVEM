@@ -1117,3 +1117,46 @@ and name. Sync proof project
    clears superseded intents when replacing a membership id
    (`lib/sync-pull.ts`), adoption test now asserts completed /
    pendingAfter 0.
+
+## Run 6 — PS-13 Reports live P-08 (2026-12-15)
+
+Migration 0006 applied live via dashboard SQL editor in 2 chunks
+(all Success; `reports` RLS enabled, 2 policies — select-member +
+insert-admin/engineer; no update/delete policy). Code pushed
+`8efe472` (repo 111). Email confirmation temporarily disabled
+with owner approval for the test window (re-enable + verify by
+owner/parent after this run). Test users
+`*-ps13r6-test@example.invalid` (admin/engineer/field/outsider),
+matrix project `12866eef-59c3-4117-a890-6a86ddda0829`, dataset
+`d43734aa-23d2-4560-870b-8daa250c6851` — remain live, documented;
+cleanup is a dashboard decision. Prior runs' data untouched.
+
+### Mini RLS matrix reports (41/41 PASS)
+
+- Signups 4/4; project/dataset/membership setup 4/4.
+- INSERT: admin 201, engineer 201, field 403, outsider 403,
+  anon 401, forged created_by 403.
+- Parameters CHECK: reportType mismatch 400 (23514), language
+  mismatch 400, extra key 400, bad content_hash 400,
+  coordinate-table with source_record_id 400, qa landscape
+  normalization violation 400.
+- SELECT: admin/engineer/field 1 row, outsider [], anon 401.
+- UPDATE: admin/engineer/field/outsider 0 rows (no UPDATE
+  policy), anon 401; record_count unchanged (3).
+- DELETE: admin/engineer/field/outsider 0 rows deleted, anon
+  204 no-op, row survives (no DELETE policy).
+- Archived dataset (D-161): insert allowed 201 with
+  `archived_dataset=true` mark, mark readable by field;
+  unarchive restores.
+
+### App-engine sync proof (live, temporary test deleted after)
+
+Admin created a project with 2 points, generated an Arabic
+coordinate-table report, pushed with the app sync engine:
+status completed, pendingAfter 0, reports pushed 1, auditLog 7,
+cloud row present with identical content hash. Re-sync completed
+pendingAfter 0. Engineer pulled into a fresh empty database:
+completed, reports pulled 1, same record id and content hash.
+Sync proof project `f9d9d373-b69c-40d0-a3f9-ad6c8b23240a`, report
+record `3c135071-2a1b-42d1-b5e5-6d8f834f726b` remain live
+documented.
