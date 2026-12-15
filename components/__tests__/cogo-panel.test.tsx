@@ -11,7 +11,7 @@
 import "./ui-setup";
 import { resolvedParams } from "./ui-setup";
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -333,7 +333,14 @@ describe("COGO panel — run and display (P-04, §5.4)", () => {
     await runCogo();
 
     await screen.findByText(/coincident points/);
-    expect(screen.queryByRole("status")).toBeNull();
+    // Scoped to the COGO region: the dataset page also mounts the
+    // PS-21 AssistantPanel, whose cloud-unavailable notice is a
+    // role="status" outside this panel.
+    expect(
+      within(screen.getByRole("region", { name: "COGO" })).queryByRole(
+        "status",
+      ),
+    ).toBeNull();
     // The form is usable again: a good run proceeds normally.
     setField("To point", "P2");
     await runCogo();

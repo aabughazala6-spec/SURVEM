@@ -25,11 +25,11 @@ import {
   type CloudRow,
 } from "./sync-convert-shared";
 import {
-  SYNC_CLOUD_TABLES,
+  AUDIT_CLOUD_TABLES,
   SyncError,
   isAuditAction,
+  type AuditEntity,
   type AuditEntry,
-  type SyncEntity,
 } from "./sync-types";
 import {
   DATASET_STATUSES,
@@ -333,6 +333,18 @@ export function auditEntryToCloud(entry: AuditEntry): CloudRow {
       { entity: "auditLog", recordId: id },
     );
   }
+  // PS-21 (B1/M5): ai.* audit rows are server-written (Edge
+  // Function / settings trigger) and arrive by pull with
+  // syncedAt set. A local row claiming one is fabricated or
+  // a duplicate of the server row — refuse by name instead
+  // of pushing it under the account actor.
+  if (entry.action.startsWith("ai.")) {
+    throw new SyncError(
+      "invalid-local-record",
+      `auditLog record ${id} cannot sync: action "${entry.action}" is server-written (PS-21) and must not be pushed by a client`,
+      { entity: "auditLog", recordId: id },
+    );
+  }
   const projectId = reqString("local", "auditLog", id, "projectId", entry.projectId);
   const details: Record<string, unknown> = {
     ...(entry.details === undefined
@@ -344,7 +356,7 @@ export function auditEntryToCloud(entry: AuditEntry): CloudRow {
     id,
     actor: reqString("local", "auditLog", id, "actorId", entry.actorId),
     action: entry.action,
-    table_name: SYNC_CLOUD_TABLES[entry.entity],
+    table_name: AUDIT_CLOUD_TABLES[entry.entity],
     record_id: entry.recordId ?? null,
     project_id: projectId,
     at: epochToIso("auditLog", id, "at", entry.at),
@@ -364,13 +376,33 @@ export function auditEntryFromCloud(value: unknown): AuditEntry {
     );
   }
   const tableName = reqString("cloud", "auditLog", id, "table_name", row.table_name);
-  const entity = (Object.keys(SYNC_CLOUD_TABLES) as SyncEntity[]).find(
-    (candidate) => SYNC_CLOUD_TABLES[candidate] === tableName,
+  // AUDIT_CLOUD_TABLES, not SYNC_CLOUD_TABLES (PS-21 B1):
+  // server-written ai.* rows name ai_usage /
+  // ai_project_settings, which are not sync entities.
+  const entity = (Object.keys(AUDIT_CLOUD_TABLES) as AuditEntity[]).find(
+    (candidate) => AUDIT_CLOUD_TABLES[candidate] === tableName,
   );
   if (entity === undefined) {
     throw new SyncError(
       "invalid-cloud-record",
       `auditLog record ${id} cannot sync: unknown table_name "${tableName}"`,
+      { entity: "auditLog", recordId: id },
+    );
+  }
+  // Action/table pairing mirrors migration 0013: ai.query /
+  // ai.explain name ai_usage, ai.settings names
+  // ai_project_settings, and no other action may borrow
+  // either table.
+  const pairingOk =
+    action === "ai.query" || action === "ai.explain"
+      ? entity === "aiUsage"
+      : action === "ai.settings"
+        ? entity === "aiProjectSettings"
+        : entity !== "aiUsage" && entity !== "aiProjectSettings";
+  if (!pairingOk) {
+    throw new SyncError(
+      "invalid-cloud-record",
+      `auditLog record ${id} cannot sync: action "${action}" does not pair with table_name "${tableName}"`,
       { entity: "auditLog", recordId: id },
     );
   }

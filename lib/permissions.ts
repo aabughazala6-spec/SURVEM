@@ -94,7 +94,8 @@ export type PermissionOperation =
   | "syncProject"
   | "pullProject"
   | "forceSyncProject"
-  | "viewAuditLog";
+  | "viewAuditLog"
+  | "useAssistant";
 
 /**
  * The approved §6.3 matrix (decision D-04, 2026-12-03), as data,
@@ -298,6 +299,15 @@ export const PERMISSION_MATRIX: Record<
   syncProject: ["admin", "engineer"],
   forceSyncProject: ["admin"],
   viewAuditLog: ["admin"],
+  // PS-21 extension (decided 2026-12-15, D-302): the AI
+  // assistant (deterministic + optional cloud) is
+  // admin/engineer only in v1; Field explanation is deferred
+  // until its value is proven without leaking context beyond
+  // Field's tasks. The assistant reads only what the user
+  // themselves may read — this row never widens data access,
+  // and the cloud path re-checks the same roles server-side
+  // (Edge Function + RLS, migration 0013).
+  useAssistant: ["admin", "engineer"],
 };
 
 /**

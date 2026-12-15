@@ -279,6 +279,8 @@ export const arCore: { [K in keyof EnCore]: string } = {
   "common.entity.reports": "التقارير",
   "common.entity.reviewRecords": "سجلات المراجعة",
   "common.entity.auditLog": "سجل التدقيق",
+  "common.entity.aiUsage": "استخدام الذكاء الاصطناعي",
+  "common.entity.aiProjectSettings": "إعدادات الذكاء الاصطناعي",
   "common.validationStatus.reference-validated": "مُتحقق مرجعيًا",
   "common.validationStatus.ground-truth-validated": "مُتحقق أرضيًا",
   "common.validationStatus.unvalidated": "غير مُتحقق منه",

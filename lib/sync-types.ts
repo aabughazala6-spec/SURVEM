@@ -109,6 +109,25 @@ export const SYNC_CLOUD_TABLES: Record<SyncEntity, string> = {
 };
 
 /**
+ * Entities an audit row may NAME. Wider than SyncEntity
+ * (PS-21 review B1/M5): server-written ai.* audit rows name
+ * `ai_usage` / `ai_project_settings`, tables that never sync
+ * as local records (no Dexie table, no push order entry) —
+ * but a pulled audit row naming them must still convert, or
+ * one ai.* row would poison the whole audit pull. Keeping
+ * them out of SYNC_ENTITIES is deliberate: nothing local
+ * originates, scans, or pushes them.
+ */
+export type AuditEntity = SyncEntity | "aiUsage" | "aiProjectSettings";
+
+/** Audit entity -> cloud table_name (audit rows only). */
+export const AUDIT_CLOUD_TABLES: Record<AuditEntity, string> = {
+  ...SYNC_CLOUD_TABLES,
+  aiUsage: "ai_usage",
+  aiProjectSettings: "ai_project_settings",
+};
+
+/**
  * Push order (§5.2): foreign keys first — project, memberships,
  * datasets, then dataset-scoped records (points before observations,
  * whose `point_id` references points; QA runs before their issues),
@@ -244,6 +263,24 @@ export const AUDIT_ACTIONS = [
   "sync.pull",
   "sync.force-push",
   "sync.conflict-resolve",
+  // PS-21 D-299: cloud-assistant accountability, widening the
+  // D-114 closed list by decision. Metadata ONLY (task /
+  // provider / model / tokens / context hash / project /
+  // actor) — never prompt or reply text. Written server-side
+  // by the ai-assistant Edge Function bound to its ai_usage
+  // reservation (migration 0013); the deterministic assistant
+  // is a local read and writes no audit row. Validation
+  // everywhere derives from this list (isAuditAction), so
+  // pulled ai.* rows validate and local rows can never invent
+  // an action outside it.
+  "ai.query",
+  "ai.explain",
+  // PS-21 review M5: settings toggle / cap change, written
+  // ONLY by the migration-0013 settings trigger (never by a
+  // client), details = old/new enabled + caps. Widens the
+  // D-299 pair by review decision; spec copy to be synced
+  // by its owner.
+  "ai.settings",
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 
@@ -307,7 +344,7 @@ export interface AuditEntry {
   /** Acting user locally; cloud-side `actor` is always auth.uid(). */
   actorId: string;
   action: AuditAction;
-  entity: SyncEntity;
+  entity: AuditEntity;
   recordId?: string;
   /** Operation context (changeNote, versions, counts) — no full data copies, no secrets. */
   details?: Record<string, unknown>;

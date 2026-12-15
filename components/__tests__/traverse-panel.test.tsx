@@ -11,7 +11,7 @@
 import "./ui-setup";
 import { resolvedParams } from "./ui-setup";
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { Suspense } from "react";
 import { describe, expect, it, vi } from "vitest";
@@ -383,7 +383,14 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     await evaluate();
 
     await screen.findByText(/interior angle out of range \(0, 360\)/);
-    expect(screen.queryByRole("status")).toBeNull();
+    // Scoped to the Traverse region: the dataset page also mounts
+    // the PS-21 AssistantPanel, whose cloud-unavailable notice is a
+    // role="status" outside this panel.
+    expect(
+      within(screen.getByRole("region", { name: "Traverse" })).queryByRole(
+        "status",
+      ),
+    ).toBeNull();
     // The form is usable again: a good run proceeds normally.
     setField("Leg 1 interior angle (°)", "90");
     await evaluate();

@@ -161,6 +161,8 @@ describe("the §6.3 matrix as data", () => {
       pushOwnFieldWork: ["field"],
       forceSyncProject: ["admin"],
       viewAuditLog: ["admin"],
+      // PS-21 D-302: assistant admin/engineer only, Field deferred.
+      useAssistant: ["admin", "engineer"],
     });
   });
 });

@@ -216,9 +216,9 @@ export const ROLE_KEYS: Record<ProjectRole, MessageKey> = {
   field: "common.role.field",
 };
 
-import type { SyncEntity } from "../sync-types";
+import type { AuditEntity } from "../sync-types";
 
-export const ENTITY_KEYS: Record<SyncEntity, MessageKey> = {
+export const ENTITY_KEYS: Record<AuditEntity, MessageKey> = {
   projects: "common.entity.projects",
   datasets: "common.entity.datasets",
   memberships: "common.entity.memberships",
@@ -242,6 +242,8 @@ export const ENTITY_KEYS: Record<SyncEntity, MessageKey> = {
   pointClouds: "common.entity.pointClouds",
   cloudProducts: "common.entity.cloudProducts",
   auditLog: "common.entity.auditLog",
+  aiUsage: "common.entity.aiUsage",
+  aiProjectSettings: "common.entity.aiProjectSettings",
 };
 
 import type { CrsValidationStatus } from "../crs-types";

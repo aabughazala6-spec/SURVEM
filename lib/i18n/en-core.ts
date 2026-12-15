@@ -279,6 +279,8 @@ export const enCore = {
   "common.entity.reports": "reports",
   "common.entity.reviewRecords": "review records",
   "common.entity.auditLog": "auditLog",
+  "common.entity.aiUsage": "AI usage",
+  "common.entity.aiProjectSettings": "AI settings",
   "common.validationStatus.reference-validated": "reference-validated",
   "common.validationStatus.ground-truth-validated": "ground-truth-validated",
   "common.validationStatus.unvalidated": "unvalidated",

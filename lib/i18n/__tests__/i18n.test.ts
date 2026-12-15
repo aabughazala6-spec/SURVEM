@@ -39,6 +39,7 @@ import { arVolume } from "../ar-volume";
 import { arField } from "../ar-field";
 import { arBasemap } from "../ar-basemap";
 import { arCloud } from "../ar-cloud";
+import { arAi } from "../ar-ai";
 import { enCore } from "../en-core";
 import { enErrors } from "../en-errors";
 import { enErrorsB } from "../en-errors-b";
@@ -52,6 +53,7 @@ import { enVolume } from "../en-volume";
 import { enField } from "../en-field";
 import { enBasemap } from "../en-basemap";
 import { enCloud } from "../en-cloud";
+import { enAi } from "../en-ai";
 import { en, type MessageKey } from "../en";
 
 const ROOT = join(__dirname, "..", "..", "..");
@@ -156,8 +158,8 @@ describe("dictionary parity (FR-04)", () => {
 
   it("no key is defined in two dictionary parts (no shadowing)", () => {
     for (const parts of [
-      [enCore, enPanelsA, enPanelsB, enErrors, enErrorsB, enReports, enReview, enStakeout, enSurface, enVolume, enField, enBasemap, enCloud],
-      [arCore, arPanelsA, arPanelsB, arErrors, arErrorsB, arReports, arReview, arStakeout, arSurface, arVolume, arField, arBasemap, arCloud],
+      [enCore, enPanelsA, enPanelsB, enErrors, enErrorsB, enReports, enReview, enStakeout, enSurface, enVolume, enField, enBasemap, enCloud, enAi],
+      [arCore, arPanelsA, arPanelsB, arErrors, arErrorsB, arReports, arReview, arStakeout, arSurface, arVolume, arField, arBasemap, arCloud, arAi],
     ]) {
       const seen = new Set<string>();
       for (const part of parts) {

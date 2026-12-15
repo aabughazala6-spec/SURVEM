@@ -49,6 +49,7 @@ import StakeoutPanel from "../../../../../components/StakeoutPanel";
 import SurfacePanel from "../../../../../components/SurfacePanel";
 import VolumePanel from "../../../../../components/VolumePanel";
 import CloudPanel from "../../../../../components/CloudPanel";
+import AssistantPanel from "../../../../../components/AssistantPanel";
 import TraversePanel from "../../../../../components/TraversePanel";
 import {
   selectActiveDataset,
@@ -344,6 +345,14 @@ export default function DatasetWorkspacePage({
             (PS-20 D-286); non-point-cloud datasets get the
             declared empty state (D-270). */}
         <CloudPanel />
+      </div>
+
+      <div className="report-no-print mt-6">
+        {/* No freeze prop: the assistant is read/explain only
+            (PS-21 D-294/D-306) — archived datasets get marked
+            read-only explanation, never edit suggestions;
+            admin/engineer only (D-302). */}
+        <AssistantPanel />
       </div>
 
 
