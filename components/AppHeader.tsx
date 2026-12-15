@@ -18,15 +18,28 @@ import LocaleSwitcher from "./LocaleSwitcher";
 export default function AppHeader() {
   const { t } = useT();
   return (
-    <header className="report-no-print border-b border-neutral-800">
-      <nav className="mx-auto flex max-w-3xl flex-wrap items-center gap-6 px-6 py-3">
-        <Link href="/" className="font-bold">
+    <header className="report-no-print sticky top-0 z-40 border-b border-neutral-800 bg-neutral-950/85 backdrop-blur">
+      <nav className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 sm:px-6">
+        <Link
+          href="/"
+          className="flex items-center gap-2 font-bold tracking-tight text-neutral-50"
+        >
+          <span
+            aria-hidden="true"
+            className="inline-block h-2.5 w-2.5 rounded-[3px] bg-sky-500"
+          />
           {t("app.title")}
         </Link>
-        <Link href="/projects" className="text-sm text-sky-400">
+        <Link
+          href="/projects"
+          className="rounded-md px-1 py-0.5 text-sm font-medium text-neutral-300 hover:text-sky-300"
+        >
           {t("header.projects")}
         </Link>
-        <Link href="/field" className="text-sm text-sky-400">
+        <Link
+          href="/field"
+          className="rounded-md px-1 py-0.5 text-sm font-medium text-neutral-300 hover:text-sky-300"
+        >
           {t("field.title")}
         </Link>
         <span className="text-xs text-neutral-500" dir="ltr">

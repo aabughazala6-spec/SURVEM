@@ -43,7 +43,7 @@ export default function TraverseLegForm({
 }) {
   const { t } = useT();
   return (
-    <div className="mt-3 rounded border border-neutral-800 p-3">
+    <div className="mt-3 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
       <p className="text-sm font-medium text-neutral-300">
         {t("trav.legN", { n: index + 1 })}
       </p>
@@ -56,7 +56,7 @@ export default function TraverseLegForm({
       <input
         id={`traverse-leg-${index}-from`}
         dir="ltr"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         list="traverse-point-codes"
         value={leg.fromCode}
         disabled={disabled}
@@ -71,7 +71,7 @@ export default function TraverseLegForm({
       <input
         id={`traverse-leg-${index}-to`}
         dir="ltr"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         list="traverse-point-codes"
         value={leg.toCode}
         disabled={disabled}
@@ -87,7 +87,7 @@ export default function TraverseLegForm({
         id={`traverse-leg-${index}-angle`}
         inputMode="decimal"
         dir="ltr"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         value={leg.angleDeg}
         disabled={disabled}
         onChange={(event) => onField("angleDeg", event.target.value)}
@@ -102,7 +102,7 @@ export default function TraverseLegForm({
         id={`traverse-leg-${index}-distance`}
         inputMode="decimal"
         dir="ltr"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         value={leg.horizontalDistance}
         disabled={disabled}
         onChange={(event) =>
@@ -118,7 +118,7 @@ export default function TraverseLegForm({
       <input
         id={`traverse-leg-${index}-observation`}
         dir="ltr"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         list="traverse-observation-ids"
         value={leg.observationId}
         disabled={disabled}
@@ -134,7 +134,7 @@ export default function TraverseLegForm({
         id={`traverse-leg-${index}-raw-reading`}
         inputMode="decimal"
         dir="ltr"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         value={leg.rawReading}
         disabled={disabled}
         onChange={(event) => onRawReading(event.target.value)}
@@ -143,7 +143,7 @@ export default function TraverseLegForm({
       {canRemove && (
         <button
           type="button"
-          className="mt-2 rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
+          className="mt-2 rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs text-neutral-300"
           disabled={disabled}
           onClick={onRemove}
         >

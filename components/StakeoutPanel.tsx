@@ -24,7 +24,7 @@ import { useSurvemStore } from "../lib/store";
 import { Bidi, Ltr } from "./Iso";
 
 const inputClass =
-  "mt-1 block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100 disabled:opacity-50";
+  "mt-1 block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm text-neutral-100 disabled:opacity-50";
 const buttonClass =
   "rounded bg-neutral-100 px-3 py-1 text-sm font-semibold text-neutral-900 disabled:opacity-50";
 const RESULTS_SHOWN = 100;
@@ -102,7 +102,7 @@ export default function StakeoutPanel() {
   return (
     <section
       aria-label={t("stakeout.title")}
-      className="rounded border border-neutral-800 bg-neutral-950 p-4"
+      className="rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
     >
       <h2 className="text-base font-semibold text-neutral-100">
         {t("stakeout.title")}

@@ -119,7 +119,7 @@ export default function ExportForm({
         </label>
         <select
           id="export-kind"
-          className="mt-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+          className="mt-1 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
           value={inputs.kind}
           disabled={disabled}
           onChange={(event) =>
@@ -144,7 +144,7 @@ export default function ExportForm({
         </label>
         <select
           id="export-format"
-          className="mt-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+          className="mt-1 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
           value={inputs.format}
           disabled={disabled}
           onChange={(event) =>
@@ -191,7 +191,7 @@ export default function ExportForm({
           </label>
           <select
             id="export-target-crs"
-            className="mt-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            className="mt-1 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={inputs.targetCrs}
             disabled={disabled}
             onChange={(event) => onTargetCrs(event.target.value)}
@@ -240,7 +240,7 @@ export default function ExportForm({
           </label>
           <select
             id="export-source-run"
-            className="mt-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            className="mt-1 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={inputs.runId}
             disabled={disabled}
             onChange={(event) => onRunId(event.target.value)}
@@ -260,7 +260,7 @@ export default function ExportForm({
           {sourceRunsHasMore && (
             <button
               type="button"
-              className="mt-2 block rounded border border-neutral-600 px-3 py-1 text-sm text-neutral-300 disabled:opacity-50"
+              className="mt-2 block rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm text-neutral-300 disabled:opacity-50"
               disabled={disabled}
               onClick={onLoadMoreSourceRuns}
             >
@@ -283,7 +283,7 @@ export default function ExportForm({
             type="text"
             dir="ltr"
             inputMode="decimal"
-            className="mt-1 w-32 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            className="mt-1 w-32 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={inputs.contourIntervalM}
             disabled={disabled}
             onChange={(event) => onContourInterval(event.target.value)}
@@ -317,7 +317,7 @@ export default function ExportForm({
                 type="text"
                 dir="ltr"
                 inputMode="decimal"
-                className="mt-1 w-32 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+                className="mt-1 w-32 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
                 value={inputs.labelHeightM}
                 disabled={disabled}
                 onChange={(event) => onLabelHeight(event.target.value)}

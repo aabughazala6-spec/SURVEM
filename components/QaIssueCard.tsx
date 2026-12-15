@@ -54,7 +54,7 @@ export default function QaIssueCard({
 }) {
   const { t, locale } = useT();
   return (
-    <li className="rounded border border-neutral-800 p-3 text-sm">
+    <li className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 text-sm">
       <p className="font-medium">
         {status !== undefined
           ? t("qa.issueTitleStatus", {

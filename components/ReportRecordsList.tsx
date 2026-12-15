@@ -83,7 +83,7 @@ export default function ReportRecordsList({
           return (
             <li
               key={record.id}
-              className="rounded border border-neutral-700 p-3 text-sm"
+              className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 text-sm"
             >
               <p className="font-semibold">
                 {t(typeKey)}

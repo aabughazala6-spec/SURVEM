@@ -95,7 +95,7 @@ export default function ImportReportView() {
         {canStartImport(role) && (
           <button
             type="button"
-            className="rounded bg-sky-600 px-3 py-1 text-sm text-white"
+            className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white"
             onClick={() => startImport()}
           >
             {t("import.startNew")}
@@ -103,7 +103,7 @@ export default function ImportReportView() {
         )}
         <button
           type="button"
-          className="rounded border border-neutral-600 px-3 py-1 text-sm"
+          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm"
           onClick={() => closeImportWizard()}
         >
           {t("import.backToImports")}

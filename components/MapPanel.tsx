@@ -273,7 +273,7 @@ export default function MapPanel() {
 
   return (
     <section aria-label={t("map.title")}>
-      <h2 className="text-xl font-semibold">{t("map.title")}</h2>
+      <h2 className="text-lg font-semibold tracking-tight text-neutral-100">{t("map.title")}</h2>
       <p className="mt-1 text-sm text-neutral-400">{t("map.intro")}</p>
 
       {mapLoading && (
@@ -342,14 +342,14 @@ export default function MapPanel() {
           </span>
           <input
             dir="ltr"
-            className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            className="rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={searchText}
             onChange={(event) => setSearchText(event.target.value)}
           />
         </label>
         <button
           type="submit"
-          className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+          className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
           disabled={!mapLoaded}
         >
           {t("map.jumpToPoint")}

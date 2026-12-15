@@ -104,7 +104,7 @@ export default function DatasetSwitcher() {
   }
 
   return (
-    <div className="rounded border border-neutral-800 bg-neutral-900 p-4">
+    <div className="rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm">
       <label
         htmlFor="dataset-switcher"
         className="mb-1 block text-sm font-medium"
@@ -116,7 +116,7 @@ export default function DatasetSwitcher() {
         aria-label={t("switcher.label")}
         value={activeDatasetId ?? ""}
         onChange={handleChange}
-        className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+        className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
       >
         <option value="" disabled>
           {t("switcher.select")}

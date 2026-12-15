@@ -77,7 +77,7 @@ export default function TraverseResultView({
   const isSavedRun = "name" in run;
   const angularArcsec = formatAngularMisclosureArcsec(run.angularMisclosure);
   return (
-    <div className="mt-4 rounded border border-neutral-700 p-3">
+    <div className="mt-4 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
       <h3 className="text-base font-semibold">
         {isSavedRun
           ? t("trav.resultSaved", {
@@ -138,7 +138,7 @@ export default function TraverseResultView({
 
       <button
         type="button"
-        className="mt-2 rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
+        className="mt-2 rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs text-neutral-300"
         onClick={onTogglePrecision}
       >
         {fullPrecision ? t("cogo.showRounded") : t("cogo.showFull")}
@@ -203,7 +203,7 @@ export default function TraverseResultView({
           </label>
           <input
             id="traverse-run-name"
-            className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={saveName}
             disabled={saving}
             placeholder={t("trav.runNamePlaceholder")}
@@ -211,7 +211,7 @@ export default function TraverseResultView({
           />
           <button
             type="button"
-            className="mt-2 rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+            className="mt-2 rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
             disabled={saving}
             onClick={onSave}
           >

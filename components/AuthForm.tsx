@@ -60,7 +60,7 @@ export default function AuthForm() {
               }
             })();
           }}
-          className="rounded border border-neutral-700 px-3 py-1.5 text-sm"
+          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 text-sm"
         >
           {t("auth.signOut")}
         </button>
@@ -78,7 +78,7 @@ export default function AuthForm() {
       <button
         type="button"
         onClick={() => setOpen(true)}
-        className="rounded border border-neutral-700 px-3 py-1.5 text-sm"
+        className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 text-sm"
       >
         {t("auth.signIn")}
       </button>
@@ -141,7 +141,7 @@ export default function AuthForm() {
       <button
         type="submit"
         disabled={busy}
-        className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+        className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1.5 text-sm font-medium disabled:opacity-50"
       >
         {busy
           ? mode === "sign-in"

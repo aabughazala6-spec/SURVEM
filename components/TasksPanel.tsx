@@ -238,7 +238,7 @@ export default function TasksPanel({ projectId }: { projectId: string }) {
           return (
           <article
             key={view.task.id}
-            className="rounded border border-neutral-800 p-3"
+            className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4"
           >
             <div className="flex flex-wrap items-center gap-3">
               <strong>

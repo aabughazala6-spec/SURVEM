@@ -225,7 +225,7 @@ export default function ObservationsSection({
   return (
     <section
       aria-label={t("obs.title")}
-      className="rounded border border-neutral-800 bg-neutral-900 p-4"
+      className="rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
     >
       <h2 className="text-lg font-semibold">{t("obs.title")}</h2>
       <p className="mt-1 text-sm text-neutral-400">
@@ -300,7 +300,7 @@ export default function ObservationsSection({
                     onClick={() => {
                       void unarchiveObservation(observation.id);
                     }}
-                    className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
+                    className="rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs disabled:opacity-50"
                   >
                     {t("common.unarchive")}
                   </button>
@@ -312,7 +312,7 @@ export default function ObservationsSection({
                     onClick={() => {
                       void archiveObservation(observation.id);
                     }}
-                    className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
+                    className="rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs disabled:opacity-50"
                   >
                     {t("common.archive")}
                   </button>
@@ -360,7 +360,7 @@ export default function ObservationsSection({
               value={targetCode}
               disabled={disabled}
               onChange={(event) => setTargetCode(event.target.value)}
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             />
           </div>
           <div>
@@ -376,7 +376,7 @@ export default function ObservationsSection({
               value={instrument}
               disabled={disabled}
               onChange={(event) => setInstrument(event.target.value)}
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             />
           </div>
           <div>
@@ -394,7 +394,7 @@ export default function ObservationsSection({
               onChange={(event) =>
                 setMethod(event.target.value as ObservationMethod)
               }
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             >
               {OBSERVATION_METHODS.map((observationMethod) => (
                 <option key={observationMethod} value={observationMethod}>
@@ -417,7 +417,7 @@ export default function ObservationsSection({
               value={measuredAt}
               disabled={disabled}
               onChange={(event) => setMeasuredAt(event.target.value)}
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             />
           </div>
         </div>
@@ -436,7 +436,7 @@ export default function ObservationsSection({
             value={valuesText}
             disabled={disabled}
             onChange={(event) => setValuesText(event.target.value)}
-            className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
           />
         </div>
         <div className="mt-3">
@@ -452,7 +452,7 @@ export default function ObservationsSection({
             value={notes}
             disabled={disabled}
             onChange={(event) => setNotes(event.target.value)}
-            className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
           />
         </div>
         {formError !== null && (
@@ -468,7 +468,7 @@ export default function ObservationsSection({
         <button
           type="submit"
           disabled={saving || disabled}
-          className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
+          className="mt-4 rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-4 py-2 text-sm font-medium disabled:opacity-50"
         >
           {saving ? t("obs.recording") : t("obs.add")}
         </button>

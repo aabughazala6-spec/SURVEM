@@ -125,8 +125,8 @@ export default function DatasetWorkspacePage({
 
   if (error !== null && (project === null || dataset === null)) {
     return (
-      <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">{t("workspace.title")}</h1>
+      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+        <h1 className="text-2xl font-bold tracking-tight text-neutral-50">{t("workspace.title")}</h1>
         <p role="alert" className="mt-6 text-red-400">
           {t("workspace.couldNotOpen", { error: localizeMessage(t, error) })}
         </p>
@@ -144,8 +144,8 @@ export default function DatasetWorkspacePage({
 
   if (project === null || dataset === null) {
     return (
-      <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">{t("workspace.title")}</h1>
+      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+        <h1 className="text-2xl font-bold tracking-tight text-neutral-50">{t("workspace.title")}</h1>
         <p className="mt-6 text-neutral-400">
           {loading ? t("workspace.loading") : t("workspace.noneSelected")}
         </p>
@@ -154,7 +154,7 @@ export default function DatasetWorkspacePage({
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-16">
+    <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
       <p className="text-sm text-neutral-400">
         <Link href="/projects" className="text-sky-400 underline">
           {t("projects.title")}
@@ -175,7 +175,7 @@ export default function DatasetWorkspacePage({
         </Link>{" "}
         / <Bidi>{dataset.name}</Bidi>
       </p>
-      <h1 className="mt-2 text-2xl font-bold">
+      <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-50">
         <Bidi>{dataset.name}</Bidi>
       </h1>
       <p className="mt-2 text-sm text-neutral-400">

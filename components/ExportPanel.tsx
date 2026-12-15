@@ -155,7 +155,7 @@ export default function ExportPanel() {
 
   return (
     <section aria-label={t("export.title")}>
-      <h2 className="text-xl font-semibold">{t("export.title")}</h2>
+      <h2 className="text-lg font-semibold tracking-tight text-neutral-100">{t("export.title")}</h2>
 
       {!exportRoleLoaded && (
         <p className="mt-2 text-sm text-neutral-400">
@@ -229,7 +229,7 @@ export default function ExportPanel() {
 
           <button
             type="button"
-            className="mt-4 block rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+            className="mt-4 block rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
             disabled={exportWorking}
             onClick={() => void previewExportAction()}
           >

@@ -95,7 +95,7 @@ function ProjectEditForm({
       onSubmit={(event) => {
         void handleSubmit(event);
       }}
-      className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4"
+      className="mt-6 rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
     >
       <h2 className="text-lg font-semibold">{t("overview.editProject")}</h2>
       {archived && (
@@ -116,7 +116,7 @@ function ProjectEditForm({
           value={name}
           disabled={archived}
           onChange={(event) => setName(event.target.value)}
-          className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2 disabled:opacity-50"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 disabled:opacity-50"
         />
       </div>
       <div className="mt-3">
@@ -132,7 +132,7 @@ function ProjectEditForm({
           value={description}
           disabled={archived}
           onChange={(event) => setDescription(event.target.value)}
-          className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2 disabled:opacity-50"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 disabled:opacity-50"
         />
       </div>
       {error !== null && (
@@ -143,7 +143,7 @@ function ProjectEditForm({
       <button
         type="submit"
         disabled={archived || saving}
-        className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
+        className="mt-4 rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-4 py-2 text-sm font-medium disabled:opacity-50"
       >
         {saving ? t("common.saving") : t("common.saveChanges")}
       </button>
@@ -233,8 +233,8 @@ export default function ProjectOverviewPage({
 
   if (error !== null && project === null) {
     return (
-      <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">{t("overview.title")}</h1>
+      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+        <h1 className="text-2xl font-bold tracking-tight text-neutral-50">{t("overview.title")}</h1>
         <p role="alert" className="mt-6 text-red-400">
           {t("common.couldNotOpenProject", { error: localizeMessage(t, error) })}
         </p>
@@ -249,8 +249,8 @@ export default function ProjectOverviewPage({
 
   if (project === null) {
     return (
-      <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">{t("overview.title")}</h1>
+      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+        <h1 className="text-2xl font-bold tracking-tight text-neutral-50">{t("overview.title")}</h1>
         <p className="mt-6 text-neutral-400">
           {loading
             ? t("common.loadingProject")
@@ -269,14 +269,14 @@ export default function ProjectOverviewPage({
   };
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-16">
+    <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
       <p className="text-sm text-neutral-400">
         <Link href="/projects" className="text-sky-400 underline">
           {t("projects.title")}
         </Link>{" "}
         / <Bidi>{project.name}</Bidi>
       </p>
-      <h1 className="mt-2 text-2xl font-bold">
+      <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-50">
         <Bidi>{project.name}</Bidi>
       </h1>
       {project.description !== undefined && (
@@ -307,7 +307,7 @@ export default function ProjectOverviewPage({
         <DatasetSwitcher />
       </div>
 
-      <section className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4">
+      <section className="mt-6 rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm">
         <h2 className="text-lg font-semibold">{t("overview.datasets")}</h2>
         {listError !== null && (
           <p role="alert" className="mt-2 text-sm text-red-400">

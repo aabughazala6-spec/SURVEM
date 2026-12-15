@@ -108,7 +108,7 @@ export default function CreateDatasetForm({
       onSubmit={(event) => {
         void handleSubmit(event);
       }}
-      className="rounded border border-neutral-800 bg-neutral-900 p-4"
+      className="rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
     >
       <h2 className="text-lg font-semibold">{t("datasets.new")}</h2>
       {disabled && (
@@ -129,7 +129,7 @@ export default function CreateDatasetForm({
           value={name}
           disabled={disabled}
           onChange={(event) => setName(event.target.value)}
-          className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
         />
       </div>
       <div className="mt-3">
@@ -145,7 +145,7 @@ export default function CreateDatasetForm({
           value={type}
           disabled={disabled}
           onChange={(event) => setType(event.target.value as DatasetType)}
-          className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
         >
           {DATASET_TYPES.map((datasetType) => (
             <option key={datasetType} value={datasetType}>
@@ -167,7 +167,7 @@ export default function CreateDatasetForm({
           value={crsId}
           disabled={disabled}
           onChange={(event) => setCrsId(event.target.value)}
-          className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
         >
           <option value="">{t("datasets.noCrsYet")}</option>
           {CRS_CATALOG.map((descriptor) => (
@@ -193,7 +193,7 @@ export default function CreateDatasetForm({
           value={owner}
           disabled={disabled}
           onChange={(event) => setOwner(event.target.value)}
-          className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
         />
       </div>
       {error !== null && (
@@ -204,7 +204,7 @@ export default function CreateDatasetForm({
       <button
         type="submit"
         disabled={saving || disabled}
-        className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
+        className="mt-4 rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-4 py-2 text-sm font-medium disabled:opacity-50"
       >
         {saving ? t("common.creating") : t("datasets.create")}
       </button>

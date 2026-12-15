@@ -43,7 +43,7 @@ import ReportPrintView from "./ReportPrintView";
 import ReportRecordsList from "./ReportRecordsList";
 
 const inputClass =
-  "mt-1 block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm text-neutral-100 disabled:opacity-50";
+  "mt-1 block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm text-neutral-100 disabled:opacity-50";
 const labelClass = "mt-3 block text-sm text-neutral-300";
 
 export default function ReportPanel() {
@@ -139,7 +139,7 @@ export default function ReportPanel() {
   return (
     <section aria-label={t("report.title")}>
       <div className="report-no-print">
-        <h2 className="text-xl font-semibold">{t("report.title")}</h2>
+        <h2 className="text-lg font-semibold tracking-tight text-neutral-100">{t("report.title")}</h2>
 
         {!roleLoaded && (
           <p className="mt-2 text-sm text-neutral-400">
@@ -307,7 +307,7 @@ export default function ReportPanel() {
 
             <button
               type="button"
-              className="mt-4 block rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+              className="mt-4 block rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
               disabled={
                 working || (needsSource && inputs.sourceRecordId === "")
               }
@@ -348,7 +348,7 @@ export default function ReportPanel() {
                     + sample rows) in the report language — the
                     exact model the binding hash covers. */}
                 <div
-                  className="mt-3 rounded border border-neutral-700 p-3"
+                  className="mt-3 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4"
                   dir={preview.model.language === "ar" ? "rtl" : "ltr"}
                   lang={preview.model.language}
                 >
@@ -457,7 +457,7 @@ export default function ReportPanel() {
                 </p>
                 <button
                   type="button"
-                  className="mt-2 rounded bg-sky-600 px-3 py-1 text-sm text-white"
+                  className="mt-2 rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white"
                   onClick={() => window.print()}
                 >
                   {t("report.print")}

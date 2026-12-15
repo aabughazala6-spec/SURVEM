@@ -129,7 +129,7 @@ export default function ImportPreviewStep() {
       <div className="mt-6 flex gap-3">
         <button
           type="button"
-          className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+          className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
           disabled={working || session.acceptedRows === 0}
           onClick={() => void commitImportPreview()}
         >
@@ -140,7 +140,7 @@ export default function ImportPreviewStep() {
         {!working && (
           <button
             type="button"
-            className="rounded border border-neutral-600 px-3 py-1 text-sm"
+            className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm"
             onClick={() => void cancelImportPreview()}
           >
             {t("import.cancelImport")}

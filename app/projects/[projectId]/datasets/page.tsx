@@ -156,7 +156,7 @@ function DatasetRow({
   }
 
   return (
-    <li className="rounded border border-neutral-800 bg-neutral-900 p-4">
+    <li className="rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Link
           href={`/projects/${projectId}/datasets/${dataset.id}`}
@@ -204,7 +204,7 @@ function DatasetRow({
               type="text"
               value={name}
               onChange={(event) => setName(event.target.value)}
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             />
           </div>
           <div>
@@ -221,7 +221,7 @@ function DatasetRow({
               onChange={(event) =>
                 setType(event.target.value as DatasetType)
               }
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             >
               {DATASET_TYPES.map((datasetType) => (
                 <option key={datasetType} value={datasetType}>
@@ -242,7 +242,7 @@ function DatasetRow({
               type="text"
               value={owner}
               onChange={(event) => setOwner(event.target.value)}
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             />
           </div>
           {dataset.crs !== undefined && hasPoints === true ? (
@@ -262,7 +262,7 @@ function DatasetRow({
                 aria-label={t("common.crs")}
                 value={crsId}
                 onChange={(event) => setCrsId(event.target.value)}
-                className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+                className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
               >
                 {dataset.crs === undefined && (
                   <option value="">{t("datasets.noCrsYet")}</option>
@@ -284,7 +284,7 @@ function DatasetRow({
             <button
               type="submit"
               disabled={busy}
-              className="rounded bg-sky-600 px-3 py-1.5 text-sm font-medium disabled:opacity-50"
+              className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1.5 text-sm font-medium disabled:opacity-50"
             >
               {busy ? t("common.saving") : t("common.save")}
             </button>
@@ -299,7 +299,7 @@ function DatasetRow({
                 setCrsId(dataset.crs?.id ?? "");
                 setHasPoints(null);
               }}
-              className="rounded border border-neutral-700 px-3 py-1.5 text-sm"
+              className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 text-sm"
             >
               {t("common.cancel")}
             </button>
@@ -313,7 +313,7 @@ function DatasetRow({
             onClick={() => {
               void handleEditClick();
             }}
-            className="rounded border border-neutral-700 px-3 py-1.5 text-sm disabled:opacity-50"
+            className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 text-sm disabled:opacity-50"
           >
             {t("common.edit")}
           </button>
@@ -323,7 +323,7 @@ function DatasetRow({
             onClick={() => {
               void handleArchiveToggle();
             }}
-            className="rounded border border-neutral-700 px-3 py-1.5 text-sm disabled:opacity-50"
+            className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 text-sm disabled:opacity-50"
           >
             {archived ? t("common.unarchive") : t("common.archive")}
           </button>
@@ -404,8 +404,8 @@ export default function DatasetRegistryPage({
 
   if (error !== null && project === null) {
     return (
-      <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">{t("datasets.title")}</h1>
+      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+        <h1 className="text-2xl font-bold tracking-tight text-neutral-50">{t("datasets.title")}</h1>
         <p role="alert" className="mt-6 text-red-400">
           {t("common.couldNotOpenProject", { error: localizeMessage(t, error) })}
         </p>
@@ -420,8 +420,8 @@ export default function DatasetRegistryPage({
 
   if (project === null) {
     return (
-      <main className="mx-auto max-w-3xl px-6 py-16">
-        <h1 className="text-2xl font-bold">{t("datasets.title")}</h1>
+      <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+        <h1 className="text-2xl font-bold tracking-tight text-neutral-50">{t("datasets.title")}</h1>
         <p className="mt-6 text-neutral-400">
           {loading
             ? t("common.loadingProject")
@@ -432,7 +432,7 @@ export default function DatasetRegistryPage({
   }
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-16">
+    <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
       <p className="text-sm text-neutral-400">
         <Link href="/projects" className="text-sky-400 underline">
           {t("projects.title")}
@@ -446,7 +446,7 @@ export default function DatasetRegistryPage({
         </Link>{" "}
         / {t("datasets.title")}
       </p>
-      <h1 className="mt-2 text-2xl font-bold">
+      <h1 className="mt-2 text-2xl font-bold tracking-tight text-neutral-50">
         {t("datasets.title")} — <Bidi>{project.name}</Bidi>
       </h1>
 
@@ -473,7 +473,7 @@ export default function DatasetRegistryPage({
       {allDatasets === null ? (
         <p className="mt-6 text-neutral-400">{t("common.loadingDatasets")}</p>
       ) : allDatasets.length === 0 ? (
-        <p className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4 text-neutral-300">
+        <p className="mt-6 rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm text-neutral-300">
           {t("datasets.empty")}
         </p>
       ) : (

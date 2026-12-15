@@ -49,7 +49,7 @@ function PointCodeField({
         disabled={disabled}
         autoComplete="off"
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
       />
     </div>
   );
@@ -123,7 +123,7 @@ function AzimuthField({
         disabled={disabled}
         autoComplete="off"
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
       />
       <p className="mt-1 text-sm text-neutral-400">{t("cogo.azimuthHint")}</p>
     </div>
@@ -162,7 +162,7 @@ function NumberField({
         disabled={disabled}
         autoComplete="off"
         onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
       />
       <p className="mt-1 text-sm text-neutral-400">{hint}</p>
     </div>
@@ -351,7 +351,7 @@ export default function CogoInputs({
               {inputs.vertices.length > 3 && (
                 <button
                   type="button"
-                  className="rounded border border-neutral-600 px-2 py-1 text-sm disabled:opacity-50"
+                  className="rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm disabled:opacity-50"
                   disabled={disabled}
                   onClick={() => onRemoveVertex(index)}
                   aria-label={t("cogo.removeVertex", { n: index + 1 })}
@@ -363,7 +363,7 @@ export default function CogoInputs({
           ))}
           <button
             type="button"
-            className="rounded border border-neutral-600 px-3 py-1 text-sm disabled:opacity-50"
+            className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm disabled:opacity-50"
             disabled={disabled}
             onClick={onAddVertex}
           >

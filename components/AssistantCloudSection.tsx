@@ -359,7 +359,7 @@ export default function AssistantCloudSection({
             {disclosure !== "view" && (
               <button
                 type="button"
-                className="rounded bg-sky-600 px-3 py-1 text-sm text-white"
+                className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white"
                 onClick={confirmDisclosure}
               >
                 {disclosure === "enable"
@@ -385,7 +385,7 @@ export default function AssistantCloudSection({
               {t("ai.cloudTask")}
             </span>
             <select
-              className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+              className="rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
               value={task}
               onChange={(event) => {
                 setTask(event.target.value as AiContextTask);
@@ -409,7 +409,7 @@ export default function AssistantCloudSection({
               </span>
               <input
                 type="text"
-                className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+                className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
                 placeholder={t("ai.cloudQuestionPlaceholder")}
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
@@ -418,7 +418,7 @@ export default function AssistantCloudSection({
           )}
           <button
             type="button"
-            className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+            className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
             disabled={!canSend}
             onClick={() => void send()}
           >

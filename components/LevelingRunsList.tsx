@@ -60,7 +60,7 @@ export default function LevelingRunsList({
           {runs.map((run) => (
             <li
               key={run.id}
-              className="rounded border border-neutral-800 p-3 text-sm"
+              className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 text-sm"
             >
               <p className="font-medium">
                 <Bidi>{run.name}</Bidi>
@@ -80,7 +80,7 @@ export default function LevelingRunsList({
               <div className="mt-2 flex gap-2">
                 <button
                   type="button"
-                  className="rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
+                  className="rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs text-neutral-300"
                   onClick={() => onView(run)}
                 >
                   {t("level.view")}
@@ -88,7 +88,7 @@ export default function LevelingRunsList({
                 {run.status === "computed" && mayWrite && !frozen && (
                   <button
                     type="button"
-                    className="rounded bg-sky-600 px-2 py-1 text-xs text-white disabled:opacity-50"
+                    className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-2 py-1 text-xs text-white disabled:opacity-50"
                     disabled={working}
                     onClick={() => onApply(run)}
                   >
@@ -103,7 +103,7 @@ export default function LevelingRunsList({
       {hasMore && (
         <button
           type="button"
-          className="mt-3 rounded border border-neutral-600 px-3 py-1 text-sm text-neutral-300"
+          className="mt-3 rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm text-neutral-300"
           disabled={working}
           onClick={onLoadMore}
         >

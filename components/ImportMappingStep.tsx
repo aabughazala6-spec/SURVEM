@@ -211,7 +211,7 @@ export default function ImportMappingStep() {
   }
 
   const selectClass =
-    "mt-1 block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm";
+    "mt-1 block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm";
   const fieldRow = "mt-3";
   const labelClass = "block text-sm font-medium text-neutral-300";
 
@@ -405,7 +405,7 @@ export default function ImportMappingStep() {
       )}
 
       {headers === null && (
-        <div className="mt-4 rounded border border-neutral-700 p-3">
+        <div className="mt-4 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
           <p className="text-sm font-medium text-neutral-300">
             {t("import.positionalNote")}
           </p>
@@ -464,7 +464,7 @@ export default function ImportMappingStep() {
       <div className="mt-6 flex gap-3">
         <button
           type="button"
-          className="rounded border border-neutral-600 px-3 py-1 text-sm"
+          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm"
           disabled={working}
           onClick={() => setImportStep("file")}
         >
@@ -472,7 +472,7 @@ export default function ImportMappingStep() {
         </button>
         <button
           type="button"
-          className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+          className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
           disabled={working || (headers === null && !positionalConfirmed)}
           onClick={runPreview}
         >

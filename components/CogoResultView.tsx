@@ -299,7 +299,7 @@ export default function CogoResultView({
 }) {
   const { t, locale } = useT();
   return (
-    <div className="mt-4 rounded border border-neutral-700 p-3">
+    <div className="mt-4 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
       <h3 className="text-lg font-semibold">
         {t("cogo.resultTitle", { fn: t(COGO_FN_SHORT_KEYS[result.function]) })}
       </h3>
@@ -321,7 +321,7 @@ export default function CogoResultView({
       {chainable && (
         <button
           type="button"
-          className="mt-3 rounded border border-neutral-600 px-3 py-1 text-sm disabled:opacity-50"
+          className="mt-3 rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm disabled:opacity-50"
           onClick={onUseAsFrom}
         >
           {t("cogo.useAsFrom")}
@@ -367,7 +367,7 @@ export default function CogoResultView({
                 disabled={saving}
                 autoComplete="off"
                 onChange={(event) => onSaveCodeChange(event.target.value)}
-                className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+                className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
               />
               <label
                 htmlFor="cogo-save-description"
@@ -384,11 +384,11 @@ export default function CogoResultView({
                 onChange={(event) =>
                   onSaveDescriptionChange(event.target.value)
                 }
-                className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+                className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
               />
               <button
                 type="button"
-                className="mt-3 rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+                className="mt-3 rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
                 disabled={saving}
                 onClick={onSave}
               >

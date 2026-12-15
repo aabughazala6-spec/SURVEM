@@ -37,7 +37,7 @@ export default function AuditPanel() {
   return (
     <section
       aria-label={t("audit.title")}
-      className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4"
+      className="mt-6 rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
     >
       <h2 className="text-lg font-semibold">{t("audit.title")}</h2>
       {role !== undefined && role !== "admin" ? (
@@ -69,7 +69,7 @@ export default function AuditPanel() {
             {page.entries.map((entry) => (
               <li
                 key={entry.id}
-                className="rounded border border-neutral-800 p-3"
+                className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4"
               >
                 <span className="font-medium">
                   <Ltr>{entry.action}</Ltr>
@@ -109,7 +109,7 @@ export default function AuditPanel() {
               type="button"
               disabled={offset === 0}
               onClick={() => void loadAuditLog(Math.max(0, offset - 20))}
-              className="rounded border border-neutral-700 px-3 py-1 disabled:opacity-50"
+              className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {t("audit.newer")}
             </button>
@@ -126,7 +126,7 @@ export default function AuditPanel() {
               type="button"
               disabled={offset + page.entries.length >= page.total}
               onClick={() => void loadAuditLog(offset + 20)}
-              className="rounded border border-neutral-700 px-3 py-1 disabled:opacity-50"
+              className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {t("audit.older")}
             </button>

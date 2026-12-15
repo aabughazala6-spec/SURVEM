@@ -88,7 +88,7 @@ export default function SyncPanel() {
   return (
     <section
       aria-label={t("sync.title")}
-      className="mt-6 rounded border border-neutral-800 bg-neutral-900 p-4"
+      className="mt-6 rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
     >
       <h2 className="text-lg font-semibold">{t("sync.title")}</h2>
       {availability === "unconfigured" && (
@@ -145,7 +145,7 @@ export default function SyncPanel() {
           type="button"
           disabled={busy || availability !== "ready"}
           onClick={() => void previewSync()}
-          className="rounded border border-neutral-700 px-3 py-1 text-sm disabled:opacity-50"
+          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm disabled:opacity-50"
         >
           {t("sync.previewPlan")}
         </button>
@@ -153,7 +153,7 @@ export default function SyncPanel() {
           type="button"
           disabled={busy || availability !== "ready" || !canPush || preview === null}
           onClick={() => setConfirmSync("sync")}
-          className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+          className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
         >
           {t("sync.syncNow")}
         </button>
@@ -161,7 +161,7 @@ export default function SyncPanel() {
           type="button"
           disabled={busy || availability !== "ready" || preview === null}
           onClick={() => setConfirmSync("pull-only")}
-          className="rounded border border-neutral-700 px-3 py-1 text-sm disabled:opacity-50"
+          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm disabled:opacity-50"
         >
           {t("sync.pullOnly")}
         </button>
@@ -195,14 +195,14 @@ export default function SyncPanel() {
                 setConfirmSync(null);
                 void runSync(mode);
               }}
-              className="rounded bg-sky-600 px-3 py-1 text-white disabled:opacity-50"
+              className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-white disabled:opacity-50"
             >
               {confirmSync === "sync" ? t("sync.confirmSyncButton") : t("sync.confirmPullButton")}
             </button>
             <button
               type="button"
               onClick={() => setConfirmSync(null)}
-              className="rounded border border-neutral-700 px-3 py-1"
+              className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed"
             >
               {t("common.cancel")}
             </button>
@@ -320,7 +320,7 @@ export default function SyncPanel() {
                         datasetId: conflict.datasetId,
                       })
                     }
-                    className="rounded border border-neutral-700 px-3 py-1 disabled:opacity-50"
+                    className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {t("sync.pullOverLocal")}
                   </button>
@@ -378,7 +378,7 @@ export default function SyncPanel() {
             <button
               type="button"
               onClick={() => setConfirmResolution(null)}
-              className="rounded border border-neutral-700 px-3 py-1"
+              className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed"
             >
               {t("common.cancel")}
             </button>

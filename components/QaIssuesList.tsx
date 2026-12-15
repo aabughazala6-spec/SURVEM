@@ -86,7 +86,7 @@ export default function QaIssuesList({
       </label>
       <select
         id="qa-issue-severity-filter"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         value={severityFilter}
         disabled={working}
         onChange={(event) =>
@@ -108,7 +108,7 @@ export default function QaIssuesList({
       </label>
       <select
         id="qa-issue-status-filter"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         value={statusFilter}
         disabled={working}
         onChange={(event) =>
@@ -149,7 +149,7 @@ export default function QaIssuesList({
               {mayWrite && !frozen && resolveIssueId !== issue.id && (
                 <button
                   type="button"
-                  className="mt-2 rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
+                  className="mt-2 rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs text-neutral-300"
                   disabled={working}
                   onClick={() => onOpenResolve(issue)}
                 >
@@ -171,7 +171,7 @@ export default function QaIssuesList({
                   </label>
                   <select
                     id={`qa-resolve-status-${issue.id}`}
-                    className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+                    className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
                     value={resolveStatus}
                     disabled={working}
                     onChange={(event) =>
@@ -196,7 +196,7 @@ export default function QaIssuesList({
                   </label>
                   <input
                     id={`qa-resolve-note-${issue.id}`}
-                    className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+                    className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
                     value={resolveNote}
                     disabled={working}
                     onChange={(event) =>
@@ -206,7 +206,7 @@ export default function QaIssuesList({
                   <div className="mt-2 flex gap-2">
                     <button
                       type="button"
-                      className="rounded bg-sky-600 px-2 py-1 text-xs text-white disabled:opacity-50"
+                      className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-2 py-1 text-xs text-white disabled:opacity-50"
                       disabled={working}
                       onClick={onResolve}
                     >
@@ -214,7 +214,7 @@ export default function QaIssuesList({
                     </button>
                     <button
                       type="button"
-                      className="rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
+                      className="rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs text-neutral-300"
                       disabled={working}
                       onClick={onCloseResolve}
                     >
@@ -230,7 +230,7 @@ export default function QaIssuesList({
       {hasMore && (
         <button
           type="button"
-          className="mt-3 rounded border border-neutral-600 px-3 py-1 text-sm text-neutral-300"
+          className="mt-3 rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm text-neutral-300"
           disabled={working}
           onClick={onLoadMore}
         >

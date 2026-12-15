@@ -138,7 +138,7 @@ export default function AssistantPanel({
   return (
     <section
       aria-label={t("ai.title")}
-      className="rounded border border-neutral-800 bg-neutral-900 p-4"
+      className="rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
     >
       <h2 className="text-lg font-semibold">{t("ai.title")}</h2>
       <p className="mt-1 text-sm text-neutral-400">{t("ai.note")}</p>
@@ -166,7 +166,7 @@ export default function AssistantPanel({
           <div className="mt-3 flex flex-wrap gap-2">
             <button
               type="button"
-              className="rounded bg-sky-600 px-3 py-1 text-sm text-white"
+              className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white"
               onClick={() => setOutput({ kind: "explain" })}
             >
               {t("ai.explainQa")}
@@ -194,7 +194,7 @@ export default function AssistantPanel({
                 <span className="sr-only">{t("ai.queryTitle")}</span>
                 <input
                   type="text"
-                  className="w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+                  className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
                   placeholder={t("ai.queryPlaceholder")}
                   value={question}
                   onChange={(event) => setQuestion(event.target.value)}
@@ -205,7 +205,7 @@ export default function AssistantPanel({
               </label>
               <button
                 type="button"
-                className="rounded bg-sky-600 px-3 py-1 text-sm text-white"
+                className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white"
                 onClick={askQuestion}
               >
                 {t("ai.queryAsk")}
@@ -217,7 +217,7 @@ export default function AssistantPanel({
                   {t("ai.queryStructured")}
                 </span>
                 <select
-                  className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+                  className="rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
                   value={presetId}
                   onChange={(event) => setPresetId(event.target.value)}
                 >

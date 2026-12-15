@@ -53,7 +53,7 @@ export default function QaRunsList({
           {runs.map((run) => (
             <li
               key={run.id}
-              className="rounded border border-neutral-800 p-3 text-sm"
+              className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 text-sm"
             >
               <p className="font-medium">
                 {t("qa.runVerdict", {
@@ -76,7 +76,7 @@ export default function QaRunsList({
               <div className="mt-2">
                 <button
                   type="button"
-                  className="rounded border border-neutral-600 px-2 py-1 text-xs text-neutral-300"
+                  className="rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs text-neutral-300"
                   onClick={() => onView(run)}
                 >
                   {t("qa.viewRun")}
@@ -89,7 +89,7 @@ export default function QaRunsList({
       {hasMore && (
         <button
           type="button"
-          className="mt-3 rounded border border-neutral-600 px-3 py-1 text-sm text-neutral-300"
+          className="mt-3 rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm text-neutral-300"
           disabled={working}
           onClick={onLoadMore}
         >

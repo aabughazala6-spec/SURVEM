@@ -128,7 +128,7 @@ export default function CrsPanel() {
 
   return (
     <section aria-label={t("crs.title")}>
-      <h2 className="text-xl font-semibold">{t("crs.title")}</h2>
+      <h2 className="text-lg font-semibold tracking-tight text-neutral-100">{t("crs.title")}</h2>
       <p className="mt-1 text-sm text-neutral-400">
         {t("crs.datasetLine", {
           crs:
@@ -148,7 +148,7 @@ export default function CrsPanel() {
         </label>
         <select
           id="crs-target"
-          className="mt-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+          className="mt-1 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
           value={crsTarget}
           disabled={crsWorking}
           onChange={(event) => setCrsTarget(event.target.value as CrsId)}
@@ -163,7 +163,7 @@ export default function CrsPanel() {
 
       <button
         type="button"
-        className="mt-4 block rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+        className="mt-4 block rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
         disabled={crsWorking || datasetCrs === null}
         onClick={() => void convertSelectedPointAction()}
       >
@@ -186,7 +186,7 @@ export default function CrsPanel() {
       )}
 
       {crsReadout !== null && (
-        <div className="mt-4 rounded border border-neutral-800 p-3 text-sm">
+        <div className="mt-4 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 text-sm">
           <p className="font-medium">
             {t(
               readoutStale ? "crs.readoutTitleStale" : "crs.readoutTitle",
@@ -247,7 +247,7 @@ export default function CrsPanel() {
           </label>
           <select
             id="crs-manual-source"
-            className="mt-1 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            className="mt-1 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={crsManualSource}
             onChange={(event) =>
               setCrsManualSource(event.target.value as CrsId)
@@ -273,7 +273,7 @@ export default function CrsPanel() {
               type="text"
               dir="ltr"
               inputMode="decimal"
-              className="mt-1 w-40 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+              className="mt-1 w-40 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
               value={crsManualFirst}
               onChange={(event) => setCrsManualAxis("first", event.target.value)}
             />
@@ -290,7 +290,7 @@ export default function CrsPanel() {
               type="text"
               dir="ltr"
               inputMode="decimal"
-              className="mt-1 w-40 rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+              className="mt-1 w-40 rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
               value={crsManualSecond}
               onChange={(event) =>
                 setCrsManualAxis("second", event.target.value)
@@ -300,14 +300,14 @@ export default function CrsPanel() {
         </div>
         <button
           type="button"
-          className="mt-3 block rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+          className="mt-3 block rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
           disabled={crsWorking}
           onClick={() => convertManualAction()}
         >
           {t("crs.convertManual")}
         </button>
         {crsManualResult !== null && (
-          <div className="mt-4 rounded border border-neutral-800 p-3 text-sm">
+          <div className="mt-4 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 text-sm">
             <p className="text-neutral-400">
               {t("crs.original", {
                 crs: crsManualResult.context.sourceCrs,

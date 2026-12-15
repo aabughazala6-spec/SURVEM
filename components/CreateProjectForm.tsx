@@ -67,7 +67,7 @@ export default function CreateProjectForm({
       onSubmit={(event) => {
         void handleSubmit(event);
       }}
-      className="rounded border border-neutral-800 bg-neutral-900 p-4"
+      className="rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
     >
       <h2 className="text-lg font-semibold">{t("projects.new")}</h2>
       <div className="mt-3">
@@ -82,7 +82,7 @@ export default function CreateProjectForm({
           type="text"
           value={name}
           onChange={(event) => setName(event.target.value)}
-          className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
         />
       </div>
       <div className="mt-3">
@@ -97,7 +97,7 @@ export default function CreateProjectForm({
           type="text"
           value={description}
           onChange={(event) => setDescription(event.target.value)}
-          className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+          className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
         />
       </div>
       {error !== null && (
@@ -108,7 +108,7 @@ export default function CreateProjectForm({
       <button
         type="submit"
         disabled={saving}
-        className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
+        className="mt-4 rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-4 py-2 text-sm font-medium disabled:opacity-50"
       >
         {saving ? t("common.creating") : t("projects.create")}
       </button>

@@ -112,7 +112,7 @@ export default function ImportWizard({
 
   return (
     <section aria-label={t("import.title")}>
-      <h2 className="text-xl font-semibold">{t("import.title")}</h2>
+      <h2 className="text-lg font-semibold tracking-tight text-neutral-100">{t("import.title")}</h2>
 
       {!importRoleLoaded && (
         <p className="mt-2 text-sm text-neutral-400">
@@ -152,7 +152,7 @@ export default function ImportWizard({
           <div className="mt-2 flex gap-3">
             <button
               type="button"
-              className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+              className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
               disabled={importWorking || disabled}
               onClick={() => void adoptImportCrs()}
             >
@@ -160,7 +160,7 @@ export default function ImportWizard({
             </button>
             <button
               type="button"
-              className="rounded border border-neutral-600 px-3 py-1 text-sm"
+              className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm"
               disabled={importWorking}
               onClick={() => declineImportCrs()}
             >
@@ -175,7 +175,7 @@ export default function ImportWizard({
           {mayImport && (
             <button
               type="button"
-              className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+              className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
               disabled={disabled}
               onClick={() => startImport()}
             >
@@ -281,7 +281,7 @@ export default function ImportWizard({
               </label>
               <select
                 id="import-delimiter"
-                className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+                className="mt-1 block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
                 value={importDelimiter ?? ""}
                 disabled={importWorking}
                 onChange={(event) =>
@@ -317,7 +317,7 @@ export default function ImportWizard({
           </label>
           <select
             id="import-file-crs"
-            className="mt-1 block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            className="mt-1 block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={importFile?.fileCrs ?? ""}
             disabled={importWorking || importFile === null}
             onChange={(event) => setImportFileCrs(event.target.value)}
@@ -332,7 +332,7 @@ export default function ImportWizard({
           <div className="mt-6 flex gap-3">
             <button
               type="button"
-              className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+              className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
               disabled={
                 importWorking ||
                 importFile === null ||
@@ -345,7 +345,7 @@ export default function ImportWizard({
             </button>
             <button
               type="button"
-              className="rounded border border-neutral-600 px-3 py-1 text-sm"
+              className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm"
               disabled={importWorking}
               onClick={() => closeImportWizard()}
             >

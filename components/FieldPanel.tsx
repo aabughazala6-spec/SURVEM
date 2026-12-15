@@ -215,7 +215,7 @@ export default function FieldPanel() {
 
   return (
     <main className="mx-auto max-w-2xl px-4 py-6">
-      <h1 className="text-2xl font-bold">{t("field.title")}</h1>
+      <h1 className="text-2xl font-bold tracking-tight text-neutral-50">{t("field.title")}</h1>
       <p className="mt-1 text-sm text-neutral-400">
         {online ? t("field.online") : t("field.offline")} ·{" "}
         {t("field.pendingCount")}: <Ltr>{pending}</Ltr> ·{" "}

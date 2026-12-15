@@ -135,7 +135,7 @@ export default function TraversePanel({
 
   return (
     <section aria-label={t("trav.title")}>
-      <h2 className="text-xl font-semibold">{t("trav.title")}</h2>
+      <h2 className="text-lg font-semibold tracking-tight text-neutral-100">{t("trav.title")}</h2>
 
       {!traverseRoleLoaded && (
         <p className="mt-2 text-sm text-neutral-400">
@@ -188,7 +188,7 @@ export default function TraversePanel({
       <select
         id="traverse-type"
         dir="ltr"
-        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         value={traverseInputs.type}
         disabled={traverseWorking}
         onChange={(event) =>
@@ -211,7 +211,7 @@ export default function TraversePanel({
       <input
         id="traverse-start-point"
         dir="ltr"
-        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         list="traverse-point-codes"
         value={traverseInputs.startPointCode}
         disabled={traverseWorking}
@@ -229,7 +229,7 @@ export default function TraversePanel({
       <select
         id="traverse-start-mode"
         dir="ltr"
-        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         value={traverseInputs.startMode}
         disabled={traverseWorking}
         onChange={(event) =>
@@ -253,7 +253,7 @@ export default function TraversePanel({
           <input
             id="traverse-backsight-point"
             dir="ltr"
-        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             list="traverse-point-codes"
             value={traverseInputs.backsightPointCode}
             disabled={traverseWorking}
@@ -277,7 +277,7 @@ export default function TraversePanel({
             id="traverse-start-azimuth"
             inputMode="decimal"
             dir="ltr"
-        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={traverseInputs.startAzimuth}
             disabled={traverseWorking}
             onChange={(event) =>
@@ -301,7 +301,7 @@ export default function TraversePanel({
       <input
         id="traverse-closing-point"
         dir="ltr"
-        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         list="traverse-point-codes"
         value={traverseInputs.closingPointCode}
         disabled={traverseWorking || traverseInputs.type === "closed"}
@@ -322,7 +322,7 @@ export default function TraversePanel({
             id="traverse-closing-azimuth"
             inputMode="decimal"
             dir="ltr"
-        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={traverseInputs.closingAzimuth}
             disabled={traverseWorking}
             onChange={(event) =>
@@ -339,7 +339,7 @@ export default function TraversePanel({
             id="traverse-closing-station-angle"
             inputMode="decimal"
             dir="ltr"
-        className="block w-full rounded border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={traverseInputs.closingStationAngle}
             disabled={traverseWorking}
             onChange={(event) =>
@@ -379,7 +379,7 @@ export default function TraversePanel({
 
       <button
         type="button"
-        className="mt-3 rounded border border-neutral-600 px-3 py-1 text-sm text-neutral-300"
+        className="mt-3 rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm text-neutral-300"
         disabled={traverseWorking}
         onClick={() => addTraverseLeg()}
       >
@@ -388,7 +388,7 @@ export default function TraversePanel({
 
       <button
         type="button"
-        className="mt-4 block rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+        className="mt-4 block rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
         disabled={traverseWorking}
         onClick={() => void computeTraverseOperation()}
       >

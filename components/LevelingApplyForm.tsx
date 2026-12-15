@@ -45,7 +45,7 @@ export default function LevelingApplyForm({
   const { t } = useT();
   const stations = applicableLevelingStations(run);
   return (
-    <div className="mt-4 rounded border border-neutral-700 p-3">
+    <div className="mt-4 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4">
       <h3 className="text-base font-semibold">
         {t("level.applyTitle", { name: run.name })}
       </h3>
@@ -80,7 +80,7 @@ export default function LevelingApplyForm({
           <input
             id={`leveling-apply-code-${stationCode}`}
             dir="ltr"
-            className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+            className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
             value={codes[stationCode] ?? ""}
             disabled={applying}
             onChange={(event) =>
@@ -98,7 +98,7 @@ export default function LevelingApplyForm({
       </label>
       <input
         id="leveling-apply-description"
-        className="block w-full rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+        className="block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
         value={description}
         disabled={applying}
         onChange={(event) => onDescriptionChange(event.target.value)}
@@ -107,7 +107,7 @@ export default function LevelingApplyForm({
       <div className="mt-3 flex gap-2">
         <button
           type="button"
-          className="rounded bg-sky-600 px-3 py-1 text-sm text-white disabled:opacity-50"
+          className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-sm text-white disabled:opacity-50"
           disabled={applying}
           onClick={onApply}
         >
@@ -115,7 +115,7 @@ export default function LevelingApplyForm({
         </button>
         <button
           type="button"
-          className="rounded border border-neutral-600 px-3 py-1 text-sm text-neutral-300"
+          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm text-neutral-300"
           disabled={applying}
           onClick={onClose}
         >

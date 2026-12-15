@@ -226,7 +226,7 @@ export default function CreatePointForm({
       onSubmit={(event) => {
         void handleSubmit(event);
       }}
-      className="rounded border border-neutral-800 bg-neutral-900 p-4"
+      className="rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
     >
       <h2 className="text-lg font-semibold">{t("points.new")}</h2>
       {dataset?.crs !== undefined ? (
@@ -261,7 +261,7 @@ export default function CreatePointForm({
             value={code}
             disabled={frozen}
             onChange={(event) => setCode(event.target.value)}
-            className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
           />
         </div>
         <div>
@@ -279,7 +279,7 @@ export default function CreatePointForm({
             onChange={(event) =>
               setHeightKind(event.target.value as HeightKind)
             }
-            className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
           >
             {HEIGHT_KINDS.map((kind) => (
               <option key={kind} value={kind}>
@@ -303,7 +303,7 @@ export default function CreatePointForm({
             value={easting}
             disabled={frozen}
             onChange={(event) => setEasting(event.target.value)}
-            className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
           />
         </div>
         <div>
@@ -321,7 +321,7 @@ export default function CreatePointForm({
             value={northing}
             disabled={frozen}
             onChange={(event) => setNorthing(event.target.value)}
-            className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
           />
         </div>
         <div>
@@ -339,7 +339,7 @@ export default function CreatePointForm({
             value={elevation}
             disabled={frozen}
             onChange={(event) => setElevation(event.target.value)}
-            className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
           />
         </div>
         <div>
@@ -355,7 +355,7 @@ export default function CreatePointForm({
             value={description}
             disabled={frozen}
             onChange={(event) => setDescription(event.target.value)}
-            className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+            className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
           />
         </div>
       </div>
@@ -379,7 +379,7 @@ export default function CreatePointForm({
               value={sigmaE}
               disabled={frozen}
               onChange={(event) => setSigmaE(event.target.value)}
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             />
           </div>
           <div>
@@ -397,7 +397,7 @@ export default function CreatePointForm({
               value={sigmaN}
               disabled={frozen}
               onChange={(event) => setSigmaN(event.target.value)}
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             />
           </div>
           <div>
@@ -415,7 +415,7 @@ export default function CreatePointForm({
               value={sigmaH}
               disabled={frozen}
               onChange={(event) => setSigmaH(event.target.value)}
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             />
           </div>
           <div>
@@ -432,7 +432,7 @@ export default function CreatePointForm({
               value={fix}
               disabled={frozen}
               onChange={(event) => setFix(event.target.value)}
-              className="w-full rounded border border-neutral-700 bg-neutral-950 px-3 py-2"
+              className="w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50"
             />
           </div>
         </div>
@@ -450,7 +450,7 @@ export default function CreatePointForm({
       <button
         type="submit"
         disabled={saving || frozen}
-        className="mt-4 rounded bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-50"
+        className="mt-4 rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-4 py-2 text-sm font-medium disabled:opacity-50"
       >
         {saving ? t("points.adding") : t("points.add")}
       </button>

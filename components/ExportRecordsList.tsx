@@ -66,7 +66,7 @@ export default function ExportRecordsList({
           {records.map((record) => (
             <li
               key={record.id}
-              className="rounded border border-neutral-800 p-3 text-sm"
+              className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 text-sm"
             >
               <p className="font-medium"><Ltr>{record.fileName}</Ltr></p>
               <p className="mt-1 text-neutral-400">
@@ -95,7 +95,7 @@ export default function ExportRecordsList({
       {hasMore && (
         <button
           type="button"
-          className="mt-3 rounded border border-neutral-600 px-3 py-1 text-sm text-neutral-300 disabled:opacity-50"
+          className="mt-3 rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-sm text-neutral-300 disabled:opacity-50"
           disabled={working}
           onClick={onLoadMore}
         >

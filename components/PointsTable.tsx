@@ -86,7 +86,7 @@ export default function PointsTable({
   return (
     <section
       aria-label={t("points.title")}
-      className="rounded border border-neutral-800 bg-neutral-900 p-4"
+      className="rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
     >
       <div className="flex items-baseline justify-between gap-4">
         <h2 className="text-lg font-semibold">{t("points.title")}</h2>
@@ -181,7 +181,7 @@ export default function PointsTable({
                           onClick={() => {
                             void selectPoint(point.id);
                           }}
-                          className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
+                          className="rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs disabled:opacity-50"
                         >
                           {t("points.select")}
                         </button>
@@ -190,7 +190,7 @@ export default function PointsTable({
                           aria-label={t("points.editAria", { code: point.code })}
                           disabled={disabled || archived || loading}
                           onClick={() => onEdit(point)}
-                          className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
+                          className="rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs disabled:opacity-50"
                         >
                           {t("common.edit")}
                         </button>
@@ -202,7 +202,7 @@ export default function PointsTable({
                             onClick={() => {
                               void unarchivePoint(point.id);
                             }}
-                            className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
+                            className="rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs disabled:opacity-50"
                           >
                             {t("common.unarchive")}
                           </button>
@@ -214,7 +214,7 @@ export default function PointsTable({
                             onClick={() => {
                               void archivePoint(point.id);
                             }}
-                            className="rounded border border-neutral-700 px-2 py-1 text-xs disabled:opacity-50"
+                            className="rounded-lg border border-neutral-600 px-2.5 py-1 transition hover:bg-neutral-800 disabled:cursor-not-allowed text-xs disabled:opacity-50"
                           >
                             {t("common.archive")}
                           </button>
@@ -235,7 +235,7 @@ export default function PointsTable({
           onClick={() => {
             void loadPoints(pointsPage - 1);
           }}
-          className="rounded border border-neutral-700 px-3 py-1.5 disabled:opacity-50"
+          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 disabled:opacity-50"
         >
           {t("points.previous")}
         </button>
@@ -251,7 +251,7 @@ export default function PointsTable({
           onClick={() => {
             void loadPoints(pointsPage + 1);
           }}
-          className="rounded border border-neutral-700 px-3 py-1.5 disabled:opacity-50"
+          className="rounded-lg border border-neutral-600 px-3 py-1.5 transition hover:bg-neutral-800 disabled:cursor-not-allowed.5 disabled:opacity-50"
         >
           {t("points.next")}
         </button>

@@ -37,8 +37,8 @@ export default function ProjectsPage() {
   }, [loadProjects]);
 
   return (
-    <main className="mx-auto max-w-3xl px-6 py-16">
-      <h1 className="text-2xl font-bold">{t("projects.title")}</h1>
+    <main className="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+      <h1 className="text-2xl font-bold tracking-tight text-neutral-50">{t("projects.title")}</h1>
 
       <AdoptionPanel />
 
@@ -63,7 +63,7 @@ export default function ProjectsPage() {
           {projects.map((project) => (
             <li
               key={project.id}
-              className="rounded border border-neutral-800 bg-neutral-900 p-4"
+              className="rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm"
             >
               <Link
                 href={`/projects/${project.id}`}

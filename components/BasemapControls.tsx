@@ -53,7 +53,7 @@ export default function BasemapControls({ basemap }: { basemap: UseBasemap }) {
           <label className="flex items-center gap-1">
             <span className="text-neutral-400">{t("basemap.layer")}</span>
             <select
-              className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-sm"
+              className="rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm"
               value={basemap.layer}
               onChange={(event) =>
                 basemap.setLayer(event.target.value as BasemapLayerId)
@@ -102,7 +102,7 @@ export default function BasemapControls({ basemap }: { basemap: UseBasemap }) {
             {status === "confirming" || !basemap.privacyAcked ? (
               <button
                 type="button"
-                className="rounded bg-sky-600 px-3 py-1 text-white"
+                className="rounded-lg bg-sky-700 font-medium shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed px-3 py-1 text-white"
                 onClick={() => {
                   setDisclosureOpen(false);
                   basemap.confirmPrivacy();

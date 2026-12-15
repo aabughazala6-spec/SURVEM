@@ -29,7 +29,7 @@ export default function ExportPreviewView({
   const { assessment } = preview;
   const eligible = assessment.errors.length === 0;
   return (
-    <div className="mt-4 rounded border border-neutral-800 p-3 text-sm">
+    <div className="mt-4 rounded-xl border border-neutral-800 bg-neutral-900/60 p-4 text-sm">
       <p className="font-medium">
         {eligible ? t("export.previewReady") : t("export.previewRefused")}
       </p>

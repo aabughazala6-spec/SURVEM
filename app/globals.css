@@ -12,6 +12,116 @@ body {
   font-family:
     system-ui, -apple-system, "Segoe UI", Tahoma, "Noto Sans Arabic",
     "Helvetica Neue", Arial, sans-serif;
+  /* Subtle depth on the ink canvas; print overrides to white. */
+  background-image:
+    radial-gradient(60rem 30rem at 50% -10rem, rgb(3 105 161 / 0.14), transparent 70%);
+  background-repeat: no-repeat;
+  line-height: 1.55;
+}
+
+/*
+ * Design-system base (UX polish pass): one focus treatment,
+ * dark form controls, calm tables, reduced-motion respect.
+ * Visual only — no behaviour change. RTL-safe: no physical
+ * left/right properties anywhere below.
+ */
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+  ::selection {
+    background: rgb(14 165 233 / 0.35);
+  }
+  :focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+  }
+  input,
+  select,
+  textarea {
+    color-scheme: dark;
+  }
+  input::placeholder,
+  textarea::placeholder {
+    color: #8b98a9;
+  }
+  button {
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      opacity 120ms ease;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  a {
+    transition: color 120ms ease;
+  }
+  table {
+    border-collapse: collapse;
+  }
+  thead th {
+    font-weight: 600;
+    color: #c3cedb;
+    border-bottom: 1px solid #26313f;
+    padding-block: 0.45rem;
+  }
+  tbody td {
+    border-bottom: 1px solid rgb(38 49 63 / 0.55);
+    padding-block: 0.4rem;
+    vertical-align: top;
+  }
+  tbody tr {
+    transition: background-color 100ms ease;
+  }
+  @media (hover: hover) {
+    tbody tr:hover {
+      background-color: rgb(20 29 41 / 0.7);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      transition: none !important;
+      animation: none !important;
+    }
+  }
+}
+
+/*
+ * Shared component classes for new/edited surfaces. Existing
+ * panels keep their utilities (values refined via tokens);
+ * these are the canonical forms going forward.
+ */
+@layer components {
+  .panel {
+    @apply rounded-xl border border-neutral-800 bg-neutral-900 p-5 shadow-sm;
+  }
+  .btn-primary {
+    @apply rounded-lg bg-sky-700 px-4 py-2 text-sm font-medium text-white shadow-sm transition hover:bg-sky-600 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-secondary {
+    @apply rounded-lg border border-neutral-600 px-3 py-1.5 text-sm text-neutral-200 transition hover:bg-neutral-800 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .input {
+    @apply w-full rounded-lg border border-neutral-700 bg-neutral-950 px-3 py-2 text-sm text-neutral-100 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50;
+  }
+  .badge {
+    @apply inline-flex items-center rounded-full border border-neutral-700 bg-neutral-800 px-2 py-0.5 text-xs font-medium text-neutral-300;
+  }
+  .alert-warning {
+    @apply rounded-xl border border-amber-800 bg-amber-950/60 p-4 text-sm text-amber-200;
+  }
+  .alert-error {
+    @apply rounded-xl border border-red-800 bg-red-950/50 p-4 text-sm text-red-300;
+  }
+  .alert-success {
+    @apply rounded-xl border border-emerald-800 bg-emerald-950/50 p-4 text-sm text-emerald-300;
+  }
+  .empty-state {
+    @apply rounded-xl border border-dashed border-neutral-700 p-6 text-center text-sm text-neutral-400;
+  }
 }
 
 /*
