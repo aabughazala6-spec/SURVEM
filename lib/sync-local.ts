@@ -17,6 +17,7 @@
 
 import type { SurvemDb } from "./db";
 import type { ExportRecord } from "./export-types";
+import type { ReportRecord } from "./report-types";
 import type { ImportSession } from "./import-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import { fromCloudRecord } from "./sync-convert";
@@ -54,6 +55,7 @@ export const DATASET_SCOPED_ENTITIES = [
   "qaRuns",
   "qaIssues",
   "exports",
+  "reports",
 ] as const;
 export type DatasetScopedEntity = (typeof DATASET_SCOPED_ENTITIES)[number];
 
@@ -78,6 +80,7 @@ function emptyScoped(): Record<DatasetScopedEntity, LocalSyncRecord[]> {
     qaRuns: [],
     qaIssues: [],
     exports: [],
+    reports: [],
   };
 }
 
@@ -121,7 +124,7 @@ export async function loadLocalProject(
       );
       return parts.flat();
     };
-    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports] =
+    const [points, observations, imports, traverses, levelingRuns, qaRuns, qaIssues, exports, reports] =
       await Promise.all([
         byDataset<SurveyPoint>(dbInstance.points),
         byDataset<Observation>(dbInstance.observations),
@@ -131,6 +134,7 @@ export async function loadLocalProject(
         byDataset<QaRun>(dbInstance.qaRuns),
         byDataset<QaIssue>(dbInstance.qaIssues),
         byDataset<ExportRecord>(dbInstance.exports),
+        byDataset<ReportRecord>(dbInstance.reports),
       ]);
     scoped.points = points;
     scoped.observations = observations;
@@ -140,6 +144,7 @@ export async function loadLocalProject(
     scoped.qaRuns = qaRuns;
     scoped.qaIssues = qaIssues;
     scoped.exports = exports;
+    scoped.reports = reports;
   }
   return { project, datasets, memberships, scoped, audit, outbox, state };
 }
@@ -253,6 +258,7 @@ export async function applyPulledDataset(
       dbInstance.qaRuns,
       dbInstance.qaIssues,
       dbInstance.exports,
+      dbInstance.reports,
     ],
     async () => {
       await dbInstance.datasets.put(dataset);
@@ -272,6 +278,7 @@ export async function applyPulledDataset(
       await put(dbInstance.qaRuns, records.qaRuns);
       await put(dbInstance.qaIssues, records.qaIssues);
       await put(dbInstance.exports, records.exports);
+      await put(dbInstance.reports, records.reports);
     },
   );
 }
@@ -447,6 +454,7 @@ function canonicalRow(row: Record<string, unknown>): string {
 // Re-exported record types for engine convenience.
 export type {
   ExportRecord,
+  ReportRecord,
   ImportSession,
   Observation,
   QaIssue,

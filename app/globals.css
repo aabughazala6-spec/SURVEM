@@ -13,3 +13,75 @@ body {
     system-ui, -apple-system, "Segoe UI", Tahoma, "Noto Sans Arabic",
     "Helvetica Neue", Arial, sans-serif;
 }
+
+/*
+ * Report printing — SURVEM-PS-13 (D-152/D-158/D-159).
+ * A4 portrait default; wide coordinate tables opt into the named
+ * landscape page. Page numbers via @page margin-box counters.
+ * In print, only the report document survives: app chrome and
+ * every workspace panel except the report panel are hidden, and
+ * inside the panel everything except the print view is hidden
+ * (.report-no-print). The hash covers the content model, not the
+ * browser's PDF bytes (D-152 declared trade-off).
+ */
+@page {
+  size: A4 portrait;
+  margin: 18mm 15mm;
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font-size: 10pt;
+    color: #444;
+  }
+}
+
+@page report-landscape {
+  size: A4 landscape;
+  margin: 15mm;
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font-size: 10pt;
+    color: #444;
+  }
+}
+
+.report-landscape {
+  page: report-landscape;
+}
+
+@media print {
+  body {
+    background: #fff !important;
+    color: #000 !important;
+  }
+  .report-no-print {
+    display: none !important;
+  }
+  main > *:not(.report-panel-wrap) {
+    display: none !important;
+  }
+  main {
+    max-width: none !important;
+    padding: 0 !important;
+  }
+  .report-panel-wrap {
+    margin: 0 !important;
+  }
+  .report-print {
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .report-print thead {
+    display: table-header-group;
+  }
+  .report-print tr {
+    break-inside: avoid;
+  }
+  .report-print h4 {
+    break-after: avoid;
+  }
+  .report-signature {
+    break-inside: avoid;
+  }
+}

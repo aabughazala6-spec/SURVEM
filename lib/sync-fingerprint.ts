@@ -22,6 +22,7 @@ export interface DatasetEntityCounts {
   qaRuns: number;
   qaIssues: number;
   exports: number;
+  reports: number;
 }
 
 export const EMPTY_DATASET_COUNTS: DatasetEntityCounts = {
@@ -33,6 +34,7 @@ export const EMPTY_DATASET_COUNTS: DatasetEntityCounts = {
   qaRuns: 0,
   qaIssues: 0,
   exports: 0,
+  reports: 0,
 };
 
 function fnv(text: string, seed: number): string {
@@ -85,20 +87,15 @@ export function recordContentHash(record: unknown): string {
   return hash64(canonicalValue(record));
 }
 
-/**
- * Stable fingerprint of dataset metadata + counts + record
- * content hashes. Excludes `version` (judged separately,
- * D-110) and every clock. Content hashes are sorted so record
- * order never matters; the entity prefix keeps a point and an
- * observation with equal fields distinct.
- */
-export function datasetFingerprint(
-  dataset: Pick<
-    Dataset,
-    "name" | "type" | "status" | "ownerId" | "source" | "crs"
-  >,
-  counts: DatasetEntityCounts,
-  contentHashes: readonly string[] = [],
+type FingerprintDataset = Pick<
+  Dataset,
+  "name" | "type" | "status" | "ownerId" | "source" | "crs"
+>;
+
+function fingerprintOf(
+  dataset: FingerprintDataset,
+  counts: Record<string, number>,
+  sortedContentHashes: readonly string[],
 ): string {
   const canonical = JSON.stringify({
     name: dataset.name,
@@ -108,9 +105,92 @@ export function datasetFingerprint(
     source: dataset.source,
     crs: dataset.crs ?? null,
     counts,
-    content: [...contentHashes].sort(),
+    content: sortedContentHashes,
   });
   return hash64(canonical);
+}
+
+/**
+ * Stable fingerprint of dataset metadata + counts + record
+ * content hashes. Excludes `version` (judged separately,
+ * D-110) and every clock. Content hashes are sorted so record
+ * order never matters; the entity prefix keeps a point and an
+ * observation with equal fields distinct.
+ *
+ * FORMULA-STABILITY RULE (PS-13 P-07 B1): a count key added by a
+ * later spec is OMITTED while it is zero, so a dataset with no
+ * records of the new kind fingerprints byte-identically to the
+ * previous app version and its stored last-synced fingerprint
+ * stays comparable. Adding `reports: 0` unconditionally changed
+ * every stored PS-12-era fingerprint at upgrade and fabricated
+ * a both-sides conflict on the first sync with a pending local
+ * change. `levelingRuns` is NOT omitted at zero: PS-12 stored
+ * fingerprints already include it, and omitting it now would
+ * re-break those; the pre-PS-12 era is covered by
+ * `legacyDatasetFingerprints` instead. Future entity kinds
+ * follow the reports rule from day one.
+ */
+export function datasetFingerprint(
+  dataset: FingerprintDataset,
+  counts: DatasetEntityCounts,
+  contentHashes: readonly string[] = [],
+): string {
+  const { reports, ...rest } = counts;
+  const effective: Record<string, number> =
+    reports > 0 ? { ...rest, reports } : { ...rest };
+  return fingerprintOf(dataset, effective, [...contentHashes].sort());
+}
+
+/**
+ * Fingerprints of the SAME state under previous formula eras,
+ * for comparison against a stored last-synced fingerprint
+ * written by an older app version (PS-13 P-07 B1):
+ * - PS-12 era: no `reports` count key, no `reports:` hashes.
+ * - pre-PS-12 era: additionally no `levelingRuns` count key and
+ *   no `levelingRuns:` hashes (a user upgrading straight from
+ *   PS-11 hits the analogous leveling trap).
+ * A variant is offered ONLY when the excluded entity count is
+ * zero on this side: if this side actually carries reports (or
+ * leveling runs), an old stored fingerprint cannot represent
+ * them, so their presence is real movement and must not be
+ * masked by a legacy match. The current fingerprint itself is
+ * never repeated here.
+ */
+export function legacyDatasetFingerprints(
+  dataset: FingerprintDataset,
+  counts: DatasetEntityCounts,
+  contentHashes: readonly string[] = [],
+): string[] {
+  const variants: string[] = [];
+  // Sort once: filtering a sorted list stays sorted, and the
+  // 50k prepare bar cannot pay a sort per formula era.
+  const sorted = [...contentHashes].sort();
+  if (counts.reports === 0) {
+    const { reports: _reports, ...ps12Counts } = counts;
+    variants.push(
+      fingerprintOf(
+        dataset,
+        ps12Counts,
+        sorted.filter((hash) => !hash.startsWith("reports:")),
+      ),
+    );
+    if (counts.levelingRuns === 0) {
+      const { levelingRuns: _leveling, ...prePs12Counts } = ps12Counts;
+      variants.push(
+        fingerprintOf(
+          dataset,
+          prePs12Counts,
+          sorted.filter(
+            (hash) =>
+              !hash.startsWith("reports:") &&
+              !hash.startsWith("levelingRuns:"),
+          ),
+        ),
+      );
+    }
+  }
+  const current = datasetFingerprint(dataset, counts, contentHashes);
+  return [...new Set(variants)].filter((variant) => variant !== current);
 }
 
 /** Project metadata fingerprint (M1: project-level conflicts). */

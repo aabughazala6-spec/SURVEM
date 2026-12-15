@@ -24,6 +24,7 @@
 import type { SurvemDb } from "./db";
 import {
   datasetFingerprint,
+  legacyDatasetFingerprints,
   projectFingerprint,
 } from "./sync-fingerprint";
 import {
@@ -147,6 +148,21 @@ export function firstSyncScanCandidates(
         group.hashes,
       );
       if (current === entry.fingerprint) continue;
+      // PS-13 P-07 B1: a stored fingerprint from a previous
+      // formula era (pre-PS-12 leveling / PS-12 reports) that
+      // matches this exact state under that era's formula is
+      // confirmed, not unscanned — an upgrade alone must not
+      // intent every record. Legacy variants are only offered
+      // when the excluded entities are absent, so a genuinely
+      // new report/leveling record still scans.
+      if (
+        entry.fingerprint !== undefined &&
+        legacyDatasetFingerprints(dataset, group.counts, group.hashes).includes(
+          entry.fingerprint,
+        )
+      ) {
+        continue;
+      }
     }
     add("datasets", dataset.id, dataset.id);
     for (const entity of DATASET_SCOPED_ENTITIES) {

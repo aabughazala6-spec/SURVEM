@@ -15,6 +15,7 @@ import { enPanelsA } from "./en-panels-a";
 import { enPanelsB } from "./en-panels-b";
 import { enErrors } from "./en-errors";
 import { enErrorsB } from "./en-errors-b";
+import { enReports } from "./en-reports";
 
 export const en = {
   ...enCore,
@@ -22,6 +23,7 @@ export const en = {
   ...enPanelsB,
   ...enErrors,
   ...enErrorsB,
+  ...enReports,
 } as const;
 
 /** Same keys as English, string values: a missing/extra Arabic key

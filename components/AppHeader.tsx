@@ -17,7 +17,7 @@ import LocaleSwitcher from "./LocaleSwitcher";
 export default function AppHeader() {
   const { t } = useT();
   return (
-    <header className="border-b border-neutral-800">
+    <header className="report-no-print border-b border-neutral-800">
       <nav className="mx-auto flex max-w-3xl flex-wrap items-center gap-6 px-6 py-3">
         <Link href="/" className="font-bold">
           {t("app.title")}

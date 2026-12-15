@@ -48,10 +48,12 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "levelingRuns",
   "qaRuns",
   "exports",
+  "reports",
 ]);
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
   "exports",
+  "reports",
   "auditLog",
 ]);
 
@@ -86,6 +88,7 @@ export async function executePush(
     "qaRuns",
     "qaIssues",
     "exports",
+    "reports",
   ] as const) {
     cloudByEntity.set(entity, cloudRowsById(ctx.cloud.scoped[entity]));
   }
@@ -198,6 +201,20 @@ export async function executePush(
   for (const batch of plan.push.batches) {
     if (cancelled()) return { stopped: true };
     progress(`pushing ${batch.entity}`);
+
+    // PS-13 P-07 M1: migration 0006 not applied yet — hold
+    // report intents by name (they stay pending, nothing is
+    // cleared or rewritten) while every other entity syncs.
+    if (batch.entity === "reports" && ctx.cloud.reportsTableMissing === true) {
+      for (const item of batch.items) {
+        hold(
+          "reports",
+          item,
+          "cloud reports table does not exist yet (migration 0006 has not been applied — owner step); report register entries stay pending locally",
+        );
+      }
+      continue;
+    }
 
     // --- membership deletes (the one delete, D-120) ---------------
     if (batch.operation === "membership-delete") {

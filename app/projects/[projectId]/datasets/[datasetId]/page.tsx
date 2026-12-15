@@ -43,6 +43,7 @@ import ObservationsSection from "../../../../../components/ObservationsSection";
 import PointsTable from "../../../../../components/PointsTable";
 import LevelingPanel from "../../../../../components/LevelingPanel";
 import QaPanel from "../../../../../components/QaPanel";
+import ReportPanel from "../../../../../components/ReportPanel";
 import TraversePanel from "../../../../../components/TraversePanel";
 import {
   selectActiveDataset,
@@ -298,8 +299,14 @@ export default function DatasetWorkspacePage({
         <ExportPanel />
       </div>
 
+      <div className="report-panel-wrap mt-6">
+        {/* No freeze prop: an archived dataset still reports and
+            records, marked (PS-13 D-161). */}
+        <ReportPanel />
+      </div>
 
-      <p className="mt-6 text-sm text-neutral-400">
+
+      <p className="report-no-print mt-6 text-sm text-neutral-400">
         {t("workspace.scopeNote")}
       </p>
     </main>

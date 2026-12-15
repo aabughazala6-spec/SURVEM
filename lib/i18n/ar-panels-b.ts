@@ -266,6 +266,7 @@ export const arPanelsB: { [K in keyof typeof enPanelsB]: string } = {
   "sync.cloudArchivedSuffix": " (مؤرشف)",
   "sync.datasetDecision": "مجموعة البيانات {id}: {decision} — {reason}",
   "sync.firstSyncScan": "فحص المزامنة الأولى سينشئ نوايا لـ {count} سجل بلا حالة مزامنة مؤكدة.",
+  "sync.reportsTableMissing": "جدول التقارير السحابي لسه مش موجود (هجرة 0006 ما اتطبقتش): المزامنة هتكمل لباقي السجلات، وسجلات التسليمات هتفضل معلّقة لحد ما 0006 تتطبق.",
   "sync.projectMetadata": "بيانات المشروع الوصفية: {decision} — {reason}",
   "sync.heldBack": "{count} سجل محتجَز بسبب التعارض (FR-05).",
   "sync.conflictsTitle": "التعارضات — يلزم حل بشري",

@@ -1,0 +1,144 @@
+/**
+ * Report snapshot read — SURVEM-PS-13 P-03 (§5.3). One consistent
+ * readonly snapshot for preview + generate (the export-snapshot
+ * pattern): scope/role gate, project + dataset header context, and
+ * only the chosen type's records, inside a single Dexie readonly
+ * transaction — the dataset version the report is labelled with is
+ * exactly the version of the data rendered. Reads write nothing,
+ * so no sync hook lives here.
+ *
+ * Archived datasets stay reportable (D-161) — no freeze gate, by
+ * design, like export (D-71).
+ */
+
+import Dexie from "dexie";
+import type { SurvemDb } from "./db";
+import { requireDatasetRole } from "./dataset-scope";
+import { orderQaIssues } from "./qa-issues";
+import type { ReportParameters, ReportSnapshot } from "./report-types";
+import type { Dataset } from "./types";
+import type { ValidationResult } from "./validation";
+
+export async function readReportSnapshot(
+  projectId: string,
+  datasetId: string,
+  parameters: ReportParameters,
+  actor: string,
+  dbInstance: SurvemDb,
+): Promise<ValidationResult<{ dataset: Dataset; snapshot: ReportSnapshot }>> {
+  return dbInstance.transaction(
+    "r",
+    [
+      dbInstance.projects,
+      dbInstance.datasets,
+      dbInstance.memberships,
+      dbInstance.points,
+      dbInstance.traverses,
+      dbInstance.levelingRuns,
+      dbInstance.qaRuns,
+      dbInstance.qaIssues,
+    ],
+    async () =>
+      readReportSnapshotInTransaction(
+        projectId,
+        datasetId,
+        parameters,
+        actor,
+        dbInstance,
+      ),
+  );
+}
+
+/**
+ * The snapshot read itself, for callers already inside a Dexie
+ * transaction covering projects/datasets/memberships/points/
+ * traverses/levelingRuns/qaRuns/qaIssues. Generation re-runs
+ * this INSIDE its write transaction and re-verifies the rebuilt
+ * model before writing the register record (PS-13 P-07 M6):
+ * changes that do not bump the dataset version (QA issue
+ * resolution, renames) are caught there, not just version drift.
+ */
+export async function readReportSnapshotInTransaction(
+  projectId: string,
+  datasetId: string,
+  parameters: ReportParameters,
+  actor: string,
+  dbInstance: SurvemDb,
+): Promise<ValidationResult<{ dataset: Dataset; snapshot: ReportSnapshot }>> {
+  const scope = await requireDatasetRole(
+    projectId,
+    datasetId,
+    actor,
+    "generateReport",
+    dbInstance,
+  );
+  if (!scope.ok) return scope;
+  const dataset = scope.value;
+  const project = await dbInstance.projects.get(projectId);
+  const snapshot: ReportSnapshot = {
+    projectName: project?.name ?? "",
+    datasetName: dataset.name,
+    datasetType: dataset.type,
+    datasetStatus: dataset.status,
+    datasetVersion: dataset.version,
+    crs: dataset.crs?.id ?? null,
+    points: [],
+    qaRun: null,
+    qaIssues: [],
+    traverseRun: null,
+    levelingRun: null,
+  };
+  switch (parameters.reportType) {
+    case "coordinate-table":
+      snapshot.points = parameters.includeArchived
+        ? await dbInstance.points
+            .where("[datasetId+createdAt]")
+            .between([datasetId, Dexie.minKey], [datasetId, Dexie.maxKey])
+            .toArray()
+        : await dbInstance.points
+            .where("[datasetId+status+createdAt]")
+            .between(
+              [datasetId, "active", Dexie.minKey],
+              [datasetId, "active", Dexie.maxKey],
+            )
+            .toArray();
+      break;
+    case "qa": {
+      const run =
+        parameters.sourceRecordId === null
+          ? undefined
+          : await dbInstance.qaRuns.get(parameters.sourceRecordId);
+      if (run !== undefined && run.datasetId === datasetId) {
+        snapshot.qaRun = run;
+        snapshot.qaIssues = orderQaIssues(
+          await dbInstance.qaIssues
+            .where("runId")
+            .equals(run.id)
+            .toArray(),
+        );
+      }
+      break;
+    }
+    case "traverse": {
+      const run =
+        parameters.sourceRecordId === null
+          ? undefined
+          : await dbInstance.traverses.get(parameters.sourceRecordId);
+      if (run !== undefined && run.datasetId === datasetId) {
+        snapshot.traverseRun = run;
+      }
+      break;
+    }
+    case "leveling": {
+      const run =
+        parameters.sourceRecordId === null
+          ? undefined
+          : await dbInstance.levelingRuns.get(parameters.sourceRecordId);
+      if (run !== undefined && run.datasetId === datasetId) {
+        snapshot.levelingRun = run;
+      }
+      break;
+    }
+  }
+  return { ok: true, value: { dataset, snapshot } };
+}

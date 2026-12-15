@@ -31,6 +31,7 @@ import {
 export {
   EMPTY_DATASET_COUNTS,
   datasetFingerprint,
+  legacyDatasetFingerprints,
   projectFingerprint,
   recordContentHash,
   type DatasetEntityCounts,
@@ -59,6 +60,16 @@ export interface DatasetConflictInput {
   localFingerprint?: string;
   cloudFingerprint?: string;
   lastSyncedFingerprint?: string;
+  /**
+   * Same-state fingerprints under previous formula eras
+   * (lib/sync-fingerprint.ts, PS-13 P-07 B1). A stored
+   * last-synced fingerprint matching one of these proves this
+   * side unchanged since that sync even though the current
+   * formula hashes it differently — an app upgrade alone is
+   * never movement, and never fabricates a conflict.
+   */
+  localLegacyFingerprints?: readonly string[];
+  cloudLegacyFingerprints?: readonly string[];
   /** Pending outbox intents touch this dataset. */
   hasPendingLocal: boolean;
   /**
@@ -142,16 +153,21 @@ export function assessDatasetSync(
   const fingerprintMoved = (
     side: string | undefined,
     other: string | undefined,
+    legacy: readonly string[] | undefined,
   ): boolean =>
     side !== undefined &&
     input.lastSyncedFingerprint !== undefined &&
     side !== input.lastSyncedFingerprint &&
+    !(legacy ?? []).includes(input.lastSyncedFingerprint) &&
     side !== other;
   const partialMatchesCloud =
     input.partialPushVersion !== undefined &&
     input.cloudVersion === input.partialPushVersion &&
     (input.partialPushFingerprint === undefined ||
-      input.cloudFingerprint === input.partialPushFingerprint);
+      input.cloudFingerprint === input.partialPushFingerprint ||
+      (input.cloudLegacyFingerprints ?? []).includes(
+        input.partialPushFingerprint,
+      ));
   const cloudMoved = identicalContent
     ? false
     : partialMatchesCloud
@@ -161,13 +177,13 @@ export function assessDatasetSync(
       : last === null
         ? !identicalContent
         : input.cloudVersion > last ||
-          fingerprintMoved(input.cloudFingerprint, input.localFingerprint);
+          fingerprintMoved(input.cloudFingerprint, input.localFingerprint, input.cloudLegacyFingerprints);
   const localMoved =
     last === null && input.partialPushVersion === undefined
       ? !identicalContent
       : (last !== null && input.localVersion > last) ||
         input.hasPendingLocal ||
-        fingerprintMoved(input.localFingerprint, input.cloudFingerprint) ||
+        fingerprintMoved(input.localFingerprint, input.cloudFingerprint, input.localLegacyFingerprints) ||
         (last === null && !identicalContent);
   if (last === null && input.partialPushVersion === undefined && !identicalContent) {
     // Both sides exist but were never synced together (adoption

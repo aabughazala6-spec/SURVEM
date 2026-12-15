@@ -112,6 +112,7 @@ import type { ExportRecord } from "./export-types";
 import type { ImportSession } from "./import-types";
 import type { LevelingRun } from "./leveling-types";
 import type { QaIssue, QaRun } from "./qa-types";
+import type { ReportRecord } from "./report-types";
 import type {
   AuditEntry,
   ProjectSyncState,
@@ -138,6 +139,7 @@ export class SurvemDb extends Dexie {
   qaRuns!: Table<QaRun, string>;
   qaIssues!: Table<QaIssue, string>;
   exports!: Table<ExportRecord, string>;
+  reports!: Table<ReportRecord, string>;
   syncOutbox!: Table<SyncOutboxEntry, string>;
   auditLog!: Table<AuditEntry, string>;
   syncState!: Table<ProjectSyncState, string>;
@@ -339,6 +341,34 @@ export class SurvemDb extends Dexie {
       qaIssues:
         "id, runId, datasetId, [runId+severity], [datasetId+status]",
       exports: "id, datasetId, createdAt, [datasetId+createdAt]",
+      syncOutbox:
+        "id, projectId, datasetId, entity, createdAt, [projectId+createdAt], [projectId+entity]",
+      auditLog:
+        "id, projectId, datasetId, actorId, action, at, [projectId+at], [entity+recordId]",
+      syncState: "id, projectId, updatedAt",
+    });
+    // Schema v11 (PS-13 P-03, spec §4, D-155): additive only —
+    // the new `reports` table (delivery register, ExportRecord
+    // pattern). Every v10 table and index stays exactly as
+    // declared. No upgrade function: a new empty table moves no
+    // data.
+    this.version(11).stores({
+      projects: "id, status, createdAt",
+      datasets: "id, projectId, status, [projectId+name], createdAt",
+      memberships:
+        "id, projectId, userId, [projectId+userId], [userId+projectId], createdAt",
+      points:
+        "id, datasetId, code, status, createdAt, [datasetId+code], [datasetId+status], [datasetId+createdAt], [datasetId+status+createdAt]",
+      observations:
+        "id, datasetId, pointId, targetCode, status, createdAt, [datasetId+pointId], [datasetId+targetCode], [datasetId+createdAt], [datasetId+status+createdAt]",
+      imports: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+      traverses: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+      levelingRuns: "id, datasetId, status, createdAt, [datasetId+createdAt]",
+      qaRuns: "id, datasetId, createdAt, [datasetId+createdAt]",
+      qaIssues:
+        "id, runId, datasetId, [runId+severity], [datasetId+status]",
+      exports: "id, datasetId, createdAt, [datasetId+createdAt]",
+      reports: "id, datasetId, createdAt, [datasetId+createdAt]",
       syncOutbox:
         "id, projectId, datasetId, entity, createdAt, [projectId+createdAt], [projectId+entity]",
       auditLog:

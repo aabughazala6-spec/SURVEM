@@ -276,6 +276,7 @@ export const arCore: { [K in keyof EnCore]: string } = {
   "common.entity.qaRuns": "تشغيلات QA",
   "common.entity.qaIssues": "مشاكل QA",
   "common.entity.exports": "التصديرات",
+  "common.entity.reports": "التقارير",
   "common.entity.auditLog": "سجل التدقيق",
   "common.validationStatus.reference-validated": "مُتحقق مرجعيًا",
   "common.validationStatus.ground-truth-validated": "مُتحقق أرضيًا",

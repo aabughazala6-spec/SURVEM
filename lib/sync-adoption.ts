@@ -249,6 +249,7 @@ export async function adoptProject(
       dbInstance.qaRuns,
       dbInstance.qaIssues,
       dbInstance.exports,
+      dbInstance.reports,
       dbInstance.syncOutbox,
       dbInstance.auditLog,
       dbInstance.syncState,
@@ -349,6 +350,7 @@ export async function adoptProject(
         fresh.scoped.qaIssues,
       );
       await rewriteCreatedBy("exports", dbInstance.exports, fresh.scoped.exports);
+      await rewriteCreatedBy("reports", dbInstance.reports, fresh.scoped.reports);
 
       // Outbox intents authored by local-user become the
       // account's (the records they name now carry its identity).

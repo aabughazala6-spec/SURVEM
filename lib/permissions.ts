@@ -65,6 +65,8 @@ export type PermissionOperation =
   | "viewQaRun"
   | "exportDataset"
   | "viewExport"
+  | "generateReport"
+  | "viewReport"
   | "viewMap"
   | "viewConverted"
   | "syncProject"
@@ -160,6 +162,12 @@ export const PERMISSION_MATRIX: Record<
   // `viewExport` (record reads).
   exportDataset: ["admin", "engineer"],
   viewExport: ["admin", "engineer", "field"],
+  // PS-13 extension (decided 2026-12-15, D-160): generating a
+  // report is data leaving the system — the export rule
+  // (admin/engineer). Reading the delivery register is governance
+  // information every assigned member may see (viewExport pattern).
+  generateReport: ["admin", "engineer"],
+  viewReport: ["admin", "engineer", "field"],
   // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map is
   // a read surface over data every member already sees in the
   // table, and nothing leaves the system from it (no file, no

@@ -55,7 +55,7 @@ class V8Db extends Dexie {
 describe("Dexie schema v9 (sync tables)", () => {
   it("declares schema version 9 with the three sync tables", async () => {
     await testDb.open();
-    expect(testDb.verno).toBe(10); // PS-12 v10
+    expect(testDb.verno).toBe(11); // PS-13 v11
     expect(testDb.syncOutbox).toBeDefined();
     expect(testDb.auditLog).toBeDefined();
     expect(testDb.syncState).toBeDefined();
@@ -92,7 +92,7 @@ describe("Dexie schema v9 (sync tables)", () => {
     const upgraded = new SurvemDb(dbName);
     try {
       await upgraded.open();
-      expect(upgraded.verno).toBe(10); // PS-12 v10
+      expect(upgraded.verno).toBe(11); // PS-13 v11
       const project = await upgraded.projects.get(
         "00000000-0000-4000-8000-000000000020",
       );

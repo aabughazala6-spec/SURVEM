@@ -75,6 +75,7 @@ afterEach(async () => {
   await db.qaRuns.clear();
   await db.qaIssues.clear();
   await db.exports.clear();
+  await db.reports.clear();
   await db.syncOutbox.clear();
   await db.auditLog.clear();
   await db.syncState.clear();

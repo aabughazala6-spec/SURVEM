@@ -82,6 +82,7 @@ import type { LevelingState } from "./leveling-store";
 import type { TraverseState } from "./traverse-store";
 import { getProjectById, listProjects } from "./projects";
 import type { QaState } from "./qa-store";
+import type { ReportState } from "./report-store";
 import type { SyncState } from "./sync-store";
 import {
   createFeatureSlices,
@@ -108,6 +109,7 @@ export interface SurvemState
     LevelingState,
     QaState,
     ExportState,
+    ReportState,
     MapState,
     CrsState,
     SyncState {
@@ -242,6 +244,7 @@ export function createSurvemStore(
           get().clearLeveling();
           get().clearQa();
           get().clearExport();
+          get().clearReport();
           get().clearMap();
           get().clearCrs();
         },
@@ -290,6 +293,7 @@ export function createSurvemStore(
           get().clearLeveling();
           get().clearQa();
           get().clearExport();
+          get().clearReport();
           get().clearMap();
           get().clearCrs();
           await get().loadPoints(0, false);
@@ -348,6 +352,7 @@ export function createSurvemStore(
             get().clearLeveling();
             get().clearQa();
             get().clearExport();
+            get().clearReport();
             get().clearMap();
             get().clearCrs();
           }

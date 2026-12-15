@@ -215,6 +215,7 @@ export const ENTITY_KEYS: Record<SyncEntity, MessageKey> = {
   qaRuns: "common.entity.qaRuns",
   qaIssues: "common.entity.qaIssues",
   exports: "common.entity.exports",
+  reports: "common.entity.reports",
   auditLog: "common.entity.auditLog",
 };
 
@@ -249,4 +250,30 @@ export const MAP_UNITS_KEYS: Record<MapUnits, MessageKey> = {
   metres: "cogo.unit.metres",
   degrees: "cogo.unit.degrees",
   unknown: "map.unitsUnknown",
+};
+
+import type {
+  ReportLanguage,
+  ReportOrientation,
+  ReportType,
+} from "../report-types";
+
+export const REPORT_TYPE_KEYS: Record<ReportType, MessageKey> = {
+  "coordinate-table": "report.type.coordinate-table",
+  qa: "report.type.qa",
+  traverse: "report.type.traverse",
+  leveling: "report.type.leveling",
+};
+
+export const REPORT_LANGUAGE_KEYS: Record<ReportLanguage, MessageKey> = {
+  ar: "report.language.ar",
+  en: "report.language.en",
+};
+
+export const REPORT_ORIENTATION_KEYS: Record<
+  ReportOrientation,
+  MessageKey
+> = {
+  portrait: "report.orientation.portrait",
+  landscape: "report.orientation.landscape",
 };

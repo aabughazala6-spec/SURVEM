@@ -32,6 +32,10 @@ import {
 } from "./leveling-store";
 import { createMapState, initialMapData } from "./map-store";
 import {
+  createReportState,
+  initialReportData,
+} from "./report-store";
+import {
   createPointsState,
   initialPointsData,
 } from "./points-store";
@@ -56,6 +60,7 @@ export function initialFeatureData() {
     ...initialLevelingData(),
     ...initialQaData(),
     ...initialExportData(),
+    ...initialReportData(),
     ...initialMapData(),
     ...initialCrsData(),
     ...initialSyncData(),
@@ -79,6 +84,7 @@ export function createFeatureSlices(
     ...createLevelingState(dbInstance, set, get),
     ...createQaState(dbInstance, set, get),
     ...createExportState(dbInstance, set, get),
+    ...createReportState(dbInstance, set, get),
     ...createMapState(dbInstance, set, get),
     ...createCrsState(dbInstance, set, get),
     ...createSyncState(dbInstance, set, get),

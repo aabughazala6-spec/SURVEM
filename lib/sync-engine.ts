@@ -65,6 +65,9 @@ export interface SyncPreview {
   firstSyncScanRecords: number;
   /** Project metadata judgement (M1). */
   project: ProjectAssessment;
+  /** Cloud reports table absent (migration 0006 pending,
+   *  PS-13 P-07 M1): sync proceeds, report intents hold. */
+  reportsTableMissing: boolean;
 }
 
 /**
@@ -119,6 +122,7 @@ export async function previewSyncProject(
         state: gated.local.state,
         firstSyncScanRecords: scanRecords,
         project,
+        reportsTableMissing: fetched.value.reportsTableMissing === true,
       },
     };
   } catch (caught) {
@@ -184,6 +188,11 @@ export async function executeSyncProject(
       };
     }
     const cloud = fetched.value;
+    if (cloud.reportsTableMissing === true) {
+      report.notes.push(
+        "cloud reports table does not exist yet (migration 0006 has not been applied — owner step): sync proceeds for all other records and report register entries are held pending (PS-13 deployment order: apply 0006 before this code goes live)",
+      );
+    }
     if (
       mode === "sync" &&
       cloud.project === null &&

@@ -27,6 +27,7 @@ import { fromCloudRecord } from "./sync-convert";
 import type { CloudProjectSnapshot } from "./sync-fetch";
 import {
   datasetFingerprint,
+  legacyDatasetFingerprints,
   projectFingerprint,
 } from "./sync-fingerprint";
 import { writeSyncHook } from "./sync-hooks";
@@ -161,27 +162,57 @@ export function buildAssessments(
     const state = stateByDataset.get(datasetId);
     const localGroup = localGroups.get(datasetId) ?? EMPTY_CONTENT_GROUP;
     const cloudGroup = cloudGroups.get(datasetId) ?? EMPTY_CONTENT_GROUP;
+    const localFingerprint =
+      localDataset === undefined
+        ? undefined
+        : datasetFingerprint(localDataset, localGroup.counts, localGroup.hashes);
+    const cloudFingerprint =
+      cloudDataset === undefined
+        ? undefined
+        : datasetFingerprint(cloudDataset, cloudGroup.counts, cloudGroup.hashes);
+    // PS-13 P-07 B1: previous-era formulas of the same state,
+    // so a stored fingerprint from an older app version still
+    // proves "unchanged" (see planner). Computed only when a
+    // stored/partial fingerprint exists that the current
+    // formula does not already match — the 50k prepare bar
+    // (AC-09) pays nothing in the common case.
+    const legacyWanted = (current: string | undefined): boolean =>
+      current !== undefined &&
+      ((state?.fingerprint !== undefined &&
+        state.fingerprint !== current) ||
+        (state?.partialPush !== undefined &&
+          state.partialPush.fingerprint !== current));
     inputs.push({
       datasetId,
       localVersion: localDataset?.version ?? null,
       cloudVersion: cloudDataset?.version ?? null,
       lastSyncedVersion: state?.lastSyncedVersion ?? null,
-      ...(localDataset !== undefined
+      ...(localDataset !== undefined && localFingerprint !== undefined
         ? {
-            localFingerprint: datasetFingerprint(
-              localDataset,
-              localGroup.counts,
-              localGroup.hashes,
-            ),
+            localFingerprint,
+            ...(legacyWanted(localFingerprint)
+              ? {
+                  localLegacyFingerprints: legacyDatasetFingerprints(
+                    localDataset,
+                    localGroup.counts,
+                    localGroup.hashes,
+                  ),
+                }
+              : {}),
           }
         : {}),
-      ...(cloudDataset !== undefined
+      ...(cloudDataset !== undefined && cloudFingerprint !== undefined
         ? {
-            cloudFingerprint: datasetFingerprint(
-              cloudDataset,
-              cloudGroup.counts,
-              cloudGroup.hashes,
-            ),
+            cloudFingerprint,
+            ...(legacyWanted(cloudFingerprint)
+              ? {
+                  cloudLegacyFingerprints: legacyDatasetFingerprints(
+                    cloudDataset,
+                    cloudGroup.counts,
+                    cloudGroup.hashes,
+                  ),
+                }
+              : {}),
           }
         : {}),
       ...(state?.fingerprint !== undefined

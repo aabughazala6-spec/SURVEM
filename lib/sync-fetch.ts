@@ -17,6 +17,16 @@
  * exception is the audit read: a non-admin cannot read it at
  * all (declared, not an error), and an admin read failure is
  * declared as a note while data sync proceeds.
+ *
+ * Second declared exception (PS-13 P-07 M1): the `reports`
+ * table missing cloud-side (migration 0006 not yet applied —
+ * deployment order is 0006 BEFORE this code goes live, spec
+ * §10.4) degrades gracefully instead of taking all sync down:
+ * the snapshot carries `reportsTableMissing`, report records
+ * read as absent cloud-side (pull never deletes local ones),
+ * and the push holds report intents by name while every other
+ * entity syncs. Any other reports-read failure still refuses
+ * the whole run.
  */
 
 import {
@@ -45,6 +55,15 @@ export interface CloudProjectSnapshot {
   auditFetched: boolean;
   /** Named audit-read failure for an admin, when it happened. */
   auditError?: string;
+  /** True when the cloud `reports` table does not exist yet
+   *  (migration 0006 pending, PS-13 P-07 M1): scoped.reports
+   *  is empty-by-absence, not empty-by-content. */
+  reportsTableMissing?: boolean;
+}
+
+/** PostgREST/Postgres "table does not exist" (0006 pending). */
+export function isMissingTableError(error: { code?: string }): boolean {
+  return error.code === "42P01" || error.code === "PGRST205";
 }
 
 async function selectAll(
@@ -74,6 +93,7 @@ function emptyScoped(): Record<DatasetScopedEntity, CloudRow[]> {
     qaRuns: [],
     qaIssues: [],
     exports: [],
+    reports: [],
   };
 }
 
@@ -115,12 +135,23 @@ export async function fetchCloudProject(
     ]),
   ];
   const scoped = emptyScoped();
+  let reportsTableMissing = false;
   if (datasetIds.length > 0) {
     for (const entity of DATASET_SCOPED_ENTITIES) {
       const result = await selectAll(client, SYNC_CLOUD_TABLES[entity], [
         { column: "dataset_id", values: datasetIds },
       ]);
-      if (!result.ok) return result;
+      if (!result.ok) {
+        // PS-13 P-07 M1: only the reports table may be absent
+        // (migration 0006 pending); degrade, declared. Every
+        // other table missing still refuses the whole run.
+        if (entity === "reports" && isMissingTableError(result.error)) {
+          reportsTableMissing = true;
+          scoped.reports = [];
+          continue;
+        }
+        return result;
+      }
       scoped[entity] = result.value;
     }
   }
@@ -154,6 +185,7 @@ export async function fetchCloudProject(
       audit,
       auditFetched: includeAudit && project !== null && auditError === undefined,
       ...(auditError !== undefined ? { auditError } : {}),
+      ...(reportsTableMissing ? { reportsTableMissing: true } : {}),
     },
   };
 }

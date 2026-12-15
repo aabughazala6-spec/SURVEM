@@ -264,6 +264,7 @@ export const enPanelsB = {
   "sync.cloudArchivedSuffix": " (archived)",
   "sync.datasetDecision": "Dataset {id}: {decision} — {reason}",
   "sync.firstSyncScan": "First-sync scan will create intents for {count} record(s) without confirmed sync state.",
+  "sync.reportsTableMissing": "Cloud reports table does not exist yet (migration 0006 not applied): sync proceeds for all other records; report register entries stay pending until 0006 is applied.",
   "sync.projectMetadata": "Project metadata: {decision} — {reason}",
   "sync.heldBack": "{count} record(s) held back by conflict (FR-05).",
   "sync.conflictsTitle": "Conflicts — human resolution required",

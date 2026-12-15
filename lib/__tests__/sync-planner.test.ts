@@ -236,7 +236,7 @@ describe("planSync + fingerprint + synced definition", () => {
     };
     const counts = {
       points: 3, observations: 0, imports: 0, traverses: 0, levelingRuns: 0,
-      qaRuns: 0, qaIssues: 0, exports: 0,
+      qaRuns: 0, qaIssues: 0, exports: 0, reports: 0,
     };
     expect(datasetFingerprint(dataset, counts)).toBe(
       datasetFingerprint({ ...dataset }, { ...counts }),

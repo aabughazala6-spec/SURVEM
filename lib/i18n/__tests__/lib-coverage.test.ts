@@ -35,6 +35,7 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "export-conversion-blocked",
   "export-source-run-not-found",
   "field-pull-audit (M4)",
+  "survem.reportOrganization",
   "has no declared CRS",
   "horizontal-sigma-exceeds-limit",
   "horizontal-sigma-incomplete",

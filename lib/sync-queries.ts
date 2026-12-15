@@ -208,6 +208,7 @@ export async function pullCloudProject(
         qaRuns: [],
         qaIssues: [],
         exports: [],
+        reports: [],
       },
       audit: [],
       outbox: [],

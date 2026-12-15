@@ -60,9 +60,14 @@ const CREATOR_GATED: ReadonlySet<SyncEntity> = new Set([
   "levelingRuns",
   "qaRuns",
   "exports",
+  "reports",
 ]);
 
-const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set(["exports", "auditLog"]);
+const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
+  "exports",
+  "reports",
+  "auditLog",
+]);
 
 /**
  * Audit rows go by plain INSERT, never upsert: live P-08 proof
@@ -297,7 +302,10 @@ export async function pushGenericBatch(
     }
     if (
       existing !== undefined &&
-      (entity === "qaRuns" || entity === "exports" || entity === "auditLog")
+      (entity === "qaRuns" ||
+        entity === "exports" ||
+        entity === "reports" ||
+        entity === "auditLog")
     ) {
       helpers.hold(
         entity,

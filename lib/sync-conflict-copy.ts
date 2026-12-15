@@ -14,6 +14,7 @@ import type { LocalSyncRecord } from "./sync-types";
 import type { Dataset, Observation } from "./types";
 import type { LevelingRun } from "./leveling-types";
 import type { QaIssue } from "./qa-types";
+import type { ReportRecord } from "./report-types";
 
 /**
  * Save the declared conflict copy (§5.4, M3) before a
@@ -98,6 +99,26 @@ export async function saveConflictCopy(
       }),
     };
   });
+  // Reports (PS-13 P-07 minor): the proof fields (content hash,
+  // parameters, version, archivedDataset) copy verbatim — they
+  // prove the ORIGINAL generation in the original dataset, and
+  // reprinting from the copy will declare a hash mismatch
+  // because the header names the original dataset. The source
+  // reference DOES remap to the copied run when it is in the
+  // copy set, so the copy's register points at its own runs.
+  // (The copy set is the whole dataset, so an unmapped source
+  // means the run itself was already missing locally.)
+  copied.reports = (copied.reports ?? []).map((record) => {
+    const report = record as ReportRecord;
+    if (report.sourceRecordId === null) return report;
+    const mapped = idMap.get(report.sourceRecordId);
+    if (mapped === undefined) return report;
+    return {
+      ...report,
+      sourceRecordId: mapped,
+      parameters: { ...report.parameters, sourceRecordId: mapped },
+    };
+  });
   copied.qaIssues = (copied.qaIssues ?? []).map((record) => {
     const issue = record as QaIssue;
     const mapped = idMap.get(issue.runId);
@@ -115,6 +136,7 @@ export async function saveConflictCopy(
       dbInstance.qaRuns,
       dbInstance.qaIssues,
       dbInstance.exports,
+      dbInstance.reports,
       dbInstance.syncState,
     ],
     async () => {
@@ -135,6 +157,7 @@ export async function saveConflictCopy(
       await add(dbInstance.qaRuns, copied.qaRuns);
       await add(dbInstance.qaIssues, copied.qaIssues);
       await add(dbInstance.exports, copied.exports);
+      await add(dbInstance.reports, copied.reports);
       const state = ensureSyncState(
         dataset.projectId,
         await dbInstance.syncState.get(dataset.projectId),

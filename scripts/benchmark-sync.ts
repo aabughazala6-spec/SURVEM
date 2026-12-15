@@ -134,6 +134,7 @@ async function prepare(
       qaRuns: [],
       qaIssues: [],
       exports: [],
+      reports: [],
     },
     audit: [],
     auditFetched: false,

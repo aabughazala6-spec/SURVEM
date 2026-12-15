@@ -119,6 +119,8 @@ describe("the §6.3 matrix as data", () => {
       // only; reading export records is any assigned member.
       exportDataset: ["admin", "engineer"],
       viewExport: ["admin", "engineer", "field"],
+      generateReport: ["admin", "engineer"],
+      viewReport: ["admin", "engineer", "field"],
       // PS-08 §6.5 extension (decided 2026-12-14, D-85): the map
       // is a read surface — any assigned member, Field included.
       viewMap: ["admin", "engineer", "field"],

@@ -10,6 +10,11 @@
  */
 
 import type { ExportRecord } from "./export-types";
+import type { ReportRecord } from "./report-types";
+import {
+  reportRecordFromCloud,
+  reportRecordToCloud,
+} from "./sync-convert-reports";
 import type { ImportSession } from "./import-types";
 import type { QaIssue, QaRun } from "./qa-types";
 import {
@@ -79,6 +84,10 @@ export {
   levelingRunToCloud,
 } from "./sync-convert-leveling";
 export {
+  reportRecordFromCloud,
+  reportRecordToCloud,
+} from "./sync-convert-reports";
+export {
   exportRecordFromCloud,
   exportRecordToCloud,
   importSessionFromCloud,
@@ -123,6 +132,8 @@ export function toCloudRecord(
       return qaIssueToCloud(record as QaIssue);
     case "exports":
       return exportRecordToCloud(record as ExportRecord);
+    case "reports":
+      return reportRecordToCloud(record as ReportRecord);
     case "auditLog":
       return auditEntryToCloud(record as AuditEntry);
     default:
@@ -161,6 +172,8 @@ export function fromCloudRecord(
       return qaIssueFromCloud(row);
     case "exports":
       return exportRecordFromCloud(row);
+    case "reports":
+      return reportRecordFromCloud(row);
     case "auditLog":
       return auditEntryFromCloud(row);
     default:
