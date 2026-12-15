@@ -1293,3 +1293,82 @@ design `01fd97c1-8735-455e-a05b-34cb52d8525a`, as-built
 Two earlier proof attempts stopped on test-script assertions
 (summary field name; reused signup emails) before any sync;
 their local data never reached the cloud.
+
+## Run 9 — PS-16 Terrain/Surfaces live P-08 (2026-12-15)
+
+Migration 0009 applied via dashboard (owner-approved);
+`surfaces` RLS true, 2 policies. Email confirmation OFF for
+the test window with Ahmed's explicit approval (re-enable is
+the parent's closing step). Mini matrix + app-engine sync
+proof, one process each, throwaway passwords never recorded.
+
+### Migration failure + fix (declared)
+
+First apply attempt failed `0A000`: Postgres forbids
+subqueries in CHECK, and the parameters exactly-one-key test
+used `(SELECT count(*) FROM jsonb_object_keys(parameters)) = 1`,
+so `surfaces` was not created. Replaced with CASE-guarded
+`(parameters - 'maxEdgeLengthM') = '{}'::jsonb`; whole file
+audited for other subquery/aggregate CHECKs (none), re-chunked
+(3 chunks, byte-identical reassembly, ledger in
+`~/workspace/survem-tools/ps16-live/LEDGER.md`), re-applied
+idempotently. The corrected migration file in the repo is the
+applied one; its push was pending approval separately at run
+time (parent step).
+
+### Mini RLS matrix: 58/58 PASS
+
+- Signups 4/4 (`*-ps16r9-test@example.invalid`); projects +
+  memberships + 3 datasets setup 9/9.
+- INSERT surface: engineer (parameters null) 201, admin
+  (parameters positive number) 201, field 403, outsider 403,
+  anon 401, forged created_by 403.
+- Parameters CHECK (D-200, the 0A000 fix): `{}` 400,
+  `{"maxEdgeLengthM":"5"}` 400, extra key 400, zero 400,
+  negative 400, non-object 400; JSON null and positive number
+  allowed (above).
+- Timestamp sanity: +72h future 400, pre-2020 400 (trigger).
+- CRS (D-198): recorded CRS mismatch 400, EPSG:4326 recorded
+  400, EPSG:4326 dataset with EPSG:4326 surface 400.
+- Pairing/version: wrong named project 400, dataset in
+  another project 400, version ahead 400.
+- Shape CHECKs: bogus height_kind 400, points <3 400,
+  triangles empty 400.
+- Audit consistency: correct surface.save 201, actor mismatch
+  400, nonexistent surface 400, wrong table_name 400.
+- Widened CHECKs: qa_issues `surface-coverage` 201 (bogus
+  check_id 400), exports `surface-triangles` 201,
+  `surface-contours` 201, reports `surface` 201.
+- SELECT: admin/engineer/field rows, outsider [], anon 401.
+- UPDATE/DELETE: admin 0 rows (no policy), surface survives.
+- Archived freeze (D-208): archived dataset 403, archived
+  project 403; unarchive restores 201.
+- Live data remains documented, never deleted: matrix project
+  `8d8249ae-fb81-403a-8260-695e7dea01c1`, other project
+  `35fbbbb0-d703-4665-ade9-431200f05f2c`, dataset
+  `1b4e8000-e78d-432c-9ab7-faa38613e369`, surface
+  `e0fa1a2b-abae-4eb4-a62f-0e16257dec67`.
+
+### App-engine sync proof (live, temporary test deleted after)
+
+Two accounts, one local database: 3x3 grid (10 m spacing,
+z = 100 + col + 0.5*row, orthometric, EPSG:32636). Engineer
+saved the surface: used 9, triangles 8. Contour sanity at
+0.5 m interval: segments > 0. Query at grid centre:
+elevation 101.5 exactly, slope 6.379 degrees; outside-hull
+query refused (no extrapolation, D-202). Admin first sync
+partial with 20 named holds (engineer's points, surface and
+audit rows first-push only as their creator — declared
+behaviour); engineer sync completed (surfaces pushed 1,
+points 9, pendingAfter 0); admin re-sync completed
+pendingAfter 0. Engineer pulled into a fresh database (project
++ membership shell only): surfaces pulled 1, points 9,
+summary/points/triangles identical to the saved surface
+(pull status partial — audit rows are admin-only read, D-115;
+no errors). Proof project
+`5c7cad12-a16e-4838-8b5c-32fd836fac3f`, dataset
+`5fdf4595-9937-4507-b474-ce948302f11e`, surface
+`d24c8b17-42b5-4e81-86a7-88acd31a601a` remain live documented.
+One earlier proof attempt stopped on a test-script assertion
+(query result shape) before any sync; its two signup users
+(`*-ps16r9sync-test@example.invalid`) remain, no cloud data.
