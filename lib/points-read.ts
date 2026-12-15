@@ -14,7 +14,7 @@ import { withStorageErrors } from "./storage-errors";
 import type { SurveyPoint } from "./types";
 import { isUuid, type ValidationResult } from "./validation";
 
-export interface ListPointsOptions extends ListOptions {}
+export type ListPointsOptions = ListOptions;
 
 function pointNotFoundError(
   datasetId: string,

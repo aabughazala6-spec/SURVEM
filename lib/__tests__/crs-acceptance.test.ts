@@ -27,7 +27,6 @@ import { findCrsById } from "../crs";
 import {
   convertDatasetPoint,
   convertDatasetPoints,
-  convertManualCoordinate,
 } from "../crs-data";
 import { convertBatch, convertCoordinate } from "../crs-engine";
 import type { CrsCoordinate, CrsId } from "../crs-types";
@@ -35,7 +34,6 @@ import { CrsError } from "../crs-types";
 import type { SurvemDb } from "../db";
 import { generateExport, previewExport } from "../export-runs";
 import { sha256Hex } from "../import-parse";
-import { removeMember } from "../memberships";
 import { createTestDb, destroyTestDb, makePoint } from "./db-helpers";
 import { generatedText, params } from "./export-runs-helpers";
 import {

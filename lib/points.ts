@@ -33,11 +33,10 @@ import {
   openDatasetForWrite,
   requireDatasetWritable,
   requireMembershipInTransaction,
-  type ListOptions,
 } from "./dataset-write";
 import { db, type SurvemDb } from "./db";
 import { requireDatasetRole } from "./dataset-scope";
-import { getPoint, type ListPointsOptions } from "./points-read";
+import { getPoint } from "./points-read";
 import { resolveActingUserId } from "./permissions";
 import { writeSyncHook } from "./sync-hooks";
 import { withStorageErrors } from "./storage-errors";

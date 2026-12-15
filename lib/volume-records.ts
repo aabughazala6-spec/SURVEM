@@ -41,7 +41,6 @@ import type { Dataset } from "./types";
 import type { ValidationResult } from "./validation";
 import { computeVolume, isVolumeStale } from "./volume-engine";
 import {
-  isSaneVolumeTimestamp,
   type VolumeComputation,
   type VolumePurpose,
   type VolumeRecord,

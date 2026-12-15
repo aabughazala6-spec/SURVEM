@@ -96,13 +96,11 @@ async function main(): Promise<void> {
     }
     const med = median(times);
     const range = `${Math.min(...times).toFixed(0)}–${Math.max(...times).toFixed(0)}`;
-    // eslint-disable-next-line no-console
     console.log(
       `report coordinate-table ${size} rows: median ${med.toFixed(0)}ms (range ${range}ms, ${RUNS} runs) hash ${hash.slice(0, 12)}…`,
     );
     if (size === 50000 && med >= BAR_MS) {
       failed = true;
-      // eslint-disable-next-line no-console
       console.error(`FAIL: 50k median ${med.toFixed(0)}ms >= ${BAR_MS}ms bar (D-163)`);
     }
   }

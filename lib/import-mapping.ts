@@ -20,17 +20,11 @@
  * re-scans inside the transaction (F-01, lib/import.ts).
  */
 
-import type { CrsFamily, HeightKind, SurveyPoint } from "./types";
-import { parseImportNumber } from "./import-parse";
 import type {
   ImportColumnRef,
-  ImportFormat,
   ImportMapping,
-  ImportRowError,
 } from "./import-types";
-import { validatePoint } from "./validation-points";
 import type { ValidationResult } from "./validation";
-import { now } from "./time";
 
 /** Header-name normalization: case- and space-insensitive (§4.2). */
 export function normalizeHeaderName(name: string): string {

@@ -6,11 +6,11 @@
 import "fake-indexeddb/auto";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { archiveDataset, createDataset } from "../datasets";
+import { archiveDataset } from "../datasets";
 import type { SurvemDb } from "../db";
 import { addMember, removeMember } from "../memberships";
 import { createPoint } from "../points";
-import { archiveProject, createProject } from "../projects";
+import { archiveProject } from "../projects";
 import {
   executeSyncProject,
   previewSyncProject,
@@ -18,11 +18,9 @@ import {
 import { pullCloudProject } from "../sync-queries";
 import { forcePushDataset, resolveConflictPull } from "../sync-resolve";
 import {
-  TEST_CRS,
   TEST_CRS_ID,
   createTestDb,
   destroyTestDb,
-  makeObservation,
 } from "./db-helpers";
 import {
   ADMIN,
@@ -30,7 +28,6 @@ import {
   MockCloud,
   seedProject,
 } from "./sync-engine-helpers";
-
 
 let db: SurvemDb;
 let cloud: MockCloud;

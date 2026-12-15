@@ -19,14 +19,12 @@ import {
 import type { SurvemDb } from "../db";
 import { createTestDb, destroyTestDb } from "./db-helpers";
 import {
-  linkDefinition,
   seedSquare,
   squareDefinition,
 } from "./traverse-runs-helpers";
 import {
   computeTraverse,
 } from "../traverse-runs";
-
 
 let db: SurvemDb;
 
@@ -38,7 +36,6 @@ afterEach(async () => {
   await destroyTestDb(db);
 });
 
-const MM = 3; // 1 mm tolerance, §5.4
 const DEG = 4; // 0.0003° tolerance, §5.4
 describe("computeTraverse — linked observations (D-39)", () => {
   it("accepts a leg whose values match its total-station observation", async () => {

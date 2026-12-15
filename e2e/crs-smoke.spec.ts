@@ -198,7 +198,6 @@ test("UTM point reads converted and exports converted KML (AC-04/AC-06)", async 
 
   const runMs = Date.now() - runStart;
   expect(runMs).toBeLessThan(60_000);
-  // eslint-disable-next-line no-console
   console.log(`AC-09 browser CRS journey (2 points): ${runMs}ms`);
 });
 

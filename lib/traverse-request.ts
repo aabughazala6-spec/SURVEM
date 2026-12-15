@@ -125,7 +125,7 @@ function parseOptionalNumberField(
   return { ok: true, value };
 }
 
-function requireCode(raw: string, label: string): string | null {
+function requireCode(raw: string): string | null {
   const trimmed = raw.trim();
   return trimmed.length > 0 ? trimmed : null;
 }
@@ -139,21 +139,18 @@ function requireCode(raw: string, label: string): string | null {
 export function buildTraverseDefinition(
   inputs: TraverseFormInputs,
 ): ValidationResult<TraverseDefinition> {
-  const startPointCode = requireCode(inputs.startPointCode, "start point");
+  const startPointCode = requireCode(inputs.startPointCode);
   if (startPointCode === null) {
     return { ok: false, errors: ["start point code is required"] };
   }
-  const closingPointCode = requireCode(
-    inputs.closingPointCode,
-    "closing point",
-  );
+  const closingPointCode = requireCode(inputs.closingPointCode);
   if (closingPointCode === null) {
     return { ok: false, errors: ["closing point code is required"] };
   }
   let backsightPointCode: string | undefined;
   let startAzimuth: number | undefined;
   if (inputs.startMode === "backsight") {
-    const code = requireCode(inputs.backsightPointCode, "backsight point");
+    const code = requireCode(inputs.backsightPointCode);
     if (code === null) {
       return { ok: false, errors: ["backsight point code is required"] };
     }
@@ -206,11 +203,11 @@ export function buildTraverseDefinition(
   for (let i = 0; i < inputs.legs.length; i++) {
     const draft = inputs.legs[i];
     const label = `leg ${i + 1}`;
-    const fromCode = requireCode(draft.fromCode, `${label} from point`);
+    const fromCode = requireCode(draft.fromCode);
     if (fromCode === null) {
       return { ok: false, errors: [`${label} from point code is required`] };
     }
-    const toCode = requireCode(draft.toCode, `${label} to point`);
+    const toCode = requireCode(draft.toCode);
     if (toCode === null) {
       return { ok: false, errors: [`${label} to point code is required`] };
     }

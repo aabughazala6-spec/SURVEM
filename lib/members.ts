@@ -42,7 +42,13 @@ import {
 } from "./members-core";
 import { PROJECT_ROLES, type ProjectRole } from "./types";
 
+import {
+  sendInviteEmailViaFunction,
+  type InviteEmailResult,
+} from "./invite-email";
+
 export * from "./members-core";
+export * from "./invite-email";
 
 // ---------------------------------------------------------------------------
 // Cloud client (injectable; production = Supabase under RLS)
@@ -77,6 +83,9 @@ export interface MembersClient {
     actorId: string,
   ): Promise<MemberActionResult>;
   revokeInvite(invite: InviteView, actorId: string): Promise<MemberActionResult>;
+  /** Email a pending invite via the `send-invite` Edge Function
+   * (admin-only server-side; named degradation otherwise). */
+  sendInviteEmail(invite: InviteView): Promise<InviteEmailResult>;
   changeRole(
     member: MemberView,
     projectId: string,
@@ -334,6 +343,8 @@ export function createMembersClient(): MembersClient {
           message: caught instanceof Error ? caught.message : String(caught) };
       }
     },
+
+    sendInviteEmail: (invite) => sendInviteEmailViaFunction(invite),
 
     async changeRole(member, projectId, role, actorId) {
       try {

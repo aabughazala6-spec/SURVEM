@@ -50,7 +50,6 @@ import {
 import {
   isDrawablePoint,
   mapUnitsForCrs,
-  type MapPanelSize,
   type MapPoint,
   type MapUnits,
   type MapViewState,

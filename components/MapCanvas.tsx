@@ -141,7 +141,6 @@ export default function MapCanvas(props: MapCanvasProps) {
     onViewChange,
     onPick,
     onCursor,
-    onSizeChange,
     onFit,
     onClearSelection,
   } = props;

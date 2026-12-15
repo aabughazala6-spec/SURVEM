@@ -35,7 +35,6 @@ import { getDatasetById } from "../datasets";
 import { LOCAL_USER_ID } from "../local-user";
 import { runCogo, type CogoRequest } from "../cogo-points";
 import { saveCogoPoint } from "../cogo-save";
-import type { CogoResult } from "../cogo-types";
 import {
   createMemoryStorage,
   createSurvemStore,

@@ -36,7 +36,6 @@ import { buildMapPointIndex, hitTestMap } from "../lib/map-index";
 import { buildMapScene, selectDisplayedPoints } from "../lib/map-scene";
 import type {
   MapPanelSize,
-  MapViewState,
   ScreenPoint,
 } from "../lib/map-types";
 import { localizeMessage } from "../lib/i18n/errors";

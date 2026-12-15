@@ -32,7 +32,6 @@ import {
   TraverseError,
   type TraverseComputeInput,
   type TraverseComputeOutput,
-  type TraverseLegInput,
   type TraverseStationCoordinate,
   type TraverseStationCorrection,
 } from "./traverse-types";

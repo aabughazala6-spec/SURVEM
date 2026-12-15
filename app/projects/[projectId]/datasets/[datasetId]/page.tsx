@@ -11,7 +11,9 @@
  * active tab is visible, the active tab persists in the URL hash
  * (`#compute`, …) so reloads, shared links and back/forward land on
  * the same section, and every non-overview panel is lazy-loaded via
- * next/dynamic on first visit. A visited tab stays mounted (hidden)
+ * next/dynamic on first visit — except review/reports, which mounts
+ * (hidden) from the start so printing before visiting that tab is
+ * not blank (see visitedTabs). A visited tab stays mounted (hidden)
  * so in-progress form input survives switching away and back.
  *
  * A dataset id that does not exist or belongs to another project
@@ -188,6 +190,13 @@ export default function DatasetWorkspacePage({
   const dataset = useSurvemStore((s) => selectActiveDataset(s));
   const loading = useSurvemStore((s) => s.loading);
   const error = useSurvemStore((s) => s.error);
+  const actingUserId = useSurvemStore((s) => s.actingUserId);
+  const loadReview = useSurvemStore((s) => s.loadReview);
+  const loadReportRole = useSurvemStore((s) => s.loadReportRole);
+  const loadReportRecords = useSurvemStore((s) => s.loadReportRecords);
+  const loadReportSourceRuns = useSurvemStore(
+    (s) => s.loadReportSourceRuns,
+  );
   // The point being edited, or null. Reset on every dataset switch:
   // an edit form for a point of the previous dataset must never
   // survive into the new dataset's context.
@@ -204,9 +213,20 @@ export default function DatasetWorkspacePage({
   );
   // Tabs opened at least once stay mounted (hidden) so typed form
   // input is not lost when switching away and back; a tab that was
-  // never opened has not loaded its panel chunks either.
+  // never opened has not loaded its panel chunks either. The one
+  // exception is "review": it hosts the report print view, and the
+  // print stylesheet hides every direct child of <main> except the
+  // review tabpanel (.report-panel-wrap) — if that panel only
+  // mounted on first visit, printing (Ctrl+P) before ever opening
+  // the Review tab produced a blank page. So the review tabpanel
+  // is mounted (hidden) from the start; its panels load the
+  // approval/review + report data on mount, and the preload effect
+  // below loads the same store data tab-independently, so print
+  // never waits on a lazy chunk or a first visit. Declared
+  // trade-off: the Review/Report chunks load with the workspace
+  // instead of on first tab visit.
   const [visitedTabs, setVisitedTabs] = useState<ReadonlySet<TabId>>(
-    () => new Set([tabFromHash() ?? "overview"]),
+    () => new Set([tabFromHash() ?? "overview", "review"]),
   );
   const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
@@ -245,6 +265,57 @@ export default function DatasetWorkspacePage({
   useEffect(() => {
     setEditingPoint(null);
   }, [datasetId]);
+
+  // Print readiness, independent of tab visits: once this dataset
+  // is the active context, load the approval/review data and the
+  // report role/register/source runs into the store even if the
+  // Review tab is never opened. The panels re-run the same loads
+  // on mount (context-guarded, in-flight-claimed), so this only
+  // moves the load earlier — printing from any tab then shows the
+  // report panel with its approval data instead of a blank page.
+  const datasetReady =
+    project !== null &&
+    dataset !== null &&
+    project.id === projectId &&
+    dataset.id === datasetId;
+  useEffect(() => {
+    if (!datasetReady) return;
+    void loadReview();
+    void loadReportRole();
+    void loadReportRecords();
+    void loadReportSourceRuns();
+  }, [
+    datasetReady,
+    actingUserId,
+    loadReview,
+    loadReportRole,
+    loadReportRecords,
+    loadReportSourceRuns,
+  ]);
+
+  // Belt and braces for Ctrl+P: make sure the review tabpanel is
+  // mounted and kick a data refresh. The browser does not wait for
+  // async work in beforeprint, so the preload above (plus the
+  // always-mounted review panel) is the actual guarantee; this
+  // only covers a panel somehow unmounted and freshens the data
+  // for a second print.
+  useEffect(() => {
+    function onBeforePrint() {
+      setVisitedTabs((visited) =>
+        visited.has("review") ? visited : new Set(visited).add("review"),
+      );
+      const store = useSurvemStore.getState();
+      if (
+        store.activeProjectId === projectId &&
+        store.activeDatasetId === datasetId
+      ) {
+        void store.loadReview();
+        void store.loadReportRecords();
+      }
+    }
+    window.addEventListener("beforeprint", onBeforePrint);
+    return () => window.removeEventListener("beforeprint", onBeforePrint);
+  }, [projectId, datasetId]);
 
   useEffect(() => {
     let cancelled = false;

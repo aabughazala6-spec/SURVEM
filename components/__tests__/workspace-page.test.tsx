@@ -141,6 +141,47 @@ describe("DatasetWorkspacePage (P-05, FR-07)", () => {
     expect(useSurvemStore.getState().activeDatasetId).toBe(second.id);
   });
 
+  it("print without visiting Review: panel mounted, approval/report data loaded", async () => {
+    const project = await makeProject(db, "Cairo Metro");
+    const first = await makeDataset(db, project.id, "Field A", "field");
+    const { container } = render(
+      <Suspense fallback={null}>
+        <DatasetWorkspacePage
+          params={resolvedParams({ projectId: project.id, datasetId: first.id })}
+        />
+      </Suspense>,
+    );
+    await screen.findByRole("heading", { name: "Field A" });
+    // The Review tab was never opened...
+    expect(
+      screen
+        .getByRole("tab", { name: "Review & Reports" })
+        .getAttribute("aria-selected"),
+    ).toBe("false");
+    // ...yet the print survivor (.report-panel-wrap, the only
+    // direct child of <main> the print stylesheet keeps) is in
+    // the DOM, hidden on screen — Ctrl+P is not a blank page.
+    const wrap = container.querySelector(".report-panel-wrap");
+    expect(wrap).not.toBeNull();
+    expect(wrap?.hasAttribute("hidden")).toBe(true);
+    // Approval/review + report data load without a tab visit.
+    await waitFor(() => {
+      const state = useSurvemStore.getState();
+      expect(state.reviewContextLoaded).toBe(true);
+      expect(state.reviewRecordsLoaded).toBe(true);
+      expect(state.reportRoleLoaded).toBe(true);
+      expect(state.reportRecordsLoaded).toBe(true);
+    });
+    // The mounted (hidden) panels render their content for print.
+    await waitFor(() => {
+      expect(wrap?.textContent).toContain("Review and approval");
+      expect(wrap?.textContent).toContain("Delivery register");
+    });
+    // beforeprint keeps the panel mounted (no blank print).
+    window.dispatchEvent(new Event("beforeprint"));
+    expect(container.querySelector(".report-panel-wrap")).not.toBeNull();
+  });
+
   it("a dataset of another project fails with a clear error (FR-10)", async () => {
     const projectA = await makeProject(db, "Project A");
     const projectB = await makeProject(db, "Project B");

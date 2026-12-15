@@ -31,7 +31,6 @@ import {
 } from "../traverse-runs";
 import { getTraverseRun, listTraverseRuns } from "../traverse-apply";
 
-
 let db: SurvemDb;
 
 beforeEach(() => {
@@ -42,7 +41,6 @@ afterEach(async () => {
   await destroyTestDb(db);
 });
 
-const MM = 3; // 1 mm tolerance, §5.4
 const DEG = 4; // 0.0003° tolerance, §5.4
 describe("saveTraverseRun (D-44/D-47, AC-04)", () => {
   it("saves the run with no version bump and lists it", async () => {

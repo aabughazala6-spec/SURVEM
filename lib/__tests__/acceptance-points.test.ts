@@ -105,7 +105,7 @@ describe("Acceptance journey — AC-01 + AC-04 (§3.2, §8)", () => {
     expect(design.version).toBe(1);
 
     const p1 = await makePoint(testDb, project.id, field.id, "P-001", {}, CREATOR);
-    const p2 = await makePoint(testDb, project.id, field.id, "P-002", {}, CREATOR);
+    await makePoint(testDb, project.id, field.id, "P-002", {}, CREATOR);
     const observation = await makeObservation(
       testDb,
       project.id,

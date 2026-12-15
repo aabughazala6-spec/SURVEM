@@ -22,7 +22,6 @@ import {
   TASK_LINK_ROLES,
   TASK_LINKS_MAX,
   TASK_STATE_KINDS,
-  TASK_TERMINAL_STATUSES,
   TASK_TITLE_MAX,
   isSaneTaskEventTimestamp,
   isSaneTaskTimestamp,

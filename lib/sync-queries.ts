@@ -17,53 +17,34 @@
 
 import type { SurvemDb } from "./db";
 import { LOCAL_USER_ID } from "./local-user";
-import { getMembershipRole } from "./memberships";
 import {
-  PERMISSION_MATRIX,
-  canPerform,
-  datasetNotFoundError,
-  permissionDeniedError,
   projectNotFoundError,
-  type PermissionOperation,
 } from "./permissions";
 import { describeCloudError, type SyncCloudClient } from "./sync-client";
 import { fromCloudRecord } from "./sync-convert";
-import { fetchCloudProject, type CloudProjectSnapshot } from "./sync-fetch";
-import { writeSyncHook } from "./sync-hooks";
+import { fetchCloudProject } from "./sync-fetch";
 import type { LocalProjectData } from "./sync-local";
 import {
-  assessDatasetSync,
-  datasetFingerprint,
-  planSync,
   summarizePending,
-  type DatasetConflictInput,
-  type DatasetSyncAssessment,
   type PendingSummary,
-  type SyncPlan,
 } from "./sync-planner";
 import { applyPull } from "./sync-pull";
-import { executePush, flushOwnAuditRows } from "./sync-push";
+import { flushOwnAuditRows } from "./sync-push";
 import {
   finalizeReport,
   newSyncReport,
-  type SyncMode,
   type SyncReport,
   type SyncRunOptions,
 } from "./sync-report";
 import {
-  SyncError,
-  type AuditAction,
   type AuditEntry,
   type ProjectSyncState,
-  type SyncOutboxEntry,
 } from "./sync-types";
 import { now } from "./time";
-import type { Dataset, Project, ProjectRole } from "./types";
+import type { Project, ProjectRole } from "./types";
 import type { ValidationResult } from "./validation";
 
 export type { SyncMode, SyncReport, SyncRunOptions } from "./sync-report";
-
-
 import {
   SIGNED_OUT_ERROR,
   buildAssessments,

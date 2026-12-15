@@ -10,8 +10,6 @@ import { archiveDataset } from "../datasets";
 import { archivePoint } from "../points-status";
 import {
   ADMIN_ID,
-  FIELD_ID,
-  OUTSIDER_ID,
 } from "./permissions-helpers";
 import type { SurvemDb } from "../db";
 import { createTestDb, destroyTestDb } from "./db-helpers";
@@ -26,7 +24,6 @@ import {
 import {
   computeTraverse,
 } from "../traverse-runs";
-
 
 let db: SurvemDb;
 

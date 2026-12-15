@@ -175,7 +175,7 @@ describe("listTraverseRuns / getTraverseRun matrix (§6.5, AC-07)", () => {
   });
 
   it("a dataset in another project is invisible at every traverse call", async () => {
-    const { project, dataset } = await seedSquare(db);
+    const { dataset } = await seedSquare(db);
     const otherProject = await makeProjectAs(db, "user-admin-2", "Project B");
     const notFound = datasetNotFound(otherProject.id, dataset.id);
 

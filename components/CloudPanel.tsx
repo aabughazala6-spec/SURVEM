@@ -10,21 +10,20 @@
  */
 "use client";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { CRS_IDS } from "../lib/crs-types";
 import { chooseDecimation, decimateCloud, displayDecimate } from "../lib/cloud-decimate";
 import { cloudColor, deriveDtm, deriveSection } from "../lib/cloud-derive";
 import { checkCloudFileSize, dryRunCloudFile, parseCloudFile, sha256Hex, type CloudDryRun } from "../lib/cloud-parse";
 import { getCloudPoints, listCloudProducts, listClouds, saveCloudImport, saveCloudProduct, } from "../lib/cloud-records";
-import { CLOUD_COLOR_MODES, CLOUD_DECIMATION_METHODS, CLOUD_DTM_CELL_RULES, CLOUD_GROUND_SELECTIONS, CLOUD_MAX_STORED_POINTS, CLOUD_SOURCES, type CloudColorMode, type CloudDecimationMethod, type CloudDtmCellRule, type CloudDtmParams, type CloudDtmResult, type CloudGroundSelection, type CloudPointArrays, type CloudProductRecord, type CloudRefusal, type CloudSectionParams, type CloudSectionResult, type CloudSource, type PointCloudRecord, } from "../lib/cloud-types";
+import { CLOUD_COLOR_MODES, CLOUD_DTM_CELL_RULES, CLOUD_GROUND_SELECTIONS, CLOUD_MAX_STORED_POINTS, type CloudColorMode, type CloudDecimationMethod, type CloudDtmCellRule, type CloudDtmParams, type CloudDtmResult, type CloudGroundSelection, type CloudPointArrays, type CloudProductRecord, type CloudRefusal, type CloudSectionParams, type CloudSectionResult, type CloudSource, type PointCloudRecord } from "../lib/cloud-types";
 import { generateCloudExport } from "../lib/export-cloud";
 import { localizeMessage } from "../lib/i18n/errors";
-import { CLOUD_COLOR_KEYS, CLOUD_DECIMATION_KEYS, CLOUD_DTM_RULE_KEYS, CLOUD_GROUND_KEYS, CLOUD_PRODUCT_KEYS, CLOUD_SOURCE_KEYS, HEIGHT_KIND_KEYS, } from "../lib/i18n/enum-keys";
+import { CLOUD_COLOR_KEYS, CLOUD_DTM_RULE_KEYS, CLOUD_GROUND_KEYS, CLOUD_PRODUCT_KEYS, CLOUD_SOURCE_KEYS, HEIGHT_KIND_KEYS } from "../lib/i18n/enum-keys";
 import type { MessageKey } from "../lib/i18n/en";
 import { useT } from "../lib/i18n/provider";
 import { getMembershipRole } from "../lib/memberships";
 import { selectActiveDataset, selectActiveProject, useSurvemStore } from "../lib/store";
 import { THEME_EVENT, currentTheme, type Theme } from "../lib/theme";
-import { HEIGHT_KINDS, type HeightKind, type ProjectRole } from "../lib/types";
+import { type HeightKind, type ProjectRole } from "../lib/types";
 import { Ltr } from "./Iso";
 import CloudImportForm from "./CloudImportForm";
 const inputClass = "mt-1 block w-full rounded-lg border border-neutral-700 bg-neutral-950 px-2.5 py-1.5 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500/50 text-sm text-neutral-100 disabled:opacity-50";

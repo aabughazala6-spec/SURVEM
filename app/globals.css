@@ -221,8 +221,10 @@ body {
   .report-panel-wrap {
     /* The review/reports tabpanel: print it even when another tab
        is active on screen (the [hidden] attribute would otherwise
-       suppress it), provided the tab was visited so the panel is
-       mounted. */
+       suppress it). The workspace mounts this panel from the
+       start (not on first tab visit) and preloads its
+       approval/review + report data, so printing before ever
+       opening the Review tab is not a blank page. */
     display: block !important;
     margin: 0 !important;
   }

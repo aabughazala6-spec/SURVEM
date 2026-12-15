@@ -77,7 +77,7 @@ export interface CreateObservationInput {
   changeNote?: string;
 }
 
-export interface ListObservationsOptions extends ListOptions {}
+export type ListObservationsOptions = ListOptions;
 
 
 function pointNotFoundError(

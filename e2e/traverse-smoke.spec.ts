@@ -207,6 +207,5 @@ test("traverse evaluation stays responsive in the browser (AC-09)", async ({
   expect(runMs).toBeLessThan(30_000);
 
   // The numbers are the evidence: log them for the benchmark doc.
-  // eslint-disable-next-line no-console
   console.log(`AC-09 browser traverse (4 legs): run=${runMs}ms`);
 });

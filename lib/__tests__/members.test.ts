@@ -10,6 +10,7 @@ import {
   canChangeRole,
   canRemoveMember,
   checkInviteInput,
+  inviteEmailErrorCode,
   inviteIsActionable,
   isLastAdmin,
   isValidEmail,
@@ -166,5 +167,60 @@ describe("memberLabel / sortMembers", () => {
       "f",
     ]);
     expect(input.map((m) => m.userId)).toEqual(["f", "e", "a2", "a1"]);
+  });
+});
+
+describe("inviteEmailErrorCode (send-invite named degradation)", () => {
+  it("reads the named code from the function body", async () => {
+    await expect(
+      inviteEmailErrorCode(null, { error: "email-not-configured" }),
+    ).resolves.toBe("email-not-configured");
+    await expect(
+      inviteEmailErrorCode(
+        {
+          message: "Edge Function returned a non-2xx status code",
+          context: {
+            status: 403,
+            json: async () => ({ error: "invite-not-admin" }),
+          },
+        },
+        null,
+      ),
+    ).resolves.toBe("invite-not-admin");
+  });
+
+  it("maps an unparsable 404 to function-not-deployed, not invite-missing", async () => {
+    await expect(
+      inviteEmailErrorCode(
+        {
+          message: "Edge Function returned a non-2xx status code",
+          context: {
+            status: 404,
+            json: async () => {
+              throw new Error("not json");
+            },
+          },
+        },
+        null,
+      ),
+    ).resolves.toBe("email-function-unavailable");
+  });
+
+  it("does not guess a cause from an ambiguous 503", async () => {
+    await expect(
+      inviteEmailErrorCode(
+        { message: "non-2xx", context: { status: 503 } },
+        null,
+      ),
+    ).resolves.toBe("email-unknown-error");
+  });
+
+  it("names network failures and ignores unrecognized codes", async () => {
+    await expect(
+      inviteEmailErrorCode(new Error("Failed to fetch"), null),
+    ).resolves.toBe("network");
+    await expect(
+      inviteEmailErrorCode(null, { error: "something-else" }),
+    ).resolves.toBe("email-unknown-error");
   });
 });

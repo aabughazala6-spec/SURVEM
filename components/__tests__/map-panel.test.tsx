@@ -12,7 +12,6 @@
  */
 import "./ui-setup";
 import { resolvedParams } from "./ui-setup";
-
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import type { AnchorHTMLAttributes, ReactNode } from "react";
 import { Suspense } from "react";
@@ -29,12 +28,7 @@ import {
 } from "../../lib/__tests__/db-helpers";
 import { fabricatedPoint } from "../../lib/__tests__/map-data-helpers";
 import DatasetWorkspacePage from "../../app/projects/[projectId]/datasets/[datasetId]/page";
-import MapCanvas, {
-  normalizeWheelDeltaPx,
-} from "../../components/MapCanvas";
 import MapPanel from "../../components/MapPanel";
-import { buildMapScene } from "../../lib/map-scene";
-import { DEFAULT_MAP_LAYERS } from "../../lib/map-types";
 
 vi.mock("next/link", () => ({
   default: ({

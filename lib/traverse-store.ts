@@ -29,10 +29,8 @@ import { rawCircleReadingToInteriorAngle } from "./traverse";
 import { applyTraverse, listTraverseRuns } from "./traverse-apply";
 import {
   buildTraverseDefinition,
-  initialTraverseInputs,
   initialTraverseLegDraft,
   type TraverseFormInputs,
-  type TraverseStartMode,
 } from "./traverse-request";
 import {
   intermediateStations,
@@ -40,7 +38,6 @@ import {
   suggestTraverseDescription,
 } from "./traverse-result";
 import { computeTraverse, saveTraverseRun } from "./traverse-runs";
-import type { TraverseRun } from "./traverse-types";
 import {
   initialTraverseData,
   TRAVERSE_RUNS_PAGE_SIZE,

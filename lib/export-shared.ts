@@ -29,12 +29,10 @@ import {
   EXPORT_KINDS,
   EXPORT_PARAMETER_BOUNDS,
   ExportError,
-  type ExportAssessment,
   type ExportParameters,
   type ExportProblem,
   type ExportSnapshot,
   type ExportTaskRow,
-  type ExportWarning,
 } from "./export-types";
 
 // ---------------------------------------------------------------------------

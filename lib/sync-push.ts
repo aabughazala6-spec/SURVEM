@@ -12,29 +12,20 @@
  * failed batch stops the push (§5.8), rest stays pending.
  */
 
-import type { SurvemDb } from "./db";
-import { LOCAL_USER_ID } from "./local-user";
-import { describeCloudError, type SyncCloudClient } from "./sync-client";
+import { describeCloudError } from "./sync-client";
 import { toCloudRecord, type CloudRow } from "./sync-convert";
-import { cloudRowsById, type CloudProjectSnapshot } from "./sync-fetch";
+import { cloudRowsById } from "./sync-fetch";
 import {
   clearIntents,
   cloudRowsEqual,
   localRecordsByEntity,
-  markAuditSynced,
   markIntentsFailed,
-  type LocalProjectData,
 } from "./sync-local";
-import type { PushBatch, PushPlanItem, SyncPlan } from "./sync-planner";
-import type { SyncReport, SyncRunOptions } from "./sync-report";
+import type { PushPlanItem } from "./sync-planner";
 import {
   SYNC_CLOUD_TABLES,
-  SyncError,
-  type AuditEntry,
-  type LocalSyncRecord,
   type SyncEntity,
 } from "./sync-types";
-import type { ProjectRole } from "./types";
 
 const FREEZE_EXEMPT: ReadonlySet<SyncEntity> = new Set([
   "exports",
@@ -142,7 +133,7 @@ export async function executePush(
   // Freeze-relevant child writes still pending per dataset.
   const freezeChildren = new Map<string, number>();
   for (const plannedBatch of plan.push.batches) {
-    let batch = plannedBatch;
+    const batch = plannedBatch;
     if (FREEZE_EXEMPT.has(batch.entity)) continue;
     if (batch.entity === "projects" || batch.entity === "memberships") {
       continue;

@@ -31,6 +31,10 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "distance sigma (ppm)",
   // Batch6: pre-paint theme script (lib/theme.ts), never rendered
   "(function(){try{var t=window.localStorage.getItem({});if(t===\"light\"||t===\"dark\"){var d=document.documentElement;d.dataset.theme=t;d.style.colorScheme=t;var m=document.querySelector('meta[name=\"theme-color\"]');if(m){m.content=t===\"light\"?{}:{};}}}catch(e){}})();",
+  // Invite email: send-invite error codes, mapped to localized
+  // panel messages by code, never rendered as prose
+  "email-function-unavailable",
+  "email-provider-unreachable",
   // Batch 3 members: PostgREST select column lists, never rendered
   "id, user_id, role, created_at",
   "id, email, display_name",
@@ -132,13 +136,10 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "3 foresight",
   "3 intermediate 3 reading",
   "3 distance",
-  "3 from point",
-  "3 to point",
   "Lon 3 · Lat 3",
   "angular closure tolerance",
   "leveling tolerance per sqrt km",
   "leveling tolerance per sqrt setup",
-  "backsight point",
   "checkResults has coordinate-range entries, expected 3",
   "circle reading",
   "backsight reading",
@@ -149,7 +150,6 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "setup distance",
   "start elevation",
   "closing azimuth",
-  "closing point",
   "closing station angle",
   "cloud row is not an object",
   "crs: 3",
@@ -166,7 +166,6 @@ const EXCLUSIONS: ReadonlySet<string> = new Set([
   "radius 2",
   "row 3: a, b",
   "start azimuth",
-  "start point",
   "transient (3, 3)",
   "transient easting",
   "transient northing",

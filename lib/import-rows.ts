@@ -231,9 +231,6 @@ export async function mapRowsToPoints(
       let accuracy: SurveyPoint["accuracy"];
       if (input.mapping.accuracy !== undefined) {
         const acc = input.mapping.accuracy;
-        let sigmaE: number | undefined;
-        let sigmaN: number | undefined;
-        let sigmaH: number | undefined;
         let fix: string | undefined;
         let bad = false;
         const readSigma = (
@@ -255,11 +252,11 @@ export async function mapRowsToPoints(
           }
           return value;
         };
-        sigmaE = readSigma("accuracy.sigmaE", acc.sigmaE);
+        const sigmaE = readSigma("accuracy.sigmaE", acc.sigmaE);
         if (bad) continue;
-        sigmaN = readSigma("accuracy.sigmaN", acc.sigmaN);
+        const sigmaN = readSigma("accuracy.sigmaN", acc.sigmaN);
         if (bad) continue;
-        sigmaH = readSigma("accuracy.sigmaH", acc.sigmaH);
+        const sigmaH = readSigma("accuracy.sigmaH", acc.sigmaH);
         if (bad) continue;
         if (acc.fix !== undefined) {
           const cell = cellOrError("accuracy.fix", acc.fix);

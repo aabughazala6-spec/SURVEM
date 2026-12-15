@@ -76,6 +76,10 @@ function fakeClient(load: MembersLoad) {
       ok: true as const,
       auditWarning: false,
     })),
+    sendInviteEmail: vi.fn(async () => ({
+      ok: true as const,
+      auditWarning: false,
+    })),
     changeRole: vi.fn(async () => ({ ok: true as const, auditWarning: false })),
     removeMember: vi.fn(async () => ({
       ok: true as const,
@@ -158,6 +162,64 @@ describe("MembersPanel (batch 3)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Revoke" }));
     expect(await screen.findByText(/revoked/)).toBeTruthy();
     expect(client.revokeInvite).toHaveBeenCalledWith(pendingInvite, "admin-1");
+  });
+
+  it("admin emails a pending invite through send-invite", async () => {
+    const client = fakeClient({
+      kind: "ready",
+      members: [admin, engineer],
+      invites: [pendingInvite],
+    });
+    renderPanel(client);
+    await screen.findByText("Boss");
+    fireEvent.click(screen.getByRole("button", { name: "Send email" }));
+    expect(
+      await screen.findByText(/Invite email sent to new@example\.com/),
+    ).toBeTruthy();
+    expect(client.sendInviteEmail).toHaveBeenCalledWith(pendingInvite);
+  });
+
+  it("names email-not-configured as a degradation, invite still valid", async () => {
+    const client = fakeClient({
+      kind: "ready",
+      members: [admin, engineer],
+      invites: [pendingInvite],
+    });
+    client.sendInviteEmail = vi.fn(async () => ({
+      ok: false as const,
+      code: "email-not-configured" as const,
+    }));
+    renderPanel(client);
+    await screen.findByText("Boss");
+    fireEvent.click(screen.getByRole("button", { name: "Send email" }));
+    expect(
+      await screen.findByText(
+        /Invite email is not configured on this deployment.*invite is still valid/,
+      ),
+    ).toBeTruthy();
+    // The pending invite row survives: email is only a notification.
+    expect(screen.getAllByText(/new@example\.com/).length).toBeGreaterThan(1);
+    expect(screen.getByRole("button", { name: "Revoke" })).toBeTruthy();
+  });
+
+  it("names an undeployed send-invite function distinctly", async () => {
+    const client = fakeClient({
+      kind: "ready",
+      members: [admin, engineer],
+      invites: [pendingInvite],
+    });
+    client.sendInviteEmail = vi.fn(async () => ({
+      ok: false as const,
+      code: "email-function-unavailable" as const,
+    }));
+    renderPanel(client);
+    await screen.findByText("Boss");
+    fireEvent.click(screen.getByRole("button", { name: "Send email" }));
+    expect(
+      await screen.findByText(
+        /invite-email service is not deployed.*no email was sent/,
+      ),
+    ).toBeTruthy();
   });
 
   it("refuses inviting an existing member before any network call", async () => {

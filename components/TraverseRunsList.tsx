@@ -21,7 +21,6 @@ import {
 } from "../lib/i18n/enum-keys";
 import { useT } from "../lib/i18n/provider";
 import type { TraverseRun } from "../lib/traverse-types";
-import { Ltr } from "./Iso";
 
 export default function TraverseRunsList({
   runs,

@@ -36,7 +36,7 @@ import {
   unarchiveObservation,
   type CreateObservationInput,
 } from "../observations";
-import { PERMISSION_MATRIX, datasetNotFoundError } from "../permissions";
+import { datasetNotFoundError } from "../permissions";
 import { createPoint, type CreatePointInput } from "../points";
 import {
   TEST_CRS_ID,
@@ -52,7 +52,6 @@ import {
   FRESH_ID,
   OUTSIDER_ID,
   TEST_CRS,
-  UNKNOWN_ID,
   createTestDb,
   destroyTestDb,
   makeDatasetAs,
@@ -70,8 +69,6 @@ afterEach(async () => {
   await destroyTestDb(db);
 });
 
-const DATASET_NOT_FOUND =
-  /^dataset [0-9a-f-]+ not found in project [0-9a-f-]+$/i;
 const PERMISSION_DENIED = /^permission denied: \w+ requires /;
 
 function pointInput(code = "P-001"): CreatePointInput {

@@ -10,12 +10,9 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { archiveDataset, getDatasetById } from "../datasets";
 import type { SurvemDb } from "../db";
 import {
-  applyLeveling,
-  getLevelingRun,
   listLevelingRuns,
 } from "../leveling-apply";
 import { computeLeveling, saveLevelingRun } from "../leveling-runs";
-import { listPoints } from "../points";
 import { createTestDb, destroyTestDb, makeObservation } from "./db-helpers";
 import {
   linkDefinition,
@@ -27,7 +24,6 @@ import {
   ENGINEER_ID,
   FIELD_ID,
   OUTSIDER_ID,
-  makeDatasetAs,
   seedProject,
 } from "./permissions-helpers";
 

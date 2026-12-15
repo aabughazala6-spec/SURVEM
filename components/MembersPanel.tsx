@@ -3,7 +3,10 @@
  *
  * Cloud-only, online-only (declared in the panel note): lists cloud
  * members by name/email (never UUID), lets a project admin invite by
- * email + role, revoke pending invites, change roles and remove
+ * email + role, email a pending invite (send-invite Edge
+ * Function; named degradation when email is not configured or
+ * the function is not deployed — the invite stays valid either
+ * way), revoke pending invites, change roles and remove
  * members. The last admin cannot be removed or demoted — checked
  * here for a friendly message, decided by the server trigger.
  * Non-admin members see the list read-only. Signed-out,
@@ -66,6 +69,7 @@ export default function MembersPanel({
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState<ProjectRole>("engineer");
   const [confirmRemoveId, setConfirmRemoveId] = useState<string | null>(null);
+  const [sendingEmailId, setSendingEmailId] = useState<string | null>(null);
 
   const reload = useCallback(async () => {
     setLoad(await client.loadProject(projectId));
@@ -130,6 +134,56 @@ export default function MembersPanel({
       t("members.inviteSent", { email: check.email }),
     );
     if (sent) setInviteEmail("");
+  }
+
+  /**
+   * Email one pending invite via the send-invite Edge Function.
+   * Every failure is a named degradation: the invite stays valid
+   * and dashboard acceptance never depends on email, so the
+   * message says exactly that instead of a generic failure.
+   */
+  async function handleSendEmail(invite: InviteView) {
+    setSendingEmailId(invite.id);
+    setActionError(null);
+    setNotice(null);
+    const result = await client.sendInviteEmail(invite);
+    setSendingEmailId(null);
+    if (result.ok) {
+      setNotice(
+        result.auditWarning
+          ? `${t("members.emailSent", { email: invite.email })} ${t("members.auditWarning")}`
+          : t("members.emailSent", { email: invite.email }),
+      );
+      return;
+    }
+    const message =
+      result.code === "email-not-configured"
+        ? t("members.emailNotConfigured", { email: invite.email })
+        : result.code === "email-function-unavailable" ||
+            result.code === "email-cloud-not-ready"
+          ? t("members.emailFunctionUnavailable", { email: invite.email })
+          : result.code === "invite-not-admin"
+            ? t("members.emailNotAdmin")
+            : result.code === "invite-not-pending" ||
+                result.code === "invite-not-found"
+              ? t("members.emailNotPending")
+              : result.code === "email-provider-error" ||
+                  result.code === "email-provider-unreachable"
+                ? t("members.emailProviderError", { email: invite.email })
+                : result.code === "network" ||
+                    result.code === "email-cloud-unavailable" ||
+                    result.code === "email-auth-unavailable"
+                  ? t("members.emailNetworkError")
+                  : t("members.emailFailed", { email: invite.email });
+    setActionError(message);
+    // The invite may have been accepted/revoked meanwhile; refresh
+    // so the row the admin is looking at is current.
+    if (
+      result.code === "invite-not-pending" ||
+      result.code === "invite-not-found"
+    ) {
+      await reload();
+    }
   }
 
   function memberRow(member: MemberView) {
@@ -231,7 +285,19 @@ export default function MembersPanel({
         <button
           type="button"
           className={ghostClass}
-          disabled={busy}
+          disabled={busy || sendingEmailId !== null}
+          onClick={() => {
+            void handleSendEmail(invite);
+          }}
+        >
+          {sendingEmailId === invite.id
+            ? t("members.sendingEmail")
+            : t("members.sendEmail")}
+        </button>
+        <button
+          type="button"
+          className={ghostClass}
+          disabled={busy || sendingEmailId !== null}
           onClick={() => {
             if (user === null) return;
             void runAction(

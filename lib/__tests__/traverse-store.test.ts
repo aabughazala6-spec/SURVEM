@@ -336,7 +336,7 @@ describe("Traverse store — save and apply (P-04, D-47)", () => {
   });
 
   it("a second apply of the same run is refused (AC-08)", async () => {
-    const { project, dataset } = await computeAndSave();
+    await computeAndSave();
     const saved = store.getState().traverseSavedRun;
     expect(saved).not.toBeNull();
     store.getState().openTraverseApply(saved!);

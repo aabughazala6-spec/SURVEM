@@ -193,7 +193,6 @@ export default function FieldPanel() {
   useEffect(() => {
     if (!autoSync || !online || projectId === "") return;
     void syncNow();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoSync, online, projectId, actingUserId, syncNow]);
 
   async function transition(

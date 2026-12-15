@@ -20,7 +20,6 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { generateExport } from "../export-runs";
 import { DEFAULT_EXPORT_PARAMETERS } from "../export-types";
-import type { LevelingRun } from "../leveling-types";
 import { runQaChecks } from "../qa-checks";
 import { validateComputedQaRun } from "../qa-run-validation";
 import { formatQaParameters } from "../qa-result";

@@ -64,8 +64,6 @@ import { LOCAL_USER_ID } from "./local-user";
 import {
   createMemoryStorage,
   initialData,
-  selectActiveDataset,
-  selectActiveProject,
   withActiveRecord,
   type SurvemStateData,
 } from "./store-base";

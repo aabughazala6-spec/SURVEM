@@ -24,7 +24,6 @@ import { formatDate } from "../../lib/i18n";
 import { localizeMessage } from "../../lib/i18n/errors";
 import { PROJECT_STATUS_KEYS } from "../../lib/i18n/enum-keys";
 import { useT } from "../../lib/i18n/provider";
-import { isDemoProject } from "../../lib/demo-project";
 import { useSurvemStore } from "../../lib/store";
 
 export default function ProjectsPage() {

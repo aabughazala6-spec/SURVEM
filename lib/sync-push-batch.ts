@@ -16,13 +16,11 @@ import type { SurvemDb } from "./db";
 import { LOCAL_USER_ID } from "./local-user";
 import { describeCloudError, type SyncCloudClient } from "./sync-client";
 import { toCloudRecord, type CloudRow } from "./sync-convert";
-import { cloudRowsById, type CloudProjectSnapshot } from "./sync-fetch";
+import { type CloudProjectSnapshot } from "./sync-fetch";
 import {
   clearIntents,
   cloudRowsEqual,
-  localRecordsByEntity,
   markAuditSynced,
-  markIntentsFailed,
   type LocalProjectData,
 } from "./sync-local";
 import type { PushBatch, PushPlanItem, SyncPlan } from "./sync-planner";
@@ -122,7 +120,6 @@ export interface DeferredFieldBump {
   item: PushPlanItem;
   expectedVersion: number;
 }
-
 
 export interface GenericHelpers {
   localByEntity: Record<SyncEntity, Map<string, LocalSyncRecord>>;

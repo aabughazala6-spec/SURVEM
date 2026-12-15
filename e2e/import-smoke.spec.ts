@@ -198,7 +198,6 @@ test("1,000-row import stays responsive in the browser (AC-09)", async ({
   expect(commitMs).toBeLessThan(60_000);
 
   // The numbers are the evidence: log them for the benchmark doc.
-  // eslint-disable-next-line no-console
   console.log(
     `AC-09 browser 1k: pick+mapping+preview=${previewMs}ms commit=${commitMs}ms`,
   );
