@@ -3,34 +3,39 @@
 Surveying Engineering Platform — engineering-grade survey operations and
 data-intelligence platform. This repo is the web app (Next.js App Router).
 
-**Current state:** SURVEM-PS-01 (Project & Multi-Dataset Foundation) is
-CLOSED (2026-12-04, owner decision): scaffold + P-02–P-07, the P-08
-review fixes (F-01–F-04), 4 of 5 §9 gates passed — the Security Gate
-is conditional (Auth/RLS/audit review deferred to Auth wiring).
-Supabase Auth is now wired (2026-12-04, see "Auth wiring" below):
-the app signs users in and out and uses the session id as the acting
-user. All data still lives in local Dexie — no tables, no sync.
-SURVEM-PS-02 (Points & Observations) is approved for implementation
-(2026-12-04, D-05–D-12 decided); P-02 through P-07 are done, the
-CRS selector gap is closed, and the P-08 review fixes (F-01–F-04)
-are applied 2026-12-04 (see "What PS-02 P-08 fixes delivered"
-below) — 330/330 tests, E2E 3/3. The close decision (five §9 gates)
-is the owner's. No Dexie schema change yet (schema v3 is P-03's job).
-Acceptance evidence is in `docs/ACCEPTANCE-PS-01.md` (P-07); the
-independent review in `docs/REVIEW-PS-01.md` (P-08); the RLS
-strategy in `docs/AUTH-RLS-STRATEGY.md`.
+**Current state (2026-12-15):** the full roadmap **PS-01–PS-21 is
+CLOSED** — foundation, points/observations, import, COGO, traverse,
+QA/QC, export, map, CRS, cloud sync + audit, Arabic RTL, leveling,
+reports, review/approval, stakeout/as-built, terrain/surfaces, volumes,
+mobile/offline + tasks/handoff, Esri basemap, drone/LiDAR point cloud,
+and the hybrid AI assistant (deterministic core shipped offline; cloud
+path code-complete, not deployed — pending owner provider/account).
+Decisions D-01–D-308 were owner-approved as packages. Specs live in
+`docs/specs/`; live RLS evidence (runs 3–12) in
+`docs/CLOUD-RLS-TEST-RESULTS.md`; deployment in `docs/DEPLOYMENT.md`.
+
+Declared limits still open: Egypt 1907 converted export/basemap blocked
+until owner ground-truth control points (D-99/D-260); Esri tiles need
+the owner's ArcGIS key; PWA icon PNGs are local-only (not yet in repo);
+owner-device offline measurements outstanding; live test data cleanup
+is an owner dashboard decision.
+
+Everything below the Run section is the historical build log
+(PS-01/PS-02 era) kept for provenance — it does not describe the
+current app.
 
 ## Stack (Baseline v3.2)
 
 | Layer | Version installed |
 |---|---|
-| Next.js (App Router) | 14.2.35 |
-| React | 18.2.0 |
+| Next.js (App Router) | 15.5.29 |
+| React | 19.3.1 |
 | TypeScript (`strict: true`) | 5.9.3 |
 | Tailwind CSS | 3.4.19 |
 | Zustand | 5.1.0 |
 | Dexie (IndexedDB) | 4.4.7 |
-| Vitest | 2.1.9 |
+| Vitest | 5.1.2 |
+| proj4 (pinned, D-96) | 2.23.0 |
 | @supabase/supabase-js | 2.120.0 |
 | fake-indexeddb (dev-only, tests) | 6.2.8 |
 | @testing-library/react (dev-only, tests) | 16.3.3 |
