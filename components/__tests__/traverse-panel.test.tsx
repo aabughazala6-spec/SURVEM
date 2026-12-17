@@ -161,7 +161,11 @@ describe("Traverse panel — evaluate and display (P-04, §5.4)", () => {
     expect(rows.some((row) => /S2/.test(row.textContent ?? ""))).toBe(true);
     // Save form is present for Admin.
     expect(screen.getByLabelText("Run name")).not.toBeNull();
-  });
+    // Scoped timeout (owner 2026-12-17): slowest unscoped jsdom test
+    // in full run (3114ms vs 5s default). Cause of the two earlier
+    // 2061/2062 failures is UNPROVEN (failing test never identified);
+    // see docs/KNOWN-FLAKES.md. No assertion weakened.
+  }, 20_000);
 
   it("evaluates the closed square with a typed start azimuth (D-42)", async () => {
     const { project, dataset } = await seedWorkspace();
