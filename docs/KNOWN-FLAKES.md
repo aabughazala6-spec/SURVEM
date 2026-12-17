@@ -10,7 +10,7 @@
   (map-data 11662ms/60s, points-list-scoped 8413ms/30s describe,
   points-list-v4 8213ms scoped). Slowest unscoped: traverse-panel
   "evaluates the closed square and shows the rounded result with
-  context" 3114ms vs 5s default — scoped to 20s per owner decision.
+  context" 3114ms vs 5s default — scoped to 10s per owner decision.
   This is a precaution, NOT a proven root cause.
 - Global testTimeout raise was reverted per owner instruction.
 - If it recurs: capture full output to file, name the test, rerun 3x.
