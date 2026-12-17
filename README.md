@@ -24,7 +24,11 @@ Everything below the Run section is the historical build log
 (PS-01/PS-02 era) kept for provenance — it does not describe the
 current app.
 
-## Stack (Baseline v3.2)
+## Stack (Engineering Baseline v3.4; Functional Spec v2.4; Development Cycle v1.3)
+
+Controlling docs supersede Baseline v3.2 / Functional v2.2 / Cycle v1.1
+cited in historical spec bodies and the build log below; spec headers
+re-pointed 2026-12-17 (P0-B3). Traceability: `docs/TRACEABILITY.md`.
 
 | Layer | Version installed |
 |---|---|

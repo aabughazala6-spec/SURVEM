@@ -6,9 +6,9 @@
 | الميزة | Point & Observation Management |
 | أولوية الإصدار | MVP — التانية بعد الأساس (PS-01) |
 | الحالة | **مغلقة 2026-12-04 بقرار المالك البشري** — القرارات D-05 لحد D-12 معتمدة؛ 4 من 5 بوابات معلَّمة، وبوابة الأمان مشروطة (النص المحلي مراجع، ونص الـ Auth/RLS/التدقيق مؤجل لخطوة الربط بالسحابة) |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | SURVEM-PS-01 — **مغلقة 2026-12-04** (الأساس: المشاريع والـ Datasets والصلاحيات والنسخة المحلية) |
 

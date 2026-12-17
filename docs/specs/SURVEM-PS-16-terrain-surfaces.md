@@ -6,9 +6,9 @@
 | الميزة | Terrain/Surfaces — شبكة مثلثات TIN من نقاط لها ارتفاعات، خطوط كنتور، استعلام ارتفاع/ميل عند نقطة، وسجل سطح مخزَّن قابل للتدقيق |
 | أولوية الإصدار | **Post-MVP في الـ Baseline — تُبنى بقرار المالك 2026-12-14 ("خلص الكل")** — الخامسة في خريطة الطريق بعد PS-12 Leveling وPS-13 Reports وPS-14 Review/Approval وPS-15 Stakeout/As-Built |
 | الحالة | **مغلقة CLOSED 2026-12-15** — حزمة D-195 لحد D-211 اعتمدها المالك (أحمد) بالجملة، تنفيذ محلي + مراجعة مستقلة وإصلاح الكل، وأدلة حية P-08: هجرة 0009 مطبَّقة + مصفوفة run 9 ‏58/58 + إثبات مزامنة حسابين (انظر §10.4) |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | PS-01 لحد PS-15 — **كلها مغلقة** (PS-15 أُغلقت 2026-12-15، مصفوفة run 8 ‏55/55، الريبو ~119)؛ مباشرة: PS-02 (ارتفاع + `heightKind` ‏D-09)، PS-06 (QA)، PS-07 (تصدير DXF)، PS-08 (خريطة Canvas)، PS-09 (CRS)، PS-10 (مزامنة/تدقيق)، PS-11 (ثنائية اللغة RTL)، PS-13 (تقارير) |
 

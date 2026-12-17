@@ -6,9 +6,9 @@
 | الميزة | Reports — تقارير قابلة للطباعة والتسليم من سجلات مخزَّنة موقّعة بالهاش والإصدار + سجل تسليمات (deliverable register) |
 | أولوية الإصدار | **Post-MVP في الـ Baseline — تُبنى بقرار المالك 2026-12-14 ("خلص الكل")** — الثانية في خريطة الطريق بعد PS-12 Leveling |
 | الحالة | **مغلقة CLOSED** — حزمة القرارات D-151 لحد D-164 اعتمدها المالك بالكامل 2026-12-15؛ التنفيذ P-02 لحد P-06 والمراجعة المستقلة P-07 (B1 + M1–M6 + كل الـ MINOR اتصلحت — §10.4)، والإغلاق الحي P-08 اكتمل 2026-12-15: هجرة 0006 مطبقة حيًا، مصفوفة RLS مصغرة 41/41، إثبات مزامنة بمحرك التطبيق (Run 6 في CLOUD-RLS-TEST-RESULTS.md) |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | PS-01 لحد PS-12 — **كلها مغلقة** (الريبو 109 كوميت `1137886`، 1468 اختبار)؛ مباشرة: PS-07 (سجل تصدير بالهاش)، PS-06 (حكم QA)، PS-05/PS-12 (سجلات حساب)، PS-10 (مزامنة/تدقيق)، PS-11 (ثنائية اللغة RTL) |
 

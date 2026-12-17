@@ -6,9 +6,9 @@
 | الميزة | Stakeout/As-Built — أهداف تصميم، مقارنة Design↔As-Built بالكود، انحرافات ΔE/ΔN/ΔH بحكم سماحية، وسجل تشغيل قابل للتدقيق |
 | أولوية الإصدار | **Post-MVP في الـ Baseline — تُبنى بقرار المالك 2026-12-14 ("خلص الكل")** — الرابعة في خريطة الطريق بعد PS-12 Leveling وPS-13 Reports وPS-14 Review/Approval |
 | الحالة | **معتمدة APPROVED 2026-12-15 — حزمة D-179 لحد D-194 اعتمدها المالك بالجملة**؛ **مغلقة CLOSED 2026-12-15** — P-07 مراجعة وإصلاح الكل، P-08 حي: هجرة 0008 مطبقة، مصفوفة run 8 ‏55/55، إثبات مزامنة حسابين |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | PS-01 لحد PS-14 — **كلها مغلقة** (PS-14 أُغلقت 2026-12-15، مصفوفة run 7 ‏60/60، الريبو ~115)؛ مباشرة: PS-01 (أنواع Dataset ‏D-02: `design`/`as-built` موجودة أصلًا)، PS-02 (كود النقطة الفريد D-07 + نوع الارتفاع D-09)، PS-06 (QA)، PS-10 (مزامنة/تدقيق)، PS-13 (تقارير)، PS-14 (اعتماد التصميم قبل التنفيذ)، PS-11 (ثنائية اللغة RTL) |
 

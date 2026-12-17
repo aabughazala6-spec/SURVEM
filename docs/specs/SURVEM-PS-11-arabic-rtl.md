@@ -6,9 +6,9 @@
 | الميزة | Arabic RTL — واجهة عربية كاملة باتجاه RTL مع مبدّل لغة عربي/إنجليزي، من غير ما البيانات الهندسية (إحداثيات، أكواد، ملفات تصدير) تتقلب أو تتغير |
 | أولوية الإصدار | **Post-MVP في الـ Baseline** (Arabic RTL مؤجلة صراحة) — اختارها المالك 2026-12-14 كأول مواصفة بعد إغلاق PS-10 (المزامنة والتدقيق)، قبل Leveling والتقارير |
 | الحالة | **مغلقة محليًا 2026-12-14 — حزمة D-123 لحد D-136 معتمدة من المالك، التنفيذ والمراجعة والإصلاحات كاملة (1381 اختبار، Playwright 21/21)؛ الرفع على GitHub معلّق لانتهاء كارت الموافقة من غير رد، ويحتاج موافقة جديدة** |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | SURVEM-PS-01 لحد SURVEM-PS-10 — **كلها مغلقة** (PS-09 مشروطة بالتحقق الأرضي Egypt 1907 وحجب D-99 ساري ومش بيتلمس هنا) |
 

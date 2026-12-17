@@ -6,9 +6,9 @@
 | الميزة | Review/Approval — سير عمل تقديم ومراجعة واعتماد/رفض مربوط بإصدار الـ Dataset وحكم QA وسجل التسليمات |
 | أولوية الإصدار | **Post-MVP في الـ Baseline — تُبنى بقرار المالك 2026-12-14 ("خلص الكل")** — الثالثة في خريطة الطريق بعد PS-12 Leveling وPS-13 Reports |
 | الحالة | **مغلقة CLOSED 2026-12-15** — حزمة D-165 لحد D-178 معتمدة بالكامل من المالك 2026-12-15؛ تنفيذ محلي 1569/1569 اختبار، مراجعة مستقلة 1 BLOCKER/7 MAJOR اتصلحوا كلهم، هجرة 0007 حية (4 دفعات)، مصفوفة RLS run 7 ‏60/60، إثبات مزامنة حسابين حي، كود `ea7cfe9` (الريبو 114)؛ بوابات §9 كلها مستوفاة (إعادة تفعيل تأكيد البريد بعد نافذة الاختبار عند المالك/الوالد) |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | PS-01 لحد PS-13 — **كلها مغلقة** (الريبو 112 كوميت `d0692f4`)؛ مباشرة: PS-01 (إصدار Dataset D-03 + مصفوفة الصلاحيات D-04)، PS-06 (حكم QA)، PS-10 (مزامنة/تدقيق)، PS-13 (سجل التسليمات ReportRecord)، PS-11 (ثنائية اللغة RTL) |
 
