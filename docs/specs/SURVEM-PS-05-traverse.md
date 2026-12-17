@@ -6,9 +6,9 @@
 | الميزة | Traverse — الترافيرس: إدخال محطات ← تقييم الإغلاق ← ضبط ← إحداثيات مضبوطة وجودة وتتبع |
 | أولوية الإصدار | **Post-MVP في الـ Baseline — أُعيد ترتيبها للبناء الآن بقرار المالك البشري 2026-12-06** (شوف §10.3) — الخامسة بعد الأساس (PS-01) والنقاط (PS-02) والاستيراد (PS-03) وCOGO (PS-04) |
 | الحالة | **مغلقة 2026-12-13 بقرار المالك البشري** — القرارات D-37 لحد D-50 معتمدة 2026-12-06، ومراجعة P-07 المستقلة وإصلاحاتها منفذة ومتحقق منها ومرفوعة |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | SURVEM-PS-01 — **مغلقة 2026-12-04**؛ SURVEM-PS-02 — **مغلقة 2026-12-04**؛ SURVEM-PS-03 — **مغلقة 2026-12-05**؛ SURVEM-PS-04 — **مغلقة 2026-12-06** |
 

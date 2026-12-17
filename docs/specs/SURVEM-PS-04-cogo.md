@@ -6,9 +6,9 @@
 | الميزة | COGO — حسابات هندسة الإحداثيات (مسافة، اتجاه، زوايا، تقاطعات، إزاحة، مساحة/محيط، مركز ثقل) |
 | أولوية الإصدار | MVP — الرابعة بعد الأساس (PS-01) والنقاط (PS-02) والاستيراد (PS-03) |
 | الحالة | **مغلقة 2026-12-06 بقرار المالك البشري** — منفذة بالكامل (P-02 لحد P-07)، مراجعة مستقلة وإصلاحاتها مدفوعة؛ القرارات D-25 لحد D-36 معتمدة 2026-12-06 |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | SURVEM-PS-01 — **مغلقة 2026-12-04**؛ SURVEM-PS-02 — **مغلقة 2026-12-04**؛ SURVEM-PS-03 — **مغلقة 2026-12-05** |
 

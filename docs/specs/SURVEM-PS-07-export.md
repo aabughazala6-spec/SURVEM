@@ -6,9 +6,9 @@
 | الميزة | Export — إخراج بيانات Dataset واحدة لملف واحد قابل للتسليم والتبادل (جدولي / DXF / KML) بسياق CRS وإصدار معلَن وسجل تصدير محفوظ |
 | أولوية الإصدار | **MVP في الـ Baseline** (Master Context §4: "Export: DXF, KML, tabular"؛ Functional Map §3: "Export — MVP") — السابعة بعد الأساس (PS-01) والنقاط (PS-02) والاستيراد (PS-03) وCOGO (PS-04) والترافيرس (PS-05) وQA/QC (PS-06)، واختارها المالك 2026-12-13 بعد إغلاق PS-06 |
 | الحالة | **مغلقة 2026-12-13 بقرار المالك البشري** — القرارات D-65 لحد D-78 معتمدة 2026-12-13، ومراجعة P-07 (0 BLOCKER / 1 MAJOR / 9 MINOR) اتصلحت كلها واترفعت |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | SURVEM-PS-01 — **مغلقة 2026-12-04**؛ SURVEM-PS-02 — **مغلقة 2026-12-04**؛ SURVEM-PS-03 — **مغلقة 2026-12-05**؛ SURVEM-PS-04 — **مغلقة 2026-12-06**؛ SURVEM-PS-05 — **مغلقة 2026-12-13**؛ SURVEM-PS-06 — **مغلقة 2026-12-13** |
 

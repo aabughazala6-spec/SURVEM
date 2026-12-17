@@ -6,9 +6,9 @@
 | الميزة | Project Management + Multi-Dataset Management |
 | أولوية الإصدار | MVP — الأساس الأول قبل أي ميزة تانية |
 | الحالة | **مغلقة 2026-12-04 بقرار المالك البشري** — 4 بوابات ناجحة (Foundation وEngineering وQA/QC وRelease)؛ بوابة الأمان مشروطة: مراجعة Auth/RLS/التدقيق مؤجلة لخطوة ربط الـ Auth قبل أي مزامنة سحابية |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 
 > [!NOTE]

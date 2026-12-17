@@ -6,9 +6,9 @@
 | الميزة | Cloud Sync + Audit — مزامنة صريحة معلَنة بين النسخة المحلية (Dexie) والسحابة المرجعية (Supabase/PostgreSQL + RLS)، وكتابة سجل تدقيق (O-4) مع كل عملية مغيِّرة، من غير حذف أعمى ومن غير تعارض صامت أبدًا |
 | أولوية الإصدار | **Post-MVP في الـ Baseline** (Master Context §5: "Full cloud synchronization / collaborative backend" مؤجلة؛ Functional Map §3: "Full Cloud Synchronization — Post-MVP") — اختارها المالك 2026-12-14 كأول مواصفة بعد اكتمال مواصفات الـ MVP التسعة (PS-01 لحد PS-09)، لأنها أكبر فجوة بنيوية فاضلة: كل بوابات Security من PS-01 لحد PS-09 مشروطة بيها وبـ O-4 |
 | الحالة | **مغلقة 2026-12-14 بأدلة §5.7 كاملة** (هجرة 0004 حية بحضور المالك + مصفوفة RLS حية 227/227 + مزامنة حسابين بمحرك التطبيق + تدقيق فعلي بفاعل صحيح وقراءة أدمن بس — Run 4 في `docs/CLOUD-RLS-TEST-RESULTS.md`)؛ القرارات D-107 لحد D-122 معتمدة كحزمة 2026-12-14. شرط التحقق الأرضي Egypt 1907 (PS-09/D-99) وF-07 وسباق §5.9 آخر-أدمن المتزامن يفضلوا مفتوحين بأسمائهم ومش بيقفلوا هنا |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | SURVEM-PS-01 لحد SURVEM-PS-09 — **كلها مغلقة** (PS-09 مغلقة مشروطة بالتحقق الأرضي لمعاملات Egypt 1907، وحجب D-99 ساري ومش بيتلمس هنا) |
 

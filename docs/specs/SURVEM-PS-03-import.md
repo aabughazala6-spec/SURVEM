@@ -6,9 +6,9 @@
 | الميزة | Guided Import — استيراد موجَّه لنقاط من ملفات جدولية |
 | أولوية الإصدار | MVP — التالتة بعد الأساس (PS-01) والنقاط (PS-02) |
 | الحالة | **مغلقة 2026-12-05 بقرار المالك البشري** — منفذة بالكامل (P-02 لحد P-08)، مراجعة مستقلة وإصلاحاتها مدفوعة؛ القرارات D-13 لحد D-24 معتمدة 2026-12-05 |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | SURVEM-PS-01 — **مغلقة 2026-12-04**؛ SURVEM-PS-02 — **مغلقة 2026-12-04** |
 

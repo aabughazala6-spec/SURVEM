@@ -6,9 +6,9 @@
 | الميزة | CRS Engine — تحويل إحداثيات صريح ومعلَن بين نظم الكتالوج التلاتة (WGS84 جغرافي، UTM 36N، Egypt 1907 / Red Belt) بمعاملات مُصدَّرة ومتحقق منها، من غير ما يلمس الإحداثيات المخزنة أبدًا |
 | أولوية الإصدار | **MVP في الـ Baseline** (Master Context §4: "CRS Engine: WGS84/UTM and Egypt 1907 with proper datum-shift handling"؛ Functional Map §3: "CRS — MVP") — التاسعة والأخيرة من بقايا الـ MVP بعد الأساس (PS-01) والنقاط (PS-02) والاستيراد (PS-03) وCOGO (PS-04) والترافيرس (PS-05) وQA/QC (PS-06) والتصدير (PS-07) والخريطة (PS-08) |
 | الحالة | **مغلقة 2026-12-14 بقرار المالك البشري** — القرارات D-93 لحد D-106 معتمدة كحزمة 2026-12-14، التنفيذ اكتمل ومراجعة P-08 المستقلة (0B/2M/7m) اتصلحت كلها (§10.4) — **الإغلاق مشروط صراحة بتأجيل P-03 (التحقق الأرضي §5.4)** لحد ما المالك يسلّم نقاط ضبط Egypt 1907 ويعتمد عتبة القبول قبل الحساب؛ لحد وقتها تصدير Egypt 1907 المحوّل محجوب لكل الأدوار والقراءة بتحذير دائم (D-99) |
-| السلطة الحاكمة للنطاق | Engineering Baseline v3.2 (15 Sep 2026) |
-| مرجع الوظائف | Functional Specification v2.2 (15 Sep 2026) |
-| مرجع العملية | Engineering Development Cycle v1.1 (15 Sep 2026) |
+| السلطة الحاكمة للنطاق | Engineering Baseline v3.4 (supersedes v3.2, 15 Sep 2026) |
+| مرجع الوظائف | Functional Specification v2.4 (supersedes v2.2, 15 Sep 2026) |
+| مرجع العملية | Engineering Development Cycle v1.3 (supersedes v1.1, 15 Sep 2026) |
 | حزمة السياق | SURVEM AI Context Pack v1.0 — Snapshot 28 Sep 2026 |
 | تعتمد على | SURVEM-PS-01 — **مغلقة 2026-12-04**؛ SURVEM-PS-02 — **مغلقة 2026-12-04**؛ SURVEM-PS-03 — **مغلقة 2026-12-05**؛ SURVEM-PS-04 — **مغلقة 2026-12-06**؛ SURVEM-PS-05 — **مغلقة 2026-12-13**؛ SURVEM-PS-06 — **مغلقة 2026-12-13**؛ SURVEM-PS-07 — **مغلقة 2026-12-13**؛ SURVEM-PS-08 — **مغلقة 2026-12-14** |
 
