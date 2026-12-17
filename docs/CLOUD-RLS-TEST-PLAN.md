@@ -390,3 +390,35 @@ local-only rows must NOT appear cloud-side (D-114).
   Security-gate closure additionally needs the two-account
   round-trip sync proof (PS-10 §5.7) — this section alone does
   not close it.
+
+## 9. Migration 0017 — audit membership + anon revoke (DRAFT, not applied)
+
+> Note: the header of `supabase/migrations/0001_cloud_tables_rls.sql`
+> still says "DRAFT — NOT YET APPLIED". That is stale — 0001 was
+> applied live (see CLOUD-RLS-TEST-RESULTS.md runs 3+). Applied
+> migrations are never edited, so the correction lives here instead.
+
+Preflight: `SELECT count(*) FROM audit_log WHERE project_id IS NULL`
+must be 0, or 0017 raises its named preflight error and stops
+(owner decides disposition; nothing is auto-deleted/backfilled).
+
+Cases (after owner applies 0017):
+1. Non-member audit insert denied: authenticated user with no
+   membership in P1 `POST /audit_log` {actor: own uid, project_id:
+   P1} → denied (403/42501). Same for a member of a *different*
+   project naming P1. Field member with a non-field action
+   (e.g. `report.generate`) → denied; field member with
+   `field.capture` → 201. Admin/engineer member → 201.
+2. `project_id` NULL insert → denied for every role (policy +
+   NOT NULL). Direct SQL check: column `is_nullable='NO'`.
+3. Anon denied on every table: for each public table (projects,
+   datasets, memberships, points, observations, audit_log, imports,
+   traverses, qa_runs, qa_issues, exports, leveling_runs, reports,
+   review_records, stakeout_runs, surfaces, volumes, tasks,
+   task_events, field_notes, field_checks, point_clouds,
+   cloud_products, profiles, project_invites, schema_markers, and
+   ai_project_settings/ai_usage if 0013 applied): anon
+   GET/POST/PATCH/DELETE → permission denied (42501), NOT empty
+   rows. Grant check query in 0017 footer returns 0 rows.
+4. Regression: authenticated member flows unchanged (sync push/pull,
+   invite accept, field capture) — authenticated grants untouched.
